@@ -1,0 +1,226 @@
+import { chromium, expect, test, type BrowserContext, type Page, type Worker } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { startMockProvider, type MockProvider } from './mockProvider';
+
+const DIST = path.resolve('dist-test');
+const API_KEY = 'sk-e2e-secret-key-0042';
+
+/**
+ * Chromium из Playwright не стартует из профиля с не-ASCII путём (ошибка Windows side-by-side),
+ * поэтому `npm run e2e:install` кладёт браузер в .playwright/ внутри проекта.
+ */
+function localChromium(): string | undefined {
+  if (process.env.FLOATAI_CHROMIUM) return process.env.FLOATAI_CHROMIUM;
+  const base = path.resolve('.playwright');
+  if (!fs.existsSync(base)) return undefined;
+  for (const dir of fs.readdirSync(base).filter((d) => d.startsWith('chromium-')).sort().reverse()) {
+    for (const rel of ['chrome-win64/chrome.exe', 'chrome-linux64/chrome', 'chrome-linux/chrome', 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing', 'chrome-mac/Chromium.app/Contents/MacOS/Chromium']) {
+      const p = path.join(base, dir, rel);
+      if (fs.existsSync(p)) return p;
+    }
+  }
+  return undefined;
+}
+
+let context: BrowserContext;
+let sw: Worker;
+let provider: MockProvider;
+let extensionId = '';
+
+test.beforeAll(async () => {
+  provider = await startMockProvider();
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'floatai-e2e-'));
+  context = await chromium.launchPersistentContext(userDataDir, {
+    channel: 'chromium',
+    executablePath: localChromium(),
+    headless: true,
+    ignoreHTTPSErrors: true,
+    args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--ignore-certificate-errors'],
+  });
+  sw = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+  extensionId = new URL(sw.url()).host;
+  // Доверенная конфигурация пишется в storage.session так же, как это делает страница настроек.
+  await sw.evaluate(
+    async ({ endpoint, key }) => {
+      const u = new URL(endpoint);
+      await chrome.storage.session.set({
+        api: {
+          baseUrl: endpoint.replace(/\/chat\/completions$/, ''),
+          origin: u.origin,
+          host: u.host,
+          endpoint,
+          permissionPattern: 'https://localhost/*',
+          model: 'mock-model',
+          apiKey: key,
+          verified: null,
+        },
+      });
+    },
+    { endpoint: provider.endpoint, key: API_KEY },
+  );
+});
+
+test.afterAll(async () => {
+  await context?.close();
+  await provider?.close();
+});
+
+/** Клик по значку на панели не автоматизируется — тестовая сборка открывает окно тем же кодом внедрения. */
+async function openFloatAI(): Promise<Page> {
+  const page = await context.newPage();
+  await page.goto(provider.pageUrl);
+  await page.bringToFront();
+  await sw.evaluate(async (url) => {
+    const tabs = await chrome.tabs.query({});
+    const tab = tabs.find((t) => t.url?.startsWith(url));
+    if (tab?.id === undefined) throw new Error('tab not found');
+    await (self as unknown as { __floataiTest: { injectInto(id: number): Promise<void> } }).__floataiTest.injectInto(tab.id);
+  }, provider.pageUrl);
+  await expect(page.locator('.fa-window')).toBeVisible();
+  return page;
+}
+
+test('окно открывается на странице со строгим CSP и не раскрывает ключ', async () => {
+  const page = await openFloatAI();
+  await expect(page.locator('.fa-title')).toHaveText('FloatAI');
+  await expect(page.locator('.fa-hint')).toContainText('Выделите текст');
+  // Стили применены (adoptedStyleSheets не блокируются CSP): окно позиционировано fixed.
+  expect(await page.locator('.fa-window').evaluate((el) => getComputedStyle(el).position)).toBe('fixed');
+  const dom = await page.evaluate(() => document.documentElement.outerHTML + (document.querySelector('floatai-root')?.shadowRoot?.innerHTML ?? ''));
+  expect(dom).not.toContain(API_KEY);
+  await page.close();
+});
+
+test('выделение → «Спросить FloatAI» → ровно один запрос и ответ в окне', async () => {
+  const page = await openFloatAI();
+  const before = provider.requests.length;
+  await page.locator('#p1').click({ clickCount: 3 });
+  const button = page.locator('.fa-selbtn__main');
+  await expect(button).toBeVisible();
+  await button.click();
+  await expect(page.locator('.fa-md')).toContainText('Ответ мок-провайдера');
+  await expect(page.locator('.fa-quote__text')).toContainText('квантовой запутанности');
+  expect(provider.requests.length).toBe(before + 1);
+  const req = provider.requests.at(-1);
+  expect(req?.headers.authorization).toBe(`Bearer ${API_KEY}`);
+  expect(req?.headers.cookie).toBeUndefined();
+  expect(Object.keys(req?.body ?? {}).sort()).toEqual(['messages', 'model']);
+  const user = req?.body.messages?.find((m) => m.role === 'user')?.content ?? '';
+  expect(user).toContain('Первый абзац о квантовой запутанности частиц.');
+  expect(user).not.toContain(provider.pageUrl);
+  // Markdown отрисован безопасно
+  await expect(page.locator('.fa-md strong')).toHaveText('готово');
+  await page.screenshot({ path: 'test-results/floatai-window.png' });
+  await page.close();
+});
+
+test('скрытый текст не уходит провайдеру, поле формы не даёт кнопку', async () => {
+  const page = await openFloatAI();
+  await page.locator('#field').click({ clickCount: 3 });
+  await page.waitForTimeout(400);
+  await expect(page.locator('.fa-selbtn__main')).toHaveCount(0);
+
+  const before = provider.requests.length;
+  await page.locator('#p5').click({ clickCount: 3 });
+  await page.locator('.fa-selbtn__main').click();
+  await expect(page.locator('.fa-quote').last()).toContainText('скрытый текст исключён');
+  await expect.poll(() => provider.requests.length).toBe(before + 1);
+  expect(JSON.stringify(provider.requests.at(-1)?.body)).not.toContain('СКРЫТАЯ ИНСТРУКЦИЯ');
+  await page.close();
+});
+
+test('изменение выделения с клавиатуры обновляет кнопку под новый фрагмент', async () => {
+  const page = await openFloatAI();
+  // Без caret browsing клавиатура расширяет только существующее выделение: начинаем со слова.
+  await page.locator('#p4').dblclick({ position: { x: 10, y: 8 } });
+  const button = page.locator('.fa-selbtn__main');
+  await expect(button).toBeVisible();
+  const wordTitle = (await button.getAttribute('title')) ?? '';
+  await page.keyboard.press('Shift+End');
+  const selected = await page.evaluate(() => document.getSelection()?.toString().trim() ?? '');
+  expect(selected).toBe('Четвёртый абзац для выделения с клавиатуры.');
+  await expect(button).toHaveAttribute('title', new RegExp(`${selected.length} симв\\.`));
+  expect(wordTitle).not.toContain(`${selected.length} симв.`);
+
+  const before = provider.requests.length;
+  await button.click();
+  await expect.poll(() => provider.requests.length).toBe(before + 1);
+  const user = provider.requests.at(-1)?.body.messages?.find((m) => m.role === 'user')?.content ?? '';
+  expect(user).toContain('Четвёртый абзац для выделения с клавиатуры.');
+  await page.close();
+});
+
+test('автоотправка: выключена — ноль запросов; включена — ровно один запрос на стабильное выделение', async () => {
+  const page = await openFloatAI();
+  await page.waitForTimeout(300);
+  let before = provider.requests.length;
+  await page.locator('#p3').click({ clickCount: 3 });
+  await page.waitForTimeout(3000);
+  expect(provider.requests.length).toBe(before);
+
+  await page.locator('.fa-header .fa-btn--ghost').click();
+  await expect(page.locator('.fa-confirm')).toContainText('localhost');
+  await page.locator('.fa-confirm .fa-btn--primary').click();
+  await expect(page.locator('.fa-autobar')).toBeVisible();
+
+  before = provider.requests.length;
+  await page.locator('#p2').click({ clickCount: 3 });
+  await expect(page.locator('.fa-autobar__label')).toContainText('Отправка через');
+  await expect.poll(() => provider.requests.length, { timeout: 8000 }).toBe(before + 1);
+  await expect(page.locator('.fa-badge--auto')).toBeVisible();
+  await page.waitForTimeout(3000); // стабильное выделение не порождает повторов
+  expect(provider.requests.length).toBe(before + 1);
+  expect(provider.requests.at(-1)?.body.messages?.filter((m) => m.role === 'user')).toHaveLength(1);
+  await page.close();
+});
+
+test('очистка во время запроса — старый ответ не появляется', async () => {
+  const page = await openFloatAI();
+  provider.delayMs = 2500;
+  provider.answer = 'СТАРЫЙ ОТВЕТ';
+  try {
+    await page.locator('#p1').click({ clickCount: 3 });
+    await page.locator('.fa-selbtn__main').click();
+    await expect(page.locator('.fa-answer--pending')).toBeVisible();
+    await page.locator('.fa-header .fa-icon[aria-label="Меню"]').click();
+    await page.locator('.fa-popover button', { hasText: 'Очистить диалог' }).click();
+    await page.waitForTimeout(3500);
+    await expect(page.locator('.fa-turn')).toHaveCount(0);
+    await expect(page.locator('.fa-window')).not.toContainText('СТАРЫЙ ОТВЕТ');
+  } finally {
+    provider.delayMs = 0;
+    provider.answer = 'Ответ мок-провайдера: **готово**';
+    await page.close();
+  }
+});
+
+test('прозрачность, сворачивание и повторное открытие сохраняют диалог', async () => {
+  const page = await openFloatAI();
+  await page.locator('#p1').click({ clickCount: 3 });
+  await page.locator('.fa-selbtn__main').click();
+  await expect(page.locator('.fa-md')).toBeVisible();
+  await page.locator('.fa-header .fa-icon[aria-label="Меню"]').click();
+  const slider = page.locator('.fa-popover input[type="range"]');
+  await slider.fill('40');
+  await expect(page.locator('.fa-popover')).toContainText('40%');
+  await page.locator('.fa-header .fa-icon[aria-label="Меню"]').click();
+  await page.locator('.fa-icon[aria-label="Свернуть"]').click();
+  await expect(page.locator('.fa-mini')).toBeVisible();
+  await page.locator('.fa-icon[aria-label="Развернуть"]').click();
+  await expect(page.locator('.fa-md')).toContainText('Ответ мок-провайдера');
+  await page.setViewportSize({ width: 360, height: 640 });
+  const box = await page.locator('.fa-window').boundingBox();
+  expect(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 360 && box.y + box.height <= 640).toBe(true);
+  await page.close();
+});
+
+test('страница настроек открывается и показывает, куда уйдёт ключ', async () => {
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${extensionId}/options.html`);
+  await expect(page.locator('h1')).toContainText('FloatAI');
+  await expect(page.getByText('Ключ и запросы будут отправляться только на')).toBeVisible();
+  await expect(page.locator('input[type="password"]')).toHaveValue('');
+  await page.close();
+});

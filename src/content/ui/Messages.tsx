@@ -1,0 +1,171 @@
+import { useEffect, useRef, useState } from 'react';
+import type { ApiView, Branch, Turn } from '../../shared/types';
+import { templateLabel } from '../../shared/templates';
+import { formatNumber } from '../../shared/hash';
+import type { ViewState } from '../controller';
+import { useCtl, useTick } from './context';
+import { Markdown } from './Markdown';
+
+const API_TEXT: Record<NonNullable<ApiView['reason']>, string> = {
+  no_config: 'API не настроен. Укажите адрес провайдера, модель и ключ.',
+  no_model: 'Не указана модель.',
+  no_key: 'Введите ключ API — он хранится только до закрытия браузера.',
+  no_permission: 'Нет разрешения на доступ к провайдеру.',
+};
+
+function ApiNotice({ api }: { api: ApiView }) {
+  const ctl = useCtl();
+  const text = api.reason === 'no_permission' && api.host ? `Нет разрешения на доступ к ${api.host}.` : API_TEXT[api.reason ?? 'no_config'];
+  return (
+    <div className="fa-notice fa-notice--warn">
+      <p>{text}</p>
+      <button type="button" className="fa-btn fa-btn--primary" onClick={() => ctl.openOptions()}>
+        Открыть настройки
+      </button>
+    </div>
+  );
+}
+
+function QuoteCard({ turn }: { turn: Turn }) {
+  const [open, setOpen] = useState(false);
+  const q = turn.quote;
+  if (!q) return null;
+  const long = q.text.length > 420 || q.text.split('\n').length > 6;
+  return (
+    <div className="fa-quote">
+      <div className="fa-quote__meta">
+        <span className="fa-chip">{templateLabel(q.template, q.translateLang)}</span>
+        <span className={`fa-badge fa-badge--${turn.kind}`}>{turn.kind === 'auto' ? 'авто' : 'вручную'}</span>
+        <span className="fa-muted">{formatNumber(q.length)} симв.</span>
+        {q.hiddenExcluded && <span className="fa-muted">скрытый текст исключён</span>}
+      </div>
+      <blockquote className={`fa-quote__text fa-selectable${long && !open ? ' is-clamped' : ''}`}>{q.text}</blockquote>
+      {long && (
+        <button type="button" className="fa-link" onClick={() => setOpen(!open)}>
+          {open ? 'Свернуть' : 'Показать полностью'}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function RetryButton({ turn, busy }: { turn: Turn; busy: boolean }) {
+  const ctl = useCtl();
+  const ra = turn.error?.retryAfterSec;
+  const left = ra && turn.finishedAt ? Math.ceil((turn.finishedAt + ra * 1000 - Date.now()) / 1000) : 0;
+  useTick(left > 0 ? 1000 : 0);
+  return (
+    <button
+      type="button"
+      className="fa-btn fa-btn--sm"
+      disabled={busy || left > 0}
+      onClick={(e) => {
+        if (e.nativeEvent.isTrusted) ctl.retry(turn.turnId);
+      }}
+    >
+      {left > 0 ? `Повторить через ${left} с` : 'Повторить'}
+    </button>
+  );
+}
+
+function AnswerView({ turn, busy }: { turn: Turn; busy: boolean }) {
+  const ctl = useCtl();
+  useTick(turn.status === 'pending' ? 1000 : 0);
+  if (turn.status === 'pending') {
+    const sec = Math.max(0, Math.floor((Date.now() - turn.startedAt) / 1000));
+    return (
+      <div className="fa-answer fa-answer--pending" aria-live="polite">
+        <span className="fa-spinner" aria-hidden />
+        <span>Ожидание ответа… {sec} с</span>
+        <button type="button" className="fa-btn fa-btn--sm" title="Прекращает ожидание; провайдер мог уже начать обработку" onClick={() => ctl.stop()}>
+          Стоп
+        </button>
+      </div>
+    );
+  }
+  if (turn.status === 'done') {
+    return (
+      <div className="fa-answer">
+        <div className="fa-md fa-selectable">
+          <Markdown text={turn.answer ?? ''} />
+        </div>
+        <div className="fa-answer__foot">
+          {turn.truncated && <span className="fa-muted">Ответ обрезан провайдером (лимит длины)</span>}
+          {turn.refusal && <span className="fa-muted">Отказ модели</span>}
+          <button type="button" className="fa-btn fa-btn--sm" onClick={() => void ctl.copy(turn.answer ?? '')}>
+            Копировать
+          </button>
+        </div>
+      </div>
+    );
+  }
+  const err = turn.error;
+  return (
+    <div className={`fa-answer fa-answer--${turn.status}`} role="status">
+      <p className="fa-error-text">{err?.message ?? 'Ошибка'}</p>
+      <div className="fa-row">
+        {err?.retryable !== false && <RetryButton turn={turn} busy={busy} />}
+        {err?.openOptions && (
+          <button type="button" className="fa-btn fa-btn--sm" onClick={() => ctl.openOptions()}>
+            Открыть настройки
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function BranchView({ branch, first, busy }: { branch: Branch; first: boolean; busy: boolean }) {
+  return (
+    <section className="fa-branch">
+      {!first && (
+        <div className="fa-divider">
+          <span>{branch.source === 'chat' ? 'Новый вопрос' : 'Новая цитата'}</span>
+        </div>
+      )}
+      {branch.turns.map((t) => (
+        <article key={t.turnId} className="fa-turn">
+          {t.quote ? <QuoteCard turn={t} /> : <div className="fa-question fa-selectable">{t.question}</div>}
+          <AnswerView turn={t} busy={busy} />
+        </article>
+      ))}
+    </section>
+  );
+}
+
+export function Messages({ s }: { s: ViewState }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const srv = s.server;
+  const branches = srv?.dialog.branches ?? [];
+  const last = branches[branches.length - 1]?.turns.at(-1);
+  const marker = `${branches.length}:${last?.turnId ?? ''}:${last?.status ?? ''}`;
+  useEffect(() => {
+    // Прокрутка к новому сообщению без переноса фокуса.
+    const el = ref.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [marker]);
+
+  if (!srv) {
+    return (
+      <div className="fa-body">
+        <p className="fa-muted fa-center">Подключение…</p>
+      </div>
+    );
+  }
+  const busy = srv.dialog.busy;
+  return (
+    <div className="fa-body" ref={ref}>
+      {!srv.api.ready && <ApiNotice api={srv.api} />}
+      {srv.site.excluded && (
+        <div className="fa-notice">Сайт {srv.site.host} в исключениях — FloatAI здесь не обрабатывает выделения. Изменить можно в настройках.</div>
+      )}
+      {srv.dialog.trimmed && <p className="fa-muted fa-center">Ранние сообщения удалены — лимит истории диалога</p>}
+      {branches.length === 0 && srv.api.ready && !srv.site.excluded && (
+        <p className="fa-hint">Выделите текст на странице и нажмите «Спросить FloatAI» — или задайте вопрос ниже.</p>
+      )}
+      {branches.map((b, i) => (
+        <BranchView key={b.branchId} branch={b} first={i === 0} busy={busy} />
+      ))}
+    </div>
+  );
+}

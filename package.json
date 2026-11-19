@@ -1,0 +1,45 @@
+{
+  "name": "floatai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Ask AI about selected text in a floating window for Chrome and Edge.",
+  "scripts": {
+    "build": "vite build && vite build --config vite.content.config.ts",
+    "build:test": "vite build --mode test-build && vite build --config vite.content.config.ts --mode test-build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run typecheck && npm run lint && npm test && npm run build",
+    "test:e2e": "npm run build:test && playwright test",
+    "e2e:install": "node scripts/install-e2e-browser.mjs"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-markdown": "^9.0.1",
+    "remark-gfm": "^4.0.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.15.0",
+    "@playwright/test": "^1.65.1",
+    "@testing-library/dom": "^10.4.0",
+    "@testing-library/react": "^16.1.0",
+    "@types/chrome": "^0.0.287",
+    "@types/node": "^22.10.1",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "eslint": "^9.15.0",
+    "eslint-plugin-react-hooks": "^5.0.0",
+    "globals": "^15.12.0",
+    "jsdom": "^25.0.1",
+    "selfsigned": "^2.4.1",
+    "typescript": "~5.6.3",
+    "typescript-eslint": "^8.16.0",
+    "vite": "^5.4.11",
+    "vitest": "^2.1.8"
+  }
+}

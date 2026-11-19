@@ -1,0 +1,200 @@
+import { useEffect, useState } from 'react';
+import {
+  AUTO_DELAYS_MS,
+  CONTEXT_BUDGET_CHARS,
+  CONTEXT_RECENT_PAIRS,
+  CUSTOM_INSTRUCTION_MAX,
+  SELECTION_MAX_LIMIT,
+  SELECTION_MIN_LIMIT,
+  SYSTEM_PROMPT_MAX,
+  TIMEOUT_MAX_SEC,
+  TIMEOUT_MIN_SEC,
+} from '../shared/constants';
+import { TEMPLATE_IDS, type OptionsResponse, type Settings } from '../shared/types';
+import { buildQuoteMessage, DEFAULT_SYSTEM_PROMPT, LANGUAGES, TEMPLATE_LABELS, templateInstruction } from '../shared/templates';
+import { send } from './api';
+import styles from './Options.module.css';
+
+type Patch = Partial<Omit<Settings, 'baseUrl' | 'model'>>;
+
+interface Props {
+  settings: Settings;
+  onResult(r: OptionsResponse): void;
+}
+
+export function BehaviorSection({ settings, onResult }: Props) {
+  const [d, setD] = useState(settings);
+  useEffect(() => setD(settings), [settings]);
+  const set = (p: Partial<Settings>): void => setD((cur) => ({ ...cur, ...p }));
+  const save = async (): Promise<void> => {
+    const patch: Patch = {
+      systemPrompt: d.systemPrompt,
+      timeoutSec: d.timeoutSec,
+      maxSelectionChars: d.maxSelectionChars,
+      template: d.template,
+      customInstruction: d.customInstruction,
+      translateLang: d.translateLang,
+      autoDelayMs: d.autoDelayMs,
+    };
+    onResult(await send({ type: 'OPT_SAVE_SETTINGS', settings: patch }));
+  };
+  return (
+    <section className={styles.card}>
+      <h2>Поведение</h2>
+      <label className={styles.field}>
+        <span>Системная инструкция</span>
+        <textarea value={d.systemPrompt} maxLength={SYSTEM_PROMPT_MAX} onChange={(e) => set({ systemPrompt: e.target.value })} />
+        <span className={styles.hint}>
+          Передаётся отдельным сообщением с ролью system. Цитата всегда идёт как пользовательские данные.{' '}
+          <button type="button" className={styles.btn} onClick={() => set({ systemPrompt: DEFAULT_SYSTEM_PROMPT })}>
+            Вернуть по умолчанию
+          </button>
+        </span>
+      </label>
+      <div className={styles.grid}>
+        <label className={styles.field}>
+          <span>Действие по умолчанию</span>
+          <select value={d.template} onChange={(e) => set({ template: e.target.value as Settings['template'] })}>
+            {TEMPLATE_IDS.map((t) => (
+              <option key={t} value={t}>
+                {TEMPLATE_LABELS[t]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={styles.field}>
+          <span>Язык перевода</span>
+          <select value={d.translateLang} onChange={(e) => set({ translateLang: e.target.value })}>
+            {LANGUAGES.map((l) => (
+              <option key={l} value={l}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={styles.field}>
+          <span>Таймаут ответа, с ({TIMEOUT_MIN_SEC}–{TIMEOUT_MAX_SEC})</span>
+          <input type="number" min={TIMEOUT_MIN_SEC} max={TIMEOUT_MAX_SEC} value={d.timeoutSec} onChange={(e) => set({ timeoutSec: Number(e.target.value) })} />
+        </label>
+        <label className={styles.field}>
+          <span>Лимит выделения, символов ({SELECTION_MIN_LIMIT}–{SELECTION_MAX_LIMIT})</span>
+          <input
+            type="number"
+            min={SELECTION_MIN_LIMIT}
+            max={SELECTION_MAX_LIMIT}
+            step={500}
+            value={d.maxSelectionChars}
+            onChange={(e) => set({ maxSelectionChars: Number(e.target.value) })}
+          />
+        </label>
+        <label className={styles.field}>
+          <span>Задержка автоотправки</span>
+          <select value={d.autoDelayMs} onChange={(e) => set({ autoDelayMs: Number(e.target.value) })}>
+            {AUTO_DELAYS_MS.map((ms) => (
+              <option key={ms} value={ms}>
+                {String(ms / 1000).replace('.', ',')} с
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <label className={styles.field}>
+        <span>Своя инструкция (шаблон «Своя инструкция»)</span>
+        <input value={d.customInstruction} maxLength={CUSTOM_INSTRUCTION_MAX} onChange={(e) => set({ customInstruction: e.target.value })} placeholder="Например: найди логические ошибки" />
+      </label>
+      <button type="button" className={`${styles.btn} ${styles.primary}`} onClick={() => void save()}>
+        Сохранить
+      </button>
+    </section>
+  );
+}
+
+export function ExclusionsSection({ settings, onResult }: Props) {
+  const [value, setValue] = useState('');
+  const update = async (exclusions: string[]): Promise<void> => {
+    onResult(await send({ type: 'OPT_SAVE_SETTINGS', settings: { exclusions } }));
+  };
+  return (
+    <section className={styles.card}>
+      <h2>Исключённые сайты</h2>
+      <p className={styles.hint}>На этих сайтах (и их поддоменах) FloatAI не открывается и ничего не отправляет. Исключение важнее разрешения автоотправки.</p>
+      {settings.exclusions.length > 0 ? (
+        <ul className={styles.list}>
+          {settings.exclusions.map((h) => (
+            <li key={h}>
+              {h}
+              <button type="button" aria-label={`Удалить ${h}`} onClick={() => void update(settings.exclusions.filter((x) => x !== h))}>
+                ✕
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={styles.hint}>Список пуст.</p>
+      )}
+      <form
+        className={styles.row}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!value.trim()) return;
+          void update([...settings.exclusions, value.trim()]).then(() => setValue(''));
+        }}
+      >
+        <input className={styles.btn} style={{ flex: 1, minWidth: 200 }} value={value} onChange={(e) => setValue(e.target.value)} placeholder="bank.example.com" />
+        <button type="submit" className={styles.btn}>
+          Добавить
+        </button>
+      </form>
+    </section>
+  );
+}
+
+export function CompositionSection({ settings }: { settings: Settings }) {
+  const quote = buildQuoteMessage('…выделенный текст…', templateInstruction(settings.template, settings.translateLang, settings.customInstruction), '7f3a');
+  const auto = JSON.stringify(
+    {
+      model: '<модель>',
+      messages: [
+        ...(settings.systemPrompt.trim() ? [{ role: 'system', content: settings.systemPrompt.trim() }] : []),
+        { role: 'user', content: quote },
+      ],
+    },
+    null,
+    2,
+  );
+  return (
+    <section className={styles.card}>
+      <h2>Что уходит провайдеру</h2>
+      <p className={styles.hint}>Новая цитата — ручная или автоматическая — отправляется отдельно, без истории предыдущих цитат:</p>
+      <pre className={styles.pre}>{auto}</pre>
+      <p className={styles.hint}>
+        Уточняющий вопрос: системная инструкция + цитата текущей ветки и первый ответ + до {CONTEXT_RECENT_PAIRS} последних пар вопрос–ответ + новый
+        вопрос. Всего не больше {CONTEXT_BUDGET_CHARS.toLocaleString('ru-RU')} символов; при нехватке места сначала выпадают самые старые пары,
+        цитата и вопрос остаются всегда.
+      </p>
+      <p className={styles.hint}>Никогда не отправляются:</p>
+      <ul className={styles.never}>
+        <li>адрес и заголовок страницы, соседний текст, скрытый текст;</li>
+        <li>cookies (запрос идёт с credentials: omit) и содержимое буфера обмена;</li>
+        <li>поля форм и редактируемые области.</li>
+      </ul>
+    </section>
+  );
+}
+
+export function DataSection({ onResult }: { onResult(r: OptionsResponse): void }) {
+  return (
+    <section className={styles.card}>
+      <h2>Данные</h2>
+      <p className={styles.hint}>Диалоги хранятся только в текущей сессии браузера, отдельно для каждой вкладки и страницы.</p>
+      <div className={styles.row}>
+        <button type="button" className={styles.btn} onClick={() => void send({ type: 'OPT_CLEAR_DIALOGS' }).then(onResult)}>
+          Очистить все диалоги
+        </button>
+        <button type="button" className={`${styles.btn} ${styles.danger}`} onClick={() => void send({ type: 'OPT_RESET' }).then(onResult)}>
+          Сбросить настройки
+        </button>
+      </div>
+    </section>
+  );
+}

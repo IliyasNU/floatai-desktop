@@ -1,0 +1,454 @@
+import type { ActiveRequest, ApiView, Branch, ClientState, ErrorCategory, ErrorInfo, TemplateId, Turn } from '../shared/types';
+import { isSystemicError } from '../shared/types';
+import { ANSWER_MAX_CHARS, ANY_MAX_PER_MINUTE, AUTO_MAX_PER_MINUTE, QUESTION_MAX_CHARS } from '../shared/constants';
+import { buildFollowupMessages, buildQuoteMessages, type ChatMessage } from '../shared/contextBuilder';
+import { charLength, hashText, randomId } from '../shared/hash';
+import { chatCompletion, type AdapterResult } from './adapter';
+import { apiView, getApiSession, notReadyText, type ApiSession } from './apiConfig';
+import { findTurn, loadDialog, newDialog, recoverInterrupted, saveDialog } from './dialogStore';
+import { diag } from './diag';
+import { withLock } from './mutex';
+import { getAuto, isExcluded, RateLimiter, setAuto } from './policy';
+import { abortDocument, connections, finishRequest, post, startRequest, type AbortReason, type Conn } from './runtime';
+import { getSettings, getUiPrefs } from './settingsStore';
+
+const autoLimiter = new RateLimiter(AUTO_MAX_PER_MINUTE);
+const anyLimiter = new RateLimiter(ANY_MAX_PER_MINUTE);
+
+let readyPromise: Promise<void> | null = null;
+
+/** Восстановление журнала выполняется до обработки любых команд. */
+export function ensureReady(): Promise<void> {
+  if (!readyPromise) {
+    readyPromise = recoverInterrupted().then(
+      (n) => {
+        if (n) diag({ event: 'recover', count: n });
+      },
+      () => undefined,
+    );
+  }
+  return readyPromise;
+}
+
+export function notice(conn: Conn, message: string): void {
+  post(conn, { type: 'NOTICE', message });
+}
+
+export async function buildClientState(conn: Conn): Promise<ClientState> {
+  const [settings, ui, session, dialog, auto] = await Promise.all([
+    getSettings(),
+    getUiPrefs(),
+    getApiSession(),
+    loadDialog(conn.documentId),
+    getAuto(conn.documentId),
+  ]);
+  const api = await apiView(session);
+  const excluded = isExcluded(conn.host, settings.exclusions);
+  return {
+    api,
+    dialog: {
+      dialogId: dialog?.dialogId ?? '',
+      branches: dialog?.branches ?? [],
+      busy: !!dialog?.activeRequest,
+      busyTurnId: dialog?.activeRequest?.turnId ?? null,
+      processed: dialog?.processed ?? [],
+      trimmed: dialog?.trimmed ?? false,
+    },
+    auto: {
+      enabled: !!auto?.enabled && !excluded,
+      paused: !!auto?.paused,
+      pauseReason: auto?.pauseReason,
+      delayMs: settings.autoDelayMs,
+    },
+    prefs: {
+      template: settings.template,
+      translateLang: settings.translateLang,
+      customInstruction: settings.customInstruction,
+      maxSelectionChars: settings.maxSelectionChars,
+      opacity: ui.opacity,
+      geometry: ui.geometry,
+    },
+    site: { host: conn.host, excluded },
+  };
+}
+
+export async function pushState(conn: Conn): Promise<void> {
+  try {
+    post(conn, { type: 'STATE', state: await buildClientState(conn) });
+  } catch {
+    // хранилище недоступно (расширение выгружается) — окно получит состояние при следующем подключении
+  }
+}
+
+export async function broadcastAll(): Promise<void> {
+  await Promise.all([...connections.values()].map((c) => pushState(c)));
+}
+
+function notReadyError(view: ApiView): ErrorInfo {
+  return {
+    category: view.reason === 'no_permission' ? 'permission' : 'not_configured',
+    message: notReadyText(view),
+    openOptions: true,
+    retryable: true,
+  };
+}
+
+function failTurn(turn: Turn, error: ErrorInfo): void {
+  turn.status = 'error';
+  turn.error = error;
+  turn.finishedAt = Date.now();
+}
+
+function abortError(reason: string | null): ErrorInfo {
+  switch (reason as AbortReason | null) {
+    case 'left':
+      return { category: 'interrupted', message: 'Прервано: страница закрыта или обновлена', retryable: true };
+    case 'config':
+      return { category: 'interrupted', message: 'Прервано: настройки API изменились', retryable: true };
+    case 'permission':
+      return { category: 'permission', message: 'Разрешение на доступ к API отозвано', openOptions: true, retryable: true };
+    default:
+      return {
+        category: 'aborted',
+        message: 'Остановлено. Провайдер мог успеть обработать и списать запрос',
+        retryable: true,
+      };
+  }
+}
+
+interface Job {
+  req: ActiveRequest;
+  messages: ChatMessage[];
+  session: ApiSession;
+  timeoutSec: number;
+}
+
+export async function pauseAuto(conn: Conn, reason: string): Promise<void> {
+  const rec = await getAuto(conn.documentId);
+  if (!rec?.enabled || rec.paused) return;
+  await setAuto(conn.documentId, { ...rec, paused: true, pauseReason: reason });
+  diag({ event: 'auto_pause' });
+  await pushState(conn);
+}
+
+/** Сетевой запрос вне мьютекса; результат принимается только если диалог и запрос не сменились. */
+async function runRequest(documentId: string, job: Job): Promise<void> {
+  const { req, messages, session, timeoutSec } = job;
+  const controller = startRequest(req.requestId, documentId, session.host);
+  let result: AdapterResult;
+  try {
+    result = await chatCompletion(
+      { endpoint: session.endpoint, apiKey: session.apiKey, model: session.model, timeoutMs: timeoutSec * 1000, host: session.host },
+      messages,
+      controller.signal,
+    );
+  } finally {
+    finishRequest(req.requestId);
+  }
+  const reason = controller.signal.aborted ? String(controller.signal.reason ?? 'stop') : null;
+  diag({
+    event: 'request',
+    category: result.ok ? 'ok' : result.error.category,
+    status: result.ok ? result.status : result.error.status,
+    durationMs: result.durationMs,
+    kind: req.kind,
+  });
+
+  const settled = await withLock(documentId, async (): Promise<{ ok: boolean; category?: ErrorCategory } | null> => {
+    const d = await loadDialog(documentId);
+    if (!d || d.dialogId !== req.dialogId || d.activeRequest?.requestId !== req.requestId) {
+      diag({ event: 'late_drop' });
+      return null;
+    }
+    d.activeRequest = null;
+    const found = findTurn(d, req.turnId);
+    let outcome: { ok: boolean; category?: ErrorCategory } | null = null;
+    if (found) {
+      const t = found.turn;
+      t.finishedAt = Date.now();
+      if (result.ok) {
+        t.status = 'done';
+        t.answer = result.content.slice(0, ANSWER_MAX_CHARS);
+        t.truncated = result.truncated || result.content.length > ANSWER_MAX_CHARS;
+        t.refusal = result.refusal;
+        t.error = undefined;
+        outcome = { ok: true };
+      } else {
+        const err = result.error.category === 'aborted' ? abortError(reason) : result.error;
+        t.status = err.category === 'aborted' ? 'aborted' : err.category === 'interrupted' ? 'interrupted' : 'error';
+        t.error = err;
+        outcome = { ok: false, category: err.category };
+      }
+    }
+    if (!result.ok && req.quoteHash) d.processed = d.processed.filter((h) => h !== req.quoteHash);
+    await saveDialog(d);
+    return outcome;
+  });
+
+  const conn = connections.get(documentId);
+  if (!conn) return;
+  if (settled) {
+    post(conn, { type: 'SETTLED', turnId: req.turnId, ok: settled.ok, category: settled.category, kind: req.kind });
+    if (!settled.ok && req.kind === 'auto' && isSystemicError(settled.category)) {
+      await pauseAuto(conn, 'ошибка API');
+    }
+  }
+  await pushState(conn);
+}
+
+function launch(documentId: string, job: Job | null): void {
+  if (job) void runRequest(documentId, job);
+}
+
+export interface QuoteCommand {
+  clientId: string;
+  kind: 'manual' | 'auto';
+  text: string;
+  hiddenExcluded: boolean;
+  template: TemplateId;
+}
+
+export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> {
+  await ensureReady();
+  const settings = await getSettings();
+  if (isExcluded(conn.host, settings.exclusions)) return notice(conn, 'Сайт в исключениях — отправка отключена');
+  const text = cmd.text.trim();
+  const length = charLength(text);
+  if (!length) return;
+  if (length > settings.maxSelectionChars) {
+    return notice(conn, `Выделение длиннее лимита: ${length} / ${settings.maxSelectionChars}. Уменьшите выделение`);
+  }
+  if (cmd.kind === 'auto') {
+    const auto = await getAuto(conn.documentId);
+    if (!auto?.enabled || auto.paused || !conn.visible) return;
+    const tab = await chrome.tabs.get(conn.tabId).catch(() => null);
+    if (!tab?.active) return;
+    if (!autoLimiter.allow(conn.documentId)) return pauseAuto(conn, 'слишком частые автозапросы');
+  }
+  if (!anyLimiter.allow(conn.documentId)) return notice(conn, 'Слишком много запросов за минуту — подождите');
+
+  const session = await getApiSession();
+  const view = await apiView(session);
+  const quoteHash = hashText(text);
+  const job = await withLock(conn.documentId, async (): Promise<Job | null> => {
+    const d = (await loadDialog(conn.documentId)) ?? newDialog(conn.documentId, conn.tabId, conn.origin);
+    if (d.seenClientIds.includes(cmd.clientId)) return null;
+    d.seenClientIds.push(cmd.clientId);
+    if (d.activeRequest) {
+      await saveDialog(d);
+      notice(conn, 'Идёт запрос — дождитесь ответа или нажмите «Стоп»');
+      return null;
+    }
+    const turn: Turn = {
+      turnId: randomId(),
+      kind: cmd.kind,
+      quote: {
+        text,
+        length,
+        hash: quoteHash,
+        hiddenExcluded: cmd.hiddenExcluded,
+        template: cmd.template,
+        translateLang: settings.translateLang,
+        customInstruction: settings.customInstruction,
+      },
+      status: 'pending',
+      startedAt: Date.now(),
+    };
+    const branch: Branch = { branchId: randomId(), source: cmd.kind, turns: [turn] };
+    d.branches.push(branch);
+    if (!view.ready || !session) {
+      failTurn(turn, notReadyError(view));
+      await saveDialog(d);
+      return null;
+    }
+    const req: ActiveRequest = {
+      requestId: randomId(),
+      dialogId: d.dialogId,
+      branchId: branch.branchId,
+      turnId: turn.turnId,
+      kind: cmd.kind,
+      startedAt: Date.now(),
+      quoteHash,
+    };
+    d.activeRequest = req;
+    if (!d.processed.includes(quoteHash)) d.processed.push(quoteHash);
+    await saveDialog(d); // журнал фиксируется до сетевой отправки
+    return { req, messages: buildQuoteMessages(settings.systemPrompt, turn), session, timeoutSec: settings.timeoutSec };
+  });
+  await pushState(conn);
+  if (!job && cmd.kind === 'auto' && !view.ready) await pauseAuto(conn, 'API не готов');
+  launch(conn.documentId, job);
+}
+
+export async function submitFollowup(conn: Conn, cmd: { clientId: string; text: string }): Promise<void> {
+  await ensureReady();
+  const text = cmd.text.trim();
+  if (!text) return;
+  if (charLength(text) > QUESTION_MAX_CHARS) return notice(conn, 'Вопрос длиннее 4 000 символов');
+  const settings = await getSettings();
+  if (isExcluded(conn.host, settings.exclusions)) return notice(conn, 'Сайт в исключениях — отправка отключена');
+  if (!anyLimiter.allow(conn.documentId)) return notice(conn, 'Слишком много запросов за минуту — подождите');
+  const session = await getApiSession();
+  const view = await apiView(session);
+  const job = await withLock(conn.documentId, async (): Promise<Job | null> => {
+    const d = (await loadDialog(conn.documentId)) ?? newDialog(conn.documentId, conn.tabId, conn.origin);
+    if (d.seenClientIds.includes(cmd.clientId)) return null;
+    d.seenClientIds.push(cmd.clientId);
+    if (d.activeRequest) {
+      await saveDialog(d);
+      notice(conn, 'Идёт запрос — дождитесь ответа или нажмите «Стоп»');
+      return null;
+    }
+    let branch = d.branches[d.branches.length - 1];
+    if (!branch) {
+      branch = { branchId: randomId(), source: 'chat', turns: [] };
+      d.branches.push(branch);
+    }
+    const turn: Turn = { turnId: randomId(), kind: 'followup', question: text, status: 'pending', startedAt: Date.now() };
+    branch.turns.push(turn);
+    if (!view.ready || !session) {
+      failTurn(turn, notReadyError(view));
+      await saveDialog(d);
+      return null;
+    }
+    const messages = buildFollowupMessages(settings.systemPrompt, branch, turn.turnId);
+    const req: ActiveRequest = {
+      requestId: randomId(),
+      dialogId: d.dialogId,
+      branchId: branch.branchId,
+      turnId: turn.turnId,
+      kind: 'followup',
+      startedAt: Date.now(),
+    };
+    d.activeRequest = req;
+    await saveDialog(d);
+    return { req, messages, session, timeoutSec: settings.timeoutSec };
+  });
+  await pushState(conn);
+  launch(conn.documentId, job);
+}
+
+export async function retryTurn(conn: Conn, cmd: { clientId: string; turnId: string }): Promise<void> {
+  await ensureReady();
+  const settings = await getSettings();
+  if (isExcluded(conn.host, settings.exclusions)) return notice(conn, 'Сайт в исключениях — отправка отключена');
+  if (!anyLimiter.allow(conn.documentId)) return notice(conn, 'Слишком много запросов за минуту — подождите');
+  const session = await getApiSession();
+  const view = await apiView(session);
+  const job = await withLock(conn.documentId, async (): Promise<Job | null> => {
+    const d = await loadDialog(conn.documentId);
+    if (!d || d.seenClientIds.includes(cmd.clientId)) return null;
+    d.seenClientIds.push(cmd.clientId);
+    const found = findTurn(d, cmd.turnId);
+    if (d.activeRequest || !found || found.turn.status === 'pending' || found.turn.status === 'done') {
+      await saveDialog(d);
+      if (d.activeRequest) notice(conn, 'Идёт запрос — дождитесь ответа или нажмите «Стоп»');
+      return null;
+    }
+    const { branch, turn, index } = found;
+    if (!view.ready || !session) {
+      failTurn(turn, notReadyError(view));
+      await saveDialog(d);
+      return null;
+    }
+    turn.status = 'pending';
+    turn.error = undefined;
+    turn.startedAt = Date.now();
+    turn.finishedAt = undefined;
+    const messages =
+      index === 0 && turn.quote
+        ? buildQuoteMessages(settings.systemPrompt, turn)
+        : buildFollowupMessages(settings.systemPrompt, branch, turn.turnId);
+    const quoteHash = turn.quote?.hash;
+    const req: ActiveRequest = {
+      requestId: randomId(),
+      dialogId: d.dialogId,
+      branchId: branch.branchId,
+      turnId: turn.turnId,
+      kind: turn.kind,
+      startedAt: Date.now(),
+      quoteHash,
+    };
+    d.activeRequest = req;
+    if (quoteHash && !d.processed.includes(quoteHash)) d.processed.push(quoteHash);
+    await saveDialog(d);
+    return { req, messages, session, timeoutSec: settings.timeoutSec };
+  });
+  await pushState(conn);
+  launch(conn.documentId, job);
+}
+
+export async function stopRequest(conn: Conn): Promise<void> {
+  if (abortDocument(conn.documentId, 'stop') > 0) return; // результат запишет runRequest
+  await withLock(conn.documentId, async () => {
+    const d = await loadDialog(conn.documentId);
+    if (!d?.activeRequest) return;
+    const found = findTurn(d, d.activeRequest.turnId);
+    if (found) {
+      found.turn.status = 'aborted';
+      found.turn.error = abortError('stop');
+      found.turn.finishedAt = Date.now();
+    }
+    d.activeRequest = null;
+    await saveDialog(d);
+  });
+  await pushState(conn);
+}
+
+/** Очистка: новый dialogId, поэтому запоздалый ответ старого запроса будет отброшен. */
+export async function clearDialog(conn: Conn): Promise<void> {
+  await withLock(conn.documentId, async () => {
+    abortDocument(conn.documentId, 'clear');
+    await saveDialog(newDialog(conn.documentId, conn.tabId, conn.origin));
+  });
+  await pushState(conn);
+}
+
+export async function setAutoEnabled(conn: Conn, on: boolean): Promise<void> {
+  if (on) {
+    const settings = await getSettings();
+    if (isExcluded(conn.host, settings.exclusions)) return notice(conn, 'Сайт в исключениях');
+    const view = await apiView(await getApiSession());
+    if (!view.ready) return notice(conn, 'Сначала настройте API');
+    await setAuto(conn.documentId, {
+      enabled: true,
+      paused: !conn.visible,
+      pauseReason: conn.visible ? undefined : 'окно скрыто',
+      tabId: conn.tabId,
+    });
+  } else {
+    await setAuto(conn.documentId, null);
+  }
+  await pushState(conn);
+}
+
+export async function setAutoPaused(conn: Conn, paused: boolean, reason?: string): Promise<void> {
+  const rec = await getAuto(conn.documentId);
+  if (rec?.enabled) {
+    if (!paused) {
+      const view = await apiView(await getApiSession());
+      if (!view.ready) {
+        notice(conn, 'Сначала настройте API');
+        await pushState(conn);
+        return;
+      }
+    }
+    await setAuto(conn.documentId, { ...rec, paused, pauseReason: paused ? (reason ?? 'пауза') : undefined });
+  }
+  await pushState(conn);
+}
+
+export async function setWindowState(conn: Conn, visible: boolean, minimized: boolean): Promise<void> {
+  conn.visible = visible;
+  conn.minimized = minimized;
+  if (!visible) await pauseAuto(conn, 'окно скрыто');
+  await pushState(conn);
+}
+
+/** Документ ушёл (pagehide, навигация, закрытие): ожидание отменяется, грант автоотправки снимается. */
+export async function documentLeft(conn: Conn): Promise<void> {
+  abortDocument(conn.documentId, 'left');
+  await setAuto(conn.documentId, null);
+  autoLimiter.forget(conn.documentId);
+  anyLimiter.forget(conn.documentId);
+}

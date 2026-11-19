@@ -1,0 +1,187 @@
+export const TEMPLATE_IDS = ['explain', 'summary', 'translate', 'analyze', 'custom'] as const;
+export type TemplateId = (typeof TEMPLATE_IDS)[number];
+
+/** Обычные настройки (storage.local). Base URL и модель здесь — только для предзаполнения формы. */
+export interface Settings {
+  baseUrl: string;
+  model: string;
+  systemPrompt: string;
+  timeoutSec: number;
+  maxSelectionChars: number;
+  template: TemplateId;
+  customInstruction: string;
+  translateLang: string;
+  autoDelayMs: number;
+  exclusions: string[];
+}
+
+/** Позиция окна относительно ближайших краёв viewport. */
+export interface StoredGeometry {
+  ax: 'l' | 'r';
+  ay: 't' | 'b';
+  dx: number;
+  dy: number;
+  width: number;
+  height: number;
+}
+
+export interface UiPrefs {
+  geometry: StoredGeometry | null;
+  opacity: number;
+}
+
+export type ErrorCategory =
+  | 'not_configured'
+  | 'permission'
+  | 'auth'
+  | 'rate_limit'
+  | 'timeout'
+  | 'network'
+  | 'bad_response'
+  | 'model'
+  | 'provider'
+  | 'interrupted'
+  | 'aborted';
+
+export interface ErrorInfo {
+  category: ErrorCategory;
+  message: string;
+  status?: number;
+  retryAfterSec?: number;
+  openOptions?: boolean;
+  retryable: boolean;
+}
+
+export type RequestKind = 'manual' | 'auto' | 'followup';
+export type TurnStatus = 'pending' | 'done' | 'error' | 'aborted' | 'interrupted';
+
+export interface QuoteInfo {
+  text: string;
+  length: number;
+  hash: string;
+  hiddenExcluded: boolean;
+  template: TemplateId;
+  translateLang: string;
+  customInstruction: string;
+}
+
+export interface Turn {
+  turnId: string;
+  kind: RequestKind;
+  quote?: QuoteInfo;
+  question?: string;
+  status: TurnStatus;
+  answer?: string;
+  truncated?: boolean;
+  refusal?: boolean;
+  error?: ErrorInfo;
+  startedAt: number;
+  finishedAt?: number;
+}
+
+/** Ветка: новая цитата (ручная или авто) или вопрос без цитаты, плюс уточнения к ней. */
+export interface Branch {
+  branchId: string;
+  source: 'manual' | 'auto' | 'chat';
+  turns: Turn[];
+}
+
+/** Журнал активного запроса: пишется до сетевой отправки. */
+export interface ActiveRequest {
+  requestId: string;
+  dialogId: string;
+  branchId: string;
+  turnId: string;
+  kind: RequestKind;
+  startedAt: number;
+  quoteHash?: string;
+}
+
+export interface Dialog {
+  dialogId: string;
+  documentId: string;
+  tabId: number;
+  origin: string;
+  branches: Branch[];
+  activeRequest: ActiveRequest | null;
+  /** hash цитат, уже обработанных или находящихся в работе. */
+  processed: string[];
+  seenClientIds: string[];
+  trimmed: boolean;
+  updatedAt: number;
+}
+
+export interface AutoRecord {
+  enabled: boolean;
+  paused: boolean;
+  pauseReason?: string;
+  tabId: number;
+}
+
+export type ApiReason = 'no_config' | 'no_model' | 'no_key' | 'no_permission';
+
+export interface ApiView {
+  ready: boolean;
+  reason?: ApiReason;
+  host: string | null;
+}
+
+export interface DialogView {
+  dialogId: string;
+  branches: Branch[];
+  busy: boolean;
+  busyTurnId: string | null;
+  processed: string[];
+  trimmed: boolean;
+}
+
+/** Всё, что worker сообщает окну. Ключа, Base URL и заголовков здесь нет — только хост для показа. */
+export interface ClientState {
+  api: ApiView;
+  dialog: DialogView;
+  auto: { enabled: boolean; paused: boolean; pauseReason?: string; delayMs: number };
+  prefs: {
+    template: TemplateId;
+    translateLang: string;
+    customInstruction: string;
+    maxSelectionChars: number;
+    opacity: number;
+    geometry: StoredGeometry | null;
+  };
+  site: { host: string; excluded: boolean };
+}
+
+export type ServerEvent =
+  | { type: 'STATE'; state: ClientState }
+  | { type: 'SETTLED'; turnId: string; ok: boolean; category?: ErrorCategory; kind: RequestKind }
+  | { type: 'NOTICE'; message: string };
+
+export interface VerifiedStatus {
+  ok: boolean;
+  message: string;
+  at: number;
+}
+
+export interface OptionsView {
+  settings: Settings;
+  api: {
+    baseUrl: string;
+    host: string | null;
+    endpoint: string | null;
+    model: string;
+    hasKey: boolean;
+    permission: boolean;
+    verified: VerifiedStatus | null;
+  };
+}
+
+export type OptionsResponse =
+  | { ok: true; view: OptionsView; message?: string }
+  | { ok: false; error: string; view?: OptionsView };
+
+/** Категории, после которых автоотправка встаёт на паузу. */
+export const SYSTEMIC_ERRORS: readonly ErrorCategory[] = ['not_configured', 'permission', 'auth', 'rate_limit', 'model'];
+
+export function isSystemicError(category: ErrorCategory | undefined): boolean {
+  return category !== undefined && SYSTEMIC_ERRORS.includes(category);
+}

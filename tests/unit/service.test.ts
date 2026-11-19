@@ -1,0 +1,130 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { saveApi } from '../../src/background/apiConfig';
+import { connections } from '../../src/background/runtime';
+import { clearDialog, setAutoEnabled, submitFollowup, submitQuote } from '../../src/background/service';
+import { fakeConn, installFakeChrome, lastState } from './fakeChrome';
+
+const okResponse = (content: string) =>
+  new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] }), { status: 200 });
+
+let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
+let docSeq = 0;
+
+beforeEach(async () => {
+  installFakeChrome();
+  fetchMock = vi.fn<typeof fetch>(async () => okResponse('Объяснение'));
+  vi.stubGlobal('fetch', fetchMock);
+  await saveApi({ baseUrl: 'https://api.example.com/v1', model: 'test-model', apiKey: 'sk-secret-key-123' });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  connections.clear();
+});
+
+function newConn() {
+  const conn = fakeConn(`doc-${++docSeq}`);
+  connections.set(conn.documentId, conn);
+  return conn;
+}
+
+const quote = (text: string, kind: 'manual' | 'auto' = 'manual') => ({
+  clientId: `client-${Math.random().toString(16).slice(2, 10)}`,
+  kind,
+  text,
+  hiddenExcluded: false,
+  template: 'explain' as const,
+});
+
+describe('worker: путь запроса', () => {
+  it('одна цитата — ровно один запрос; ключ не попадает в сообщения окну', async () => {
+    const conn = newConn();
+    await submitQuote(conn, quote('Сложный абзац'));
+    await vi.waitFor(() => expect(conn.events.some((e) => e.type === 'SETTLED')).toBe(true));
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe('https://api.example.com/v1/chat/completions');
+    const body = JSON.parse(String(init?.body)) as { messages: Array<{ role: string; content: string }> };
+    expect(body.messages.map((m) => m.role)).toEqual(['system', 'user']);
+    expect(body.messages[1]?.content).toContain('Сложный абзац');
+
+    const st = lastState(conn.events);
+    const turn = st.dialog.branches[0]?.turns[0];
+    expect(turn?.status).toBe('done');
+    expect(turn?.answer).toBe('Объяснение');
+    expect(st.dialog.busy).toBe(false);
+    expect(JSON.stringify(conn.events)).not.toContain('sk-secret-key-123');
+    expect(JSON.stringify(conn.events)).not.toContain('api.example.com/v1');
+  });
+
+  it('уточняющий вопрос использует предыдущий обмен', async () => {
+    const conn = newConn();
+    await submitQuote(conn, quote('Цитата для уточнения'));
+    await vi.waitFor(() => expect(lastState(conn.events).dialog.busy).toBe(false));
+    await submitFollowup(conn, { clientId: 'client-followup-1', text: 'А что значит второе предложение?' });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(lastState(conn.events).dialog.busy).toBe(false));
+    const body = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body)) as { messages: Array<{ role: string; content: string }> };
+    expect(body.messages.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user']);
+    expect(body.messages[1]?.content).toContain('Цитата для уточнения');
+    expect(body.messages[3]?.content).toBe('А что значит второе предложение?');
+  });
+
+  it('пока идёт запрос, второй не отправляется; повтор того же clientId игнорируется', async () => {
+    let release: (r: Response) => void = () => undefined;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => (release = resolve)));
+    const conn = newConn();
+    const first = quote('Первый');
+    await submitQuote(conn, first);
+    await submitQuote(conn, first); // повторная доставка
+    await submitQuote(conn, quote('Второй'));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(conn.events.some((e) => e.type === 'NOTICE')).toBe(true);
+    release(okResponse('ok'));
+    await vi.waitFor(() => expect(lastState(conn.events).dialog.busy).toBe(false));
+    expect(lastState(conn.events).dialog.branches).toHaveLength(1);
+  });
+
+  it('очистка во время запроса: запоздалый ответ не появляется', async () => {
+    let release: (r: Response) => void = () => undefined;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => (release = resolve))); // abort игнорируется
+    const conn = newConn();
+    await submitQuote(conn, quote('Будет очищено'));
+    expect(lastState(conn.events).dialog.busy).toBe(true);
+    await clearDialog(conn);
+    release(okResponse('СТАРЫЙ ОТВЕТ'));
+    await new Promise((r) => setTimeout(r, 30));
+    const st = lastState(conn.events);
+    expect(st.dialog.branches).toHaveLength(0);
+    expect(JSON.stringify(conn.events.slice(-3))).not.toContain('СТАРЫЙ ОТВЕТ');
+    expect(conn.events.some((e) => e.type === 'SETTLED')).toBe(false);
+  });
+
+  it('автозапрос без включённого режима не отправляется', async () => {
+    const conn = newConn();
+    await submitQuote(conn, quote('Авто без гранта', 'auto'));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('автозапрос после явного включения — один запрос', async () => {
+    const conn = newConn();
+    await setAutoEnabled(conn, true);
+    expect(lastState(conn.events).auto.enabled).toBe(true);
+    await submitQuote(conn, quote('Авто с грантом', 'auto'));
+    await vi.waitFor(() => expect(lastState(conn.events).dialog.busy).toBe(false));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(lastState(conn.events).dialog.branches[0]?.source).toBe('auto');
+  });
+
+  it('без разрешения на хост API запрос не уходит, пользователь видит действие', async () => {
+    const env = installFakeChrome({ permission: false });
+    await saveApi({ baseUrl: 'https://api.example.com/v1', model: 'test-model', apiKey: 'sk-secret-key-123' });
+    const conn = newConn();
+    await submitQuote(conn, quote('Нет разрешения'));
+    expect(fetchMock).not.toHaveBeenCalled();
+    const turn = lastState(conn.events).dialog.branches[0]?.turns[0];
+    expect(turn?.error).toMatchObject({ category: 'permission', openOptions: true });
+    expect(env.state.permission).toBe(false);
+  });
+});

@@ -1,0 +1,68 @@
+# FloatAI
+
+FloatAI is a Chrome and Edge extension for asking AI about text on a page. Highlight a passage, click **Ask FloatAI**, and get an answer in a floating window. You can ask follow-up questions in the same chat.
+
+Use your own model and API key. FloatAI sends requests directly to your OpenAI-compatible provider and runs without a separate backend.
+
+## Install locally
+
+You need Node.js 20 or newer and Chrome or Edge 127 or newer.
+
+```bash
+npm ci
+npm run build
+```
+
+1. Open `chrome://extensions` or `edge://extensions`.
+2. Turn on **Developer mode**.
+3. Click **Load unpacked** and select the `dist/` folder.
+4. Pin FloatAI to the toolbar so it is easy to open.
+
+To update a local build, run `npm run build` again and click **Reload** on the extension card. Enter your API key again and reopen FloatAI on the page. The public key in `extension-key.pub` keeps the unpacked extension ID stable across build paths.
+
+## Get started
+
+The current extension UI is in Russian.
+
+1. Open a regular web page, click the FloatAI icon, and open settings.
+2. Enter your provider's Base URL, model name, and API key. For OpenAI, the Base URL is `https://api.openai.com/v1`.
+3. Save and grant access to the API host, then run the connection test.
+4. Return to the page, highlight a passage, and click **Спросить FloatAI** (Ask FloatAI).
+
+You can explain, summarize, translate, or analyze a passage, or use your own instructions. The chat supports follow-up questions, basic Markdown, copying, clearing, and stopping a request. You can move, resize, minimize, or hide the window and adjust the background opacity.
+
+## Auto-send
+
+Auto-send starts off. Turn it on for the current page and pick a delay from 0.5 to 30 seconds. The default is 2 seconds. FloatAI waits for the selection to settle before sending it. While a request is running, only the latest eligible selection can wait in the queue. The extension skips duplicate automatic submissions and caps automatic requests at 20 per minute.
+
+The indicator and pause button stay visible when the window is minimized. Leaving the page resets auto-send.
+
+## Data and permissions
+
+- A new selection sends the selected passage, the chosen template, and your system prompt. A follow-up also sends a limited amount of context from the current thread.
+- Requests use the provider you configured and exclude the page URL, title, cookies, clipboard contents, and unselected text.
+- Settings and window layout stay on your device. The API key and chat history are kept for the browser session. The key is available only to trusted extension code and is cleared when you change the API address.
+- FloatAI gets temporary page access when you click its icon. The API host permission is requested separately when you configure the provider.
+
+## Development
+
+```bash
+npm run check        # Type check, lint, unit tests, and build
+npm run e2e:install  # Install Playwright Chromium in .playwright/
+npm run test:e2e     # Build and test the extension with a local mock API
+```
+
+The end-to-end tests use a separate build with test hooks and localhost access. To check your real provider, load the regular `dist/` build, run the connection test with your key, and try a selection and a follow-up.
+
+| Path | What it contains |
+| --- | --- |
+| `src/background/` | Service worker, permissions, chat state, and API adapter |
+| `src/content/` | Text selection and the floating React window |
+| `src/options/` | Extension settings |
+| `src/explain/` | Message shown on unsupported pages |
+| `src/shared/` | Shared types and logic |
+| `tests/` | Vitest unit tests and Playwright browser tests |
+
+## Current limits
+
+FloatAI works in the main frame of regular web pages. It skips browser settings pages, PDFs, iframes, and editable fields. It expects an OpenAI-compatible Chat Completions API over HTTPS with a Bearer key. Responses arrive in one piece. Stopping or timing out ends the wait in FloatAI, though your provider may already have processed the request.
