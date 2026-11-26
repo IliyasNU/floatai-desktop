@@ -39,6 +39,12 @@ Select one question with all its answer choices and press **Ctrl+Shift+2**. Floa
 
 FloatAI settings show the shortcut assigned in Chrome. If it is missing, assign one under **Отметить вариант по выделенному тексту** in `chrome://extensions/shortcuts`, or use **Отметить вариант по выделению** in the FloatAI window menu. Hover over the FloatAI toolbar icon to check the result.
 
+## Use images from the page
+
+Choose a model that accepts images. Select the text and images together, then click **Спросить FloatAI** or press **Ctrl+Shift+2** for multiple choice. FloatAI sends up to eight loaded images from your selection. When the answer is an image inside a radio label, FloatAI checks that option.
+
+Images go to your provider when you run the action. If the browser restricts access to an image, FloatAI shows which one it could not read. Images stay in the browser session with the quote so that follow-up questions can use them.
+
 ## Draft a reply in a text box
 
 Open the FloatAI menu and choose **Ответить в поле** (Draft a reply in a text box). Click an empty text box on the page. FloatAI shows the nearby page text it will send to your provider. Click **Отправить и скрыть** (Send and hide) to hide the window and put the reply into that field. You can review and edit the draft before you send the form yourself. If the field changes or the tab is inactive when the reply arrives, the draft stays in your FloatAI chat.

@@ -1,11 +1,12 @@
 import https from 'node:https';
 import type { AddressInfo } from 'node:net';
 import selfsigned from 'selfsigned';
+import type { ChatMessage } from '../../src/shared/contextBuilder';
 
 export interface RecordedRequest {
   path: string;
   headers: Record<string, string | string[] | undefined>;
-  body: { model?: string; messages?: Array<{ role: string; content: string }> } & Record<string, unknown>;
+  body: { model?: string; messages?: ChatMessage[] } & Record<string, unknown>;
 }
 
 export interface MockProvider {
@@ -47,6 +48,12 @@ export async function startMockProvider(): Promise<MockProvider> {
   const state = { requests: [] as RecordedRequest[], delayMs: 0, answer: 'Ответ мок-провайдера: **готово**' };
 
   const server = https.createServer({ key: pems.private, cert: pems.cert }, (req, res) => {
+    const image = /^\/fixture-(red|blue|green|yellow)\.svg$/.exec(req.url ?? '');
+    if (req.method === 'GET' && image) {
+      res.writeHead(200, { 'Content-Type': 'image/svg+xml' });
+      res.end(`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="${image[1]}"/></svg>`);
+      return;
+    }
     if (req.method === 'GET' && req.url?.startsWith('/page')) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(PAGE);

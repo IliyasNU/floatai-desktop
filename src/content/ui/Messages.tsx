@@ -39,6 +39,7 @@ function QuoteCard({ turn }: { turn: Turn }) {
         <span className="fa-chip">{q.choiceHint ? 'Подсказка' : q.fieldReply ? 'Черновик для поля' : templateLabel(q.template, q.translateLang)}</span>
         <span className={`fa-badge fa-badge--${turn.kind}`}>{turn.kind === 'auto' ? 'авто' : 'вручную'}</span>
         <span className="fa-muted">{formatNumber(q.length)} симв.</span>
+        {!!q.imageCount && <span className="fa-muted">{q.imageCount} изобр.</span>}
         {q.hiddenExcluded && <span className="fa-muted">скрытый текст исключён</span>}
       </div>
       <blockquote className={`fa-quote__text fa-selectable${long && !open ? ' is-clamped' : ''}`}>{q.text}</blockquote>

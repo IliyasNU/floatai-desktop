@@ -1,10 +1,11 @@
 import { KEYBOARD_SETTLE_MS, TRUSTED_INPUT_WINDOW_MS } from '../shared/constants';
 import { charLength, hashText, randomId } from '../shared/hash';
-import { extractVisibleText, findUniqueVisibleRange, normalizeExtracted } from './extract';
+import { extractSelectedContent, findUniqueVisibleRange, normalizeExtracted, type SelectedImage } from './extract';
 
 export interface SelectionSnapshot {
   snapId: string;
   text: string;
+  images: SelectedImage[];
   length: number;
   hash: string;
   hiddenExcluded: boolean;
@@ -79,7 +80,7 @@ export class SelectionWatcher {
 
   currentHash(): string | null {
     const s = this.currentSnapshot();
-    return s && !s.tooLong ? s.hash : null;
+    return s && !s.tooLong && !s.images.length ? s.hash : null;
   }
 
   currentRect(): DOMRect | null {
@@ -167,15 +168,15 @@ export class SelectionWatcher {
     const max = this.cb.maxChars();
     const approx = range.toString().length;
     if (approx > max * 3) {
-      return { snapId: randomId(6), text: '', length: approx, hash: '', hiddenExcluded: false, tooLong: true };
+      return { snapId: randomId(6), text: '', images: [], length: approx, hash: '', hiddenExcluded: false, tooLong: true };
     }
-    const { text: raw, hiddenExcluded } = extractVisibleText(range, (el) => this.cb.isOwnOrEditable(el));
+    const { text: raw, hiddenExcluded, images } = extractSelectedContent(range, (el) => this.cb.isOwnOrEditable(el));
     const text = normalizeExtracted(raw);
     if (!/[\p{L}\p{N}]/u.test(text)) return null;
     const length = charLength(text);
     if (length < 2) return null;
     const tooLong = length > max;
-    return { snapId: randomId(6), text: tooLong ? '' : text, length, hash: hashText(text), hiddenExcluded, tooLong };
+    return { snapId: randomId(6), text: tooLong ? '' : text, images, length, hash: hashText(text), hiddenExcluded, tooLong };
   }
 
   private keyOf(sel: Selection): RangeKey {

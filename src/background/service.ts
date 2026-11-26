@@ -48,7 +48,12 @@ export async function buildClientState(conn: Conn): Promise<ClientState> {
     api,
     dialog: {
       dialogId: dialog?.dialogId ?? '',
-      branches: dialog?.branches ?? [],
+      branches: dialog?.branches.map((branch) => ({
+        ...branch,
+        turns: branch.turns.map(({ images, ...turn }) => images && turn.quote
+          ? { ...turn, quote: { ...turn.quote, imageCount: images.length } }
+          : turn),
+      })) ?? [],
       busy: !!dialog?.activeRequest,
       busyTurnId: dialog?.activeRequest?.turnId ?? null,
       processed: dialog?.processed ?? [],
@@ -204,6 +209,7 @@ export interface QuoteCommand {
   clientId: string;
   kind: 'manual' | 'auto';
   text: string;
+  images?: string[];
   hiddenExcluded: boolean;
   template: TemplateId;
   fieldReply?: FieldReplyKind;
@@ -225,6 +231,7 @@ export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> 
   if ((pageAction && cmd.kind !== 'manual') || (cmd.fieldReply && cmd.choiceHint)) {
     return reject('Некорректное действие для выделенного текста');
   }
+  if (cmd.images && (cmd.kind !== 'manual' || cmd.fieldReply)) return reject('Изображения отправляются по выделению вручную');
   if (cmd.kind === 'auto') {
     const auto = await getAuto(conn.documentId);
     if (!auto?.enabled || auto.paused || !conn.visible) return;
@@ -262,6 +269,7 @@ export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> 
       },
       status: 'pending',
       startedAt: Date.now(),
+      images: cmd.images,
     };
     const branch: Branch = { branchId: randomId(), source: cmd.kind, turns: [turn] };
     d.branches.push(branch);
@@ -277,7 +285,7 @@ export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> 
       turnId: turn.turnId,
       kind: cmd.kind,
       startedAt: Date.now(),
-      quoteHash: pageAction ? undefined : quoteHash,
+      quoteHash: pageAction || cmd.images ? undefined : quoteHash,
     };
     d.activeRequest = req;
     if (req.quoteHash && !d.processed.includes(req.quoteHash)) d.processed.push(req.quoteHash);
@@ -368,7 +376,7 @@ export async function retryTurn(conn: Conn, cmd: { clientId: string; turnId: str
       index === 0 && turn.quote
         ? buildQuoteMessages(settings.systemPrompt, turn)
         : buildFollowupMessages(settings.systemPrompt, branch, turn.turnId);
-    const quoteHash = turn.quote?.fieldReply || turn.quote?.choiceHint ? undefined : turn.quote?.hash;
+    const quoteHash = turn.quote?.fieldReply || turn.quote?.choiceHint || turn.images ? undefined : turn.quote?.hash;
     const req: ActiveRequest = {
       requestId: randomId(),
       dialogId: d.dialogId,

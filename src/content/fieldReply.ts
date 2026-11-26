@@ -64,9 +64,9 @@ export function readSelectedRadios(range: Range): SelectedRadio[] {
   return radios;
 }
 
-export function selectMatchedRadio(radios: SelectedRadio[], match: Range): 'selected' | 'unlinked' | 'unavailable' {
+export function selectMatchedRadio(radios: SelectedRadio[], match: Range, image?: HTMLImageElement): 'selected' | 'unlinked' | 'unavailable' {
   const matchesLabel = ({ labels }: SelectedRadio): boolean => labels.some((label) =>
-    label.contains(match.startContainer) && label.contains(match.endContainer),
+    image ? label.contains(image) : label.contains(match.startContainer) && label.contains(match.endContainer),
   );
   const saved = radios.filter(matchesLabel);
   const current = readSelectedRadios(match).filter(matchesLabel);

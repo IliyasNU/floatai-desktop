@@ -1,3 +1,6 @@
+import { MAX_SELECTION_IMAGES } from '../shared/constants';
+import { imageMarker } from '../shared/selectionImage';
+
 /** Проверки видимости. По умолчанию — computed style; в тестах подменяются. */
 export interface VisibilityProbe {
   /** Элемент скрывает всё поддерево (display:none, opacity:0, sr-only, за пределами документа). */
@@ -10,6 +13,11 @@ export interface VisibilityProbe {
 export interface ExtractResult {
   text: string;
   hiddenExcluded: boolean;
+}
+
+export interface SelectedImage {
+  element: HTMLImageElement;
+  source: string;
 }
 
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'IFRAME', 'OBJECT', 'EMBED', 'svg', 'SVG', 'CANVAS']);
@@ -70,12 +78,13 @@ export function domProbe(): VisibilityProbe {
 }
 
 type TextPart = { node: Text; start: number; end: number };
-type VisiblePart = TextPart | '\n';
+type VisiblePart = TextPart | SelectedImage | '\n';
 
 function collectVisibleParts(
   range: Range,
   isOwnOrEditable: (el: Element) => boolean,
   probe: VisibilityProbe,
+  includeImages = false,
 ): { parts: VisiblePart[]; hiddenExcluded: boolean } {
   const root = range.commonAncestorContainer;
   const rootEl = root.nodeType === Node.ELEMENT_NODE ? (root as Element) : root.parentElement;
@@ -87,6 +96,7 @@ function collectVisibleParts(
   }
 
   let hidden = false;
+  let imageCount = 0;
   const doc = rootEl.ownerDocument;
   const walker = doc.createTreeWalker(rootEl, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
@@ -130,6 +140,15 @@ function collectVisibleParts(
       if (lastBlock && block !== lastBlock) parts.push('\n');
       lastBlock = block;
       parts.push({ node: t, start, end });
+    } else if (includeImages && node instanceof HTMLImageElement && imageCount <= MAX_SELECTION_IMAGES) {
+      const { width, height } = node.getBoundingClientRect();
+      if (node.closest('[hidden], [inert], [aria-hidden="true"]') || getComputedStyle(node).visibility !== 'visible' ||
+        width <= 0 || height <= 0) return;
+      const block = nearestBlock(node);
+      if (lastBlock && block !== lastBlock) parts.push('\n');
+      lastBlock = block;
+      parts.push({ element: node, source: node.currentSrc || node.src });
+      imageCount++;
     } else if ((node as Element).tagName === 'BR') {
       parts.push('\n');
     }
@@ -141,6 +160,11 @@ function collectVisibleParts(
   return { parts, hiddenExcluded: hidden };
 }
 
+function textOfPart(part: VisiblePart): string {
+  if (typeof part === 'string') return part;
+  return 'node' in part ? part.node.data.slice(part.start, part.end).replace(/[ \t\r\n\f]+/g, ' ') : '';
+}
+
 /** Видимый текст выделения без полей, скрытых элементов и интерфейса расширения. */
 export function extractVisibleText(
   range: Range,
@@ -148,11 +172,21 @@ export function extractVisibleText(
   probe: VisibilityProbe = domProbe(),
 ): ExtractResult {
   const { parts, hiddenExcluded } = collectVisibleParts(range, isOwnOrEditable, probe);
-  const text = parts.map((part) => typeof part === 'string'
-    ? part
-    : part.node.data.slice(part.start, part.end).replace(/[ \t\r\n\f]+/g, ' '),
-  ).join('');
-  return { text, hiddenExcluded };
+  return { text: parts.map(textOfPart).join(''), hiddenExcluded };
+}
+
+export function extractSelectedContent(
+  range: Range,
+  isOwnOrEditable: (el: Element) => boolean,
+): ExtractResult & { images: SelectedImage[] } {
+  const { parts, hiddenExcluded } = collectVisibleParts(range, isOwnOrEditable, domProbe(), true);
+  const images: SelectedImage[] = [];
+  const text = parts.map((part) => {
+    if (typeof part === 'string' || 'node' in part) return textOfPart(part);
+    images.push(part);
+    return ` ${imageMarker(images.length)} `;
+  }).join('');
+  return { text, hiddenExcluded, images };
 }
 
 export function findUniqueVisibleRange(
@@ -168,7 +202,7 @@ export function findUniqueVisibleRange(
   for (const part of parts) {
     if (typeof part === 'string') {
       text += part;
-    } else {
+    } else if ('node' in part) {
       const offset = text.length;
       text += part.node.data.slice(part.start, part.end);
       positions.push({ part, offset, end: text.length });

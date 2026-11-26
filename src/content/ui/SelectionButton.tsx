@@ -32,7 +32,9 @@ export function SelectionButton({ s }: { s: ViewState }) {
         type="button"
         className="fa-selbtn__main"
         disabled={busy}
-        title={busy ? 'Идёт запрос — дождитесь ответа' : `${templateLabel(srv.prefs.template, srv.prefs.translateLang)} · ${formatNumber(snap.length)} симв.`}
+        title={busy ? 'Идёт запрос — дождитесь ответа' :
+          `${templateLabel(srv.prefs.template, srv.prefs.translateLang)} · ${formatNumber(snap.length)} симв.` +
+          (snap.images.length ? ` · ${snap.images.length} изобр.` : '')}
         onClick={(e) => {
           if (e.nativeEvent.isTrusted) ctl.ask();
         }}

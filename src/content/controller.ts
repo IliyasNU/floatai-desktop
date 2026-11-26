@@ -4,12 +4,15 @@ import { DEFAULT_OPACITY, OPACITY_MAX, OPACITY_MIN } from '../shared/constants';
 import { parseChoiceAnswer } from '../shared/choiceHint';
 import { randomId } from '../shared/hash';
 import type { ClientCommand } from '../shared/messages';
+import { imageMarker } from '../shared/selectionImage';
 import { isSystemicError, type ClientState, type ServerEvent, type TemplateId } from '../shared/types';
+import type { SelectedImage } from './extract';
 import {
   choicesUnchanged, isEmptyTextField, readFieldContext, readSelectedRadios, selectMatchedRadio, writeFieldReply, type ChoiceGroup,
 } from './fieldReply';
 import { PortClient } from './port';
 import { SelectionWatcher, type SelectionSnapshot, type SnapCause } from './selection';
+import { encodeSelectedImages, sameSelectedImages } from './selectionImages';
 import { createStore, type Store } from './store';
 
 export interface ViewState {
@@ -37,7 +40,14 @@ type FieldTarget = {
   url: string;
   edited: AbortController;
 };
-type HighlightTarget = { kind: 'highlight'; range: Range; url: string; text: string; radios: ReturnType<typeof readSelectedRadios> };
+type HighlightTarget = {
+  kind: 'highlight';
+  range: Range;
+  url: string;
+  text: string;
+  images: SelectedImage[];
+  radios: ReturnType<typeof readSelectedRadios>;
+};
 type PageRequest = {
   id: string;
   timer: ReturnType<typeof setTimeout>;
@@ -199,11 +209,25 @@ export class Controller {
       this.toast('Идёт запрос — дождитесь ответа или нажмите «Стоп»');
       return;
     }
+    let images: string[] | undefined;
+    if (snap.images.length) {
+      const current = this.watcher.currentSnapshot();
+      if (current?.text !== snap.text || !sameSelectedImages(current.images, snap.images)) {
+        this.toast('Выделение изменилось. Выделите текст и картинки заново');
+        return;
+      }
+      const encoded = encodeSelectedImages(snap.images);
+      if ('error' in encoded) {
+        this.toast(encoded.error);
+        return;
+      }
+      images = encoded.data;
+    }
     const t = template ?? s.server.prefs.template;
     if (template && template !== s.server.prefs.template) this.send({ type: 'SAVE_UI', template });
     this.scheduler.takeForManual(snap.hash);
     this.awaitingAck = true;
-    if (!this.send({ type: 'SUBMIT_QUOTE', clientId: randomId(), kind: 'manual', text: snap.text, hiddenExcluded: snap.hiddenExcluded, template: t })) {
+    if (!this.send({ type: 'SUBMIT_QUOTE', clientId: randomId(), kind: 'manual', text: snap.text, images, hiddenExcluded: snap.hiddenExcluded, template: t })) {
       this.awaitingAck = false;
     }
     this.store.set({ snapshot: null, button: null });
@@ -316,11 +340,14 @@ export class Controller {
       return this.reportChoiceStatus('Выделите вопрос вместе с вариантами ответа');
     }
     if (snapshot.tooLong) return this.reportChoiceStatus('Сократите выделение до одного вопроса с вариантами');
+    const encoded = encodeSelectedImages(snapshot.images);
+    if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
     const radios = readSelectedRadios(selection.range);
-    this.startPageRequest({ kind: 'highlight', ...selection, text: snapshot.text, radios }, snapshot.text, snapshot.hiddenExcluded);
+    const target: HighlightTarget = { kind: 'highlight', ...selection, text: snapshot.text, images: snapshot.images, radios };
+    this.startPageRequest(target, snapshot.text, snapshot.hiddenExcluded, encoded.data.length ? encoded.data : undefined);
   }
 
-  private startPageRequest(target: PageRequest['target'], text: string, hiddenExcluded: boolean): void {
+  private startPageRequest(target: PageRequest['target'], text: string, hiddenExcluded: boolean, images?: string[]): void {
     const id = randomId();
     const timer = setTimeout(() => this.finishPageRequest('Ответ не получен. Проверьте историю FloatAI.'), 190_000);
     this.pageRequest = { id, timer, accepted: false, target };
@@ -328,7 +355,7 @@ export class Controller {
     const action = target.kind === 'field'
       ? { fieldReply: target.groups.length ? 'mixed' as const : true as const }
       : { choiceHint: true as const };
-    if (!this.send({ type: 'SUBMIT_QUOTE', kind: 'manual', clientId: id, text, template: 'custom', hiddenExcluded, ...action })) {
+    if (!this.send({ type: 'SUBMIT_QUOTE', kind: 'manual', clientId: id, text, images, template: 'custom', hiddenExcluded, ...action })) {
       this.awaitingAck = false;
       this.finishPageRequest('Не удалось отправить запрос. Откройте FloatAI и попробуйте снова.');
       return;
@@ -388,17 +415,21 @@ export class Controller {
 
   private applyHighlight(target: HighlightTarget, reply: string): void {
     const selection = document.getSelection();
-    if (!selection || !sameRange(this.watcher.currentRange(), target.range) || this.watcher.currentSnapshot()?.text !== target.text) {
+    const snapshot = this.watcher.currentSnapshot();
+    if (!selection || !sameRange(this.watcher.currentRange(), target.range) || snapshot?.text !== target.text ||
+      !sameSelectedImages(snapshot.images, target.images)) {
       this.reportChoiceStatus('Выделение изменилось. Подсказка сохранена в чате');
       return;
     }
     const answer = parseChoiceAnswer(reply);
-    const match = answer && this.watcher.findAnswer(target.range, answer);
+    const image = target.images.find((_, index) => answer === imageMarker(index + 1))?.element;
+    const match = image ? document.createRange() : answer && this.watcher.findAnswer(target.range, answer);
     if (!match) {
       this.reportChoiceStatus('Вариант не найден. Выделите один вопрос вместе со всеми вариантами');
       return;
     }
-    const result = selectMatchedRadio(target.radios, match);
+    if (image) match.selectNode(image);
+    const result = selectMatchedRadio(target.radios, match, image);
     if (result === 'selected') {
       this.reportChoiceStatus('Вариант отмечен на странице');
       return;
@@ -615,7 +646,9 @@ export class Controller {
     this.store.set({ snapshot: snap, button: snap ? this.buttonPosition() : null });
     if (cause === 'initial') return; // уже существующее выделение не уходит автоматически
     this.scheduler.offer(
-      snap ? { hash: snap.hash, text: snap.text, hiddenExcluded: snap.hiddenExcluded, tooLong: snap.tooLong, length: snap.length } : null,
+      snap && !snap.images.length
+        ? { hash: snap.hash, text: snap.text, hiddenExcluded: snap.hiddenExcluded, tooLong: snap.tooLong, length: snap.length }
+        : null,
     );
   }
 

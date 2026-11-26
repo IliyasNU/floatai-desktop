@@ -59,6 +59,7 @@ export function BehaviorSection({ settings, onResult }: Props) {
       <h2>Поведение</h2>
       <p className={styles.hint}>
         Выделите вопрос вместе со всеми вариантами. Команда отправит выделение модели и отметит предложенный вариант на странице.
+        Для вариантов с картинками выберите модель с поддержкой изображений.
       </p>
       <div className={styles.row}>
         <span className={styles.hint} role="status">
@@ -194,6 +195,7 @@ export function CompositionSection({ settings }: { settings: Settings }) {
       <h2>Что уходит провайдеру</h2>
       <p className={styles.hint}>Новая цитата — ручная или автоматическая — отправляется отдельно, без истории предыдущих цитат:</p>
       <pre className={styles.pre}>{auto}</pre>
+      <p className={styles.hint}>При ручном запросе картинки из выделения отправляются модели вместе с текстом. Они входят в контекст уточняющих вопросов.</p>
       <p className={styles.hint}>
         Уточняющий вопрос: системная инструкция + цитата текущей ветки и первый ответ + до {CONTEXT_RECENT_PAIRS} последних пар вопрос–ответ + новый
         вопрос. Всего не больше {CONTEXT_BUDGET_CHARS.toLocaleString('ru-RU')} символов; при нехватке места сначала выпадают самые старые пары,

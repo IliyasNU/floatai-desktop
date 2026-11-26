@@ -12,6 +12,8 @@ export const DEFAULT_TIMEOUT_SEC = 60;
 export const SELECTION_MIN_LIMIT = 500;
 export const SELECTION_MAX_LIMIT = 20000;
 export const DEFAULT_SELECTION_LIMIT = 10000;
+export const MAX_SELECTION_IMAGES = 8;
+export const MAX_SELECTION_IMAGE_CHARS = 160 * 1024;
 
 export const QUESTION_MAX_CHARS = 4000;
 export const CUSTOM_INSTRUCTION_MAX = 1000;

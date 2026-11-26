@@ -609,3 +609,87 @@ test('a late shortcut result preserves a new selection', async () => {
     await page.close();
   }
 });
+
+async function selectImageQuestion(page: Page): Promise<void> {
+  await page.goto(provider.pageUrl);
+  await page.bringToFront();
+  await page.evaluate(async () => {
+    document.body.insertAdjacentHTML('beforeend', `
+      <form id="image-question">
+        <p>Which square is blue?</p>
+        <label><input name="color" type="radio" value="red"> a. <img src="/fixture-red.svg" alt=""></label><br>
+        <input name="color" type="radio" value="blue" aria-labelledby="blue-option">
+        <span id="blue-option">b. <img id="blue-image" src="/fixture-blue.svg" alt=""></span>
+        <div hidden><img src="/fixture-green.svg" alt=""></div>
+        <img src="/fixture-green.svg" width="0" height="0" alt="">
+      </form>
+      <img src="/fixture-yellow.svg" alt="">`);
+    await Promise.all(Array.from(document.images, (image) => image.decode()));
+    document.getSelection()?.selectAllChildren(document.querySelector('#image-question')!);
+  });
+}
+
+test('the shortcut sends selected images in order and checks an image-only answer', async () => {
+  const page = await context.newPage();
+  const previousAnswer = provider.answer;
+  try {
+    await selectImageQuestion(page);
+    provider.answer = '{"answer":"[Изображение 2]"}';
+    const before = provider.requests.length;
+    await invokeAnswerShortcut(page.url());
+    await expect(page.locator('input[value="blue"]')).toBeChecked();
+    await expect(page.locator('input[value="red"]')).not.toBeChecked();
+    await expect(page.locator('.fa-window, .fa-mini, .fa-selbtn, .fa-toast')).toHaveCount(0);
+    expect(provider.requests).toHaveLength(before + 1);
+    const content = provider.requests.at(-1)?.body.messages?.find(({ role }) => role === 'user')?.content;
+    expect(content).toEqual([
+      { type: 'text', text: expect.stringContaining('a. [Изображение 1]') },
+      { type: 'text', text: '[Изображение 1]' },
+      { type: 'image_url', image_url: { url: expect.stringMatching(/^data:image\/webp;base64,/) } },
+      { type: 'text', text: '[Изображение 2]' },
+      { type: 'image_url', image_url: { url: expect.stringMatching(/^data:image\/webp;base64,/) } },
+    ]);
+    if (!Array.isArray(content)) throw new Error('Expected multimodal content');
+    expect(content[0]).toMatchObject({ text: expect.stringContaining('b. [Изображение 2]') });
+    expect(content[2]).not.toEqual(content[4]);
+    expect(JSON.stringify(content)).not.toMatch(/fixture-|Изображение 3/);
+  } finally {
+    provider.answer = previousAnswer;
+    await page.close();
+  }
+});
+
+test('a selection containing only an image can start a chat and stay in follow-up context', async () => {
+  const page = await context.newPage();
+  try {
+    await selectImageQuestion(page);
+    await page.evaluate(() => {
+      const range = document.createRange();
+      range.selectNode(document.querySelector('#blue-image')!);
+      const selection = document.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+    });
+    await toggleFloatWindow(page);
+    await page.getByRole('button', { name: 'Спросить FloatAI', exact: true }).click();
+    await expect(page.locator('.fa-md')).toContainText('Ответ мок-провайдера');
+    await expect(page.locator('.fa-quote__meta')).toContainText('1 изобр.');
+    const original = provider.requests.at(-1)?.body.messages?.find(({ role }) => role === 'user')?.content;
+    expect(original).toEqual([
+      { type: 'text', text: expect.stringContaining('[Изображение 1]') },
+      { type: 'text', text: '[Изображение 1]' },
+      { type: 'image_url', image_url: { url: expect.stringMatching(/^data:image\/webp;base64,/) } },
+    ]);
+    const before = provider.requests.length;
+    await page.getByRole('textbox', { name: 'Вопрос' }).fill('What shape is it?');
+    await page.getByRole('button', { name: 'Отправить', exact: true }).click();
+    await expect.poll(() => provider.requests.length).toBe(before + 1);
+    const followup = provider.requests.at(-1)?.body.messages?.filter(({ role }) => role === 'user');
+    expect(followup).toHaveLength(2);
+    if (!Array.isArray(original) || !Array.isArray(followup?.[0]?.content)) throw new Error('Expected multimodal content');
+    expect(followup[0].content.slice(1)).toEqual(original.slice(1));
+    expect(followup[1]?.content).toBe('What shape is it?');
+  } finally {
+    await page.close();
+  }
+});

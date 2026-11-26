@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { TEMPLATE_IDS } from './types';
 import {
   CUSTOM_INSTRUCTION_MAX,
+  MAX_SELECTION_IMAGE_CHARS,
+  MAX_SELECTION_IMAGES,
   QUESTION_MAX_CHARS,
   SELECTION_MAX_LIMIT,
   SYSTEM_PROMPT_MAX,
@@ -11,6 +13,9 @@ import {
 // поэтому zod не попадает в их бандлы.
 
 const id = z.string().min(6).max(64);
+const images = z.array(z.string().max(MAX_SELECTION_IMAGE_CHARS).regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/))
+  .min(1).max(MAX_SELECTION_IMAGES)
+  .refine((items) => items.reduce((size, item) => size + item.length, 0) <= MAX_SELECTION_IMAGE_CHARS);
 
 export const GeometrySchema = z.object({
   ax: z.enum(['l', 'r']),
@@ -28,6 +33,7 @@ export const ClientCommandSchema = z.discriminatedUnion('type', [
     clientId: id,
     kind: z.enum(['manual', 'auto']),
     text: z.string().min(1).max(SELECTION_MAX_LIMIT * 2),
+    images: images.optional(),
     hiddenExcluded: z.boolean(),
     template: z.enum(TEMPLATE_IDS),
     fieldReply: z.union([z.literal(true), z.literal('mixed')]).optional(),

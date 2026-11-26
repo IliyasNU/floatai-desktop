@@ -58,6 +58,7 @@ export type TurnStatus = 'pending' | 'done' | 'error' | 'aborted' | 'interrupted
 
 export interface QuoteInfo {
   text: string;
+  imageCount?: number;
   length: number;
   hash: string;
   hiddenExcluded: boolean;
@@ -72,6 +73,7 @@ export interface Turn {
   turnId: string;
   kind: RequestKind;
   quote?: QuoteInfo;
+  images?: string[];
   question?: string;
   status: TurnStatus;
   answer?: string;
