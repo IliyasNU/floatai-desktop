@@ -17,8 +17,13 @@ chrome.action.onClicked.addListener((tab) => {
   void activateTab(tab, 'toggle');
 });
 
+async function handleAnswerCommand(tab?: chrome.tabs.Tab): Promise<void> {
+  const active = tab ?? (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
+  if (active) await activateTab(active, 'choice-hint');
+}
+
 function onCommand(command: string, tab?: chrome.tabs.Tab): void {
-  if (command === CHOICE_HINT_COMMAND && tab) void activateTab(tab, 'choice-hint');
+  if (command === CHOICE_HINT_COMMAND) void handleAnswerCommand(tab);
 }
 
 chrome.commands.onCommand.addListener(onCommand);

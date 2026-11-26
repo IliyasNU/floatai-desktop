@@ -14,6 +14,18 @@ function WindowMenu({ s, onClose }: { s: ViewState; onClose: () => void }) {
       <button
         type="button"
         role="menuitem"
+        disabled={!s.snapshot || s.snapshot.tooLong || !srv?.api.ready || srv.site.excluded || srv.dialog.busy}
+        onClick={(e) => {
+          if (!e.nativeEvent.isTrusted) return;
+          ctl.highlightChoice();
+          onClose();
+        }}
+      >
+        Отметить вариант по выделению
+      </button>
+      <button
+        type="button"
+        role="menuitem"
         disabled={!srv?.api.ready || srv.site.excluded || srv.dialog.busy}
         onClick={(e) => {
           if (!e.nativeEvent.isTrusted) return;

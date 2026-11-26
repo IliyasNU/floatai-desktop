@@ -484,37 +484,61 @@ test('the OpenAI dropdown is usable before an API key is entered', async () => {
   }
 });
 
-async function selectQuestion(page: Page): Promise<void> {
+async function selectQuestion(page: Page, labels: 'native' | 'aria' = 'native'): Promise<void> {
   if (page.url() !== provider.pageUrl) await page.goto(provider.pageUrl);
   await page.bringToFront();
-  await page.evaluate(() => {
+  await page.evaluate((labelType) => {
+    const choices = labelType === 'native'
+      ? `<label><input name="city" type="radio" value="paris"> A. <strong>Paris</strong></label><br>
+        <label><input name="city" type="radio" value="rome"> B. Rome</label>`
+      : `<div><input name="city" type="radio" value="paris" aria-labelledby="paris"><span id="paris">A. <strong>Paris</strong></span></div>
+        <div><input name="city" type="radio" value="rome" aria-labelledby="rome"><span id="rome">B. Rome</span></div>`;
     document.body.insertAdjacentHTML('beforeend', `
-      <section id="selected-question">
+      <form id="selected-question">
         <p>Which city is the capital of France?</p>
-        <label><input name="city" type="radio"> A. <strong>Paris</strong></label><br>
-        <label><input name="city" type="radio"> B. Rome</label>
+        ${choices}
         <span hidden>HIDDEN OPTION</span>
-      </section>
+      </form>
       <p id="outside-question">UNSELECTED TEXT</p>`);
+    const form = document.querySelector<HTMLFormElement>('#selected-question')!;
+    form.addEventListener('input', () => { form.dataset.input = 'yes'; });
+    form.addEventListener('change', () => { form.dataset.change = 'yes'; });
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      form.dataset.submitted = 'yes';
+    });
     const range = document.createRange();
-    range.selectNodeContents(document.querySelector('#selected-question')!);
+    range.selectNodeContents(form);
     const selection = document.getSelection()!;
     selection.removeAllRanges();
     selection.addRange(range);
-  });
+  }, labels);
 }
 
-async function invokeAnswerShortcut(url: string): Promise<void> {
+async function invokeAnswerShortcut(url: string, includeTab = true): Promise<void> {
   // Chromium's extension shortcuts are browser UI. Run the same registered worker handler in the test build.
-  await sw.evaluate(async (pageUrl) => {
+  await sw.evaluate(async ({ pageUrl, includeTab }) => {
     const tab = (await chrome.tabs.query({ active: true })).find((candidate) => candidate.url === pageUrl);
     if (!tab) throw new Error('Active question tab not found');
-    const hooks = self as unknown as { __floataiTest: { onCommand(name: string, tab: chrome.tabs.Tab): void } };
-    hooks.__floataiTest.onCommand('highlight-answer', tab);
-  }, url);
+    const hooks = self as unknown as { __floataiTest: { onCommand(name: string, tab?: chrome.tabs.Tab): void } };
+    hooks.__floataiTest.onCommand('highlight-answer', includeTab ? tab : undefined);
+  }, { pageUrl: url, includeTab });
 }
 
-test('the answer shortcut sends only the selection and selects the returned option with the chat hidden', async () => {
+test('Chrome assigns the answer shortcut and FloatAI shows it in settings', async () => {
+  const page = await context.newPage();
+  try {
+    const command = await sw.evaluate(async () => (await chrome.commands.getAll()).find(({ name }) => name === 'highlight-answer'));
+    expect(command?.shortcut).toMatch(/\+Shift\+2$/);
+    await page.goto(`chrome-extension://${extensionId}/options.html`);
+    await expect(page.locator('kbd')).toHaveText(command!.shortcut!);
+    await expect(page.getByRole('button', { name: 'Горячие клавиши Chrome' })).toBeVisible();
+  } finally {
+    await page.close();
+  }
+});
+
+test('the answer shortcut sends only the selection and checks the radio button with the chat hidden', async () => {
   const page = await openFloatAI();
   const previousAnswer = provider.answer;
   try {
@@ -524,16 +548,36 @@ test('the answer shortcut sends only the selection and selects the returned opti
     await expect(overlays).toHaveCount(0);
     const before = provider.requests.length;
     provider.answer = '{"answer":"A. Paris"}';
-    await invokeAnswerShortcut(page.url());
-    await expect.poll(() => page.evaluate(() => document.getSelection()?.toString())).toBe('A. Paris');
+    await invokeAnswerShortcut(page.url(), false);
+    await expect(page.locator('input[value="paris"]')).toBeChecked();
+    await expect(page.locator('input[value="rome"]')).not.toBeChecked();
+    await expect(page.locator('#selected-question')).toHaveAttribute('data-input', 'yes');
+    await expect(page.locator('#selected-question')).toHaveAttribute('data-change', 'yes');
+    expect(await page.locator('#selected-question').getAttribute('data-submitted')).toBeNull();
     await expect(overlays).toHaveCount(0);
-    await expect(page.locator('input[name="city"]:checked')).toHaveCount(0);
     expect(provider.requests).toHaveLength(before + 1);
     const input = provider.requests.at(-1)?.body.messages?.find((message) => message.role === 'user')?.content;
     expect(input).toContain('Which city is the capital of France?');
     expect(input).toContain('A. Paris');
     expect(input).toContain('B. Rome');
     expect(input).not.toMatch(/HIDDEN OPTION|UNSELECTED TEXT/);
+  } finally {
+    provider.answer = previousAnswer;
+    await page.close();
+  }
+});
+
+test('the menu action checks a radio with an external ARIA label', async () => {
+  const page = await context.newPage();
+  const previousAnswer = provider.answer;
+  try {
+    provider.answer = '{"answer":"B. Rome"}';
+    await selectQuestion(page, 'aria');
+    await toggleFloatWindow(page);
+    await page.getByRole('button', { name: 'Меню', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Отметить вариант по выделению' }).click();
+    await expect(page.locator('input[value="rome"]')).toBeChecked();
+    await expect(page.locator('.fa-window, .fa-mini, .fa-selbtn, .fa-toast')).toHaveCount(0);
   } finally {
     provider.answer = previousAnswer;
     await page.close();
@@ -557,6 +601,7 @@ test('a late shortcut result preserves a new selection', async () => {
       return chrome.action.getTitle({ tabId: tab?.id });
     }, page.url())).toContain('Выделение изменилось');
     await expect(page.locator('.fa-window, .fa-mini, .fa-selbtn, .fa-toast')).toHaveCount(0);
+    await expect(page.locator('input[name="city"]:checked')).toHaveCount(0);
     expect(await page.evaluate(() => document.getSelection()?.toString())).toBe('UNSELECTED TEXT');
   } finally {
     provider.answer = previousAnswer;

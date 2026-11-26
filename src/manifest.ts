@@ -26,7 +26,7 @@ export function buildManifest({ version, test, key }: ManifestOptions): Record<s
     commands: {
       [CHOICE_HINT_COMMAND]: {
         suggested_key: { default: DEFAULT_CHOICE_HINT_SHORTCUT },
-        description: 'Подсветить ответ в выделенном тексте',
+        description: 'Отметить вариант по выделенному тексту',
       },
     },
     background: { service_worker: 'background.js', type: 'module' },

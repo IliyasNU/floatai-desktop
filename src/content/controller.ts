@@ -5,7 +5,9 @@ import { parseChoiceAnswer } from '../shared/choiceHint';
 import { randomId } from '../shared/hash';
 import type { ClientCommand } from '../shared/messages';
 import { isSystemicError, type ClientState, type ServerEvent, type TemplateId } from '../shared/types';
-import { choicesUnchanged, isEmptyTextField, readFieldContext, writeFieldReply, type ChoiceGroup } from './fieldReply';
+import {
+  choicesUnchanged, isEmptyTextField, readFieldContext, readSelectedRadios, selectMatchedRadio, writeFieldReply, type ChoiceGroup,
+} from './fieldReply';
 import { PortClient } from './port';
 import { SelectionWatcher, type SelectionSnapshot, type SnapCause } from './selection';
 import { createStore, type Store } from './store';
@@ -35,7 +37,7 @@ type FieldTarget = {
   url: string;
   edited: AbortController;
 };
-type HighlightTarget = { kind: 'highlight'; range: Range; url: string; text: string };
+type HighlightTarget = { kind: 'highlight'; range: Range; url: string; text: string; radios: ReturnType<typeof readSelectedRadios> };
 type PageRequest = {
   id: string;
   timer: ReturnType<typeof setTimeout>;
@@ -314,7 +316,8 @@ export class Controller {
       return this.reportChoiceStatus('Выделите вопрос вместе с вариантами ответа');
     }
     if (snapshot.tooLong) return this.reportChoiceStatus('Сократите выделение до одного вопроса с вариантами');
-    this.startPageRequest({ kind: 'highlight', ...selection, text: snapshot.text }, snapshot.text, snapshot.hiddenExcluded);
+    const radios = readSelectedRadios(selection.range);
+    this.startPageRequest({ kind: 'highlight', ...selection, text: snapshot.text, radios }, snapshot.text, snapshot.hiddenExcluded);
   }
 
   private startPageRequest(target: PageRequest['target'], text: string, hiddenExcluded: boolean): void {
@@ -347,7 +350,7 @@ export class Controller {
   private finishPageRequest(message: string): void {
     const isHighlight = this.pageRequest?.target.kind === 'highlight';
     this.resetPageRequest();
-    if (isHighlight) this.reportChoiceStatus('Не удалось выделить вариант. Проверьте историю FloatAI');
+    if (isHighlight) this.reportChoiceStatus('Не удалось обработать вариант. Проверьте историю FloatAI');
     else this.toast(message, true);
   }
 
@@ -392,7 +395,16 @@ export class Controller {
     const answer = parseChoiceAnswer(reply);
     const match = answer && this.watcher.findAnswer(target.range, answer);
     if (!match) {
-      this.reportChoiceStatus('Не удалось однозначно найти вариант в выделенном тексте');
+      this.reportChoiceStatus('Вариант не найден. Выделите один вопрос вместе со всеми вариантами');
+      return;
+    }
+    const result = selectMatchedRadio(target.radios, match);
+    if (result === 'selected') {
+      this.reportChoiceStatus('Вариант отмечен на странице');
+      return;
+    }
+    if (result === 'unavailable') {
+      this.reportChoiceStatus('Радиокнопка изменилась или недоступна. Проверьте подсказку в чате');
       return;
     }
     selection.removeAllRanges();

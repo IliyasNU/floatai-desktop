@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
   AUTO_DELAYS_MS,
+  CHOICE_HINT_COMMAND,
   CONTEXT_BUDGET_CHARS,
   CONTEXT_RECENT_PAIRS,
   CUSTOM_INSTRUCTION_MAX,
-  DEFAULT_CHOICE_HINT_SHORTCUT,
   SELECTION_MAX_LIMIT,
   SELECTION_MIN_LIMIT,
   SYSTEM_PROMPT_MAX,
@@ -25,7 +25,22 @@ interface Props {
 
 export function BehaviorSection({ settings, onResult }: Props) {
   const [d, setD] = useState(settings);
+  const [shortcut, setShortcut] = useState<string | null>(null);
   useEffect(() => setD(settings), [settings]);
+  useEffect(() => {
+    let mounted = true;
+    const refreshShortcut = async (): Promise<void> => {
+      const commands = await chrome.commands.getAll().catch(() => []);
+      if (mounted) setShortcut(commands.find(({ name }) => name === CHOICE_HINT_COMMAND)?.shortcut ?? '');
+    };
+    const onFocus = (): void => { void refreshShortcut(); };
+    onFocus();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      mounted = false;
+      window.removeEventListener('focus', onFocus);
+    };
+  }, []);
   const set = (p: Partial<Settings>): void => setD((cur) => ({ ...cur, ...p }));
   const save = async (): Promise<void> => {
     const patch: Patch = {
@@ -43,9 +58,16 @@ export function BehaviorSection({ settings, onResult }: Props) {
     <section className={styles.card}>
       <h2>Поведение</h2>
       <p className={styles.hint}>
-        Выделите вопрос с вариантами и нажмите <kbd>{DEFAULT_CHOICE_HINT_SHORTCUT}</kbd>. FloatAI отправит выделенный текст и
-        подсветит вариант, который предложит модель. Сочетание можно изменить в <code>chrome://extensions/shortcuts</code>.
+        Выделите вопрос вместе со всеми вариантами. Команда отправит выделение модели и отметит предложенный вариант на странице.
       </p>
+      <div className={styles.row}>
+        <span className={styles.hint} role="status">
+          {shortcut ? <kbd>{shortcut}</kbd> : shortcut === '' ? 'Сочетание не назначено' : 'Проверяем сочетание…'}
+        </span>
+        <button type="button" className={styles.btn} onClick={() => void chrome.tabs.create({ url: 'chrome://extensions/shortcuts' })}>
+          Горячие клавиши Chrome
+        </button>
+      </div>
       <label className={styles.field}>
         <span>Системная инструкция</span>
         <textarea value={d.systemPrompt} maxLength={SYSTEM_PROMPT_MAX} onChange={(e) => set({ systemPrompt: e.target.value })} />

@@ -9,6 +9,14 @@ const HIDDEN = '[hidden], [inert], [aria-hidden="true"]';
 type Choice = { input: HTMLInputElement; label: string };
 export type ChoiceGroup = { name: string; form: HTMLFormElement | null; question: string; options: Choice[] };
 
+type SelectedRadio = {
+  input: HTMLInputElement;
+  labels: Element[];
+  name: string;
+  form: HTMLFormElement | null;
+  checked: HTMLInputElement | undefined;
+};
+
 function isVisible(element: HTMLElement): boolean {
   return element.getClientRects().length > 0 &&
     getComputedStyle(element).visibility === 'visible' && !element.closest(HIDDEN);
@@ -37,6 +45,40 @@ function groupMembers(name: string, form: HTMLFormElement | null): HTMLInputElem
   return Array.from(document.getElementsByName(name)).filter((el): el is HTMLInputElement =>
     el instanceof HTMLInputElement && el.type === 'radio' && el.form === form,
   );
+}
+
+export function readSelectedRadios(range: Range): SelectedRadio[] {
+  const radios: SelectedRadio[] = [];
+  for (const input of document.querySelectorAll<HTMLInputElement>('input[type="radio"]')) {
+    const labels: Element[] = Array.from(input.labels ?? []);
+    for (const id of (input.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean)) {
+      const label = document.getElementById(id);
+      if (label) labels.push(label);
+    }
+    const selectedLabels = labels.filter((label) => range.intersectsNode(label));
+    if (!selectedLabels.length) continue;
+    const { name, form } = input;
+    const members = name ? groupMembers(name, form) : [input];
+    radios.push({ input, labels: selectedLabels, name, form, checked: members.find((member) => member.checked) });
+  }
+  return radios;
+}
+
+export function selectMatchedRadio(radios: SelectedRadio[], match: Range): 'selected' | 'unlinked' | 'unavailable' {
+  const matchesLabel = ({ labels }: SelectedRadio): boolean => labels.some((label) =>
+    label.contains(match.startContainer) && label.contains(match.endContainer),
+  );
+  const saved = radios.filter(matchesLabel);
+  const current = readSelectedRadios(match).filter(matchesLabel);
+  if (!saved.length && !current.length) return 'unlinked';
+  const option = saved[0];
+  const latest = current[0];
+  if (!option || !latest || saved.length !== 1 || current.length !== 1 || option.input !== latest.input ||
+    option.name !== latest.name || option.form !== latest.form || option.checked !== latest.checked) return 'unavailable';
+  const { input } = latest;
+  if (input.matches(':disabled') || !isVisible(input) || domProbe().isHiddenSubtree(input)) return 'unavailable';
+  if (!input.checked) input.click();
+  return input.isConnected && input.checked ? 'selected' : 'unavailable';
 }
 
 function readChoice(input: HTMLInputElement, host: HTMLElement): string {

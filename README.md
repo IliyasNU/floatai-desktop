@@ -33,9 +33,11 @@ You can explain, summarize, translate, or analyze a passage, or use your own ins
 
 The compact window has a translucent background. Open the three-dot menu to adjust opacity or find form replies, auto-send, and settings. Click the FloatAI toolbar icon to bring the window back after hiding it.
 
-## Highlight an answer in selected text
+## Select an answer on the page
 
-Select one question with its answer choices and press **Ctrl+Shift+2**. FloatAI sends the selected text to your provider with an instruction to return one choice. The chat and selection button stay off the page, and the browser selects the suggested answer when it appears once in the original selection. Hover over the FloatAI toolbar icon to check the status. You can change the shortcut in `chrome://extensions/shortcuts`. Minimizing the chat closes the overlay when auto-send is off or paused.
+Select one question with all its answer choices and press **Ctrl+Shift+2**. FloatAI sends your selection to the provider and checks a standard radio button when its label matches the suggested answer. For choices that are plain text, FloatAI highlights the answer. The chat closes during this action. You review the selection and submit the form yourself.
+
+FloatAI settings show the shortcut assigned in Chrome. If it is missing, assign one under **Отметить вариант по выделенному тексту** in `chrome://extensions/shortcuts`, or use **Отметить вариант по выделению** in the FloatAI window menu. Hover over the FloatAI toolbar icon to check the result.
 
 ## Draft a reply in a text box
 
