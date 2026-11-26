@@ -1,4 +1,4 @@
-import type { ActiveRequest, ApiView, Branch, ClientState, ErrorCategory, ErrorInfo, TemplateId, Turn } from '../shared/types';
+import type { ActiveRequest, ApiView, Branch, ClientState, ErrorCategory, ErrorInfo, FieldReplyKind, TemplateId, Turn } from '../shared/types';
 import { isSystemicError } from '../shared/types';
 import { ANSWER_MAX_CHARS, ANY_MAX_PER_MINUTE, AUTO_MAX_PER_MINUTE, QUESTION_MAX_CHARS } from '../shared/constants';
 import { buildFollowupMessages, buildQuoteMessages, type ChatMessage } from '../shared/contextBuilder';
@@ -206,7 +206,7 @@ export interface QuoteCommand {
   text: string;
   hiddenExcluded: boolean;
   template: TemplateId;
-  fieldReply?: true;
+  fieldReply?: FieldReplyKind;
 }
 
 export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> {

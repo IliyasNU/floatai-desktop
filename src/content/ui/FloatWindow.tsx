@@ -154,6 +154,7 @@ function FieldReplyPanel({ s }: { s: ViewState }) {
       ) : (
         <>
           <p>Этот текст будет отправлен на <b>{s.server?.api.host}</b>. FloatAI скроется и вставит черновик в поле.</p>
+          {reply.groupCount > 0 && <p>FloatAI также выберет по одному варианту в каждой найденной группе. Групп: {reply.groupCount}.</p>}
           {reply.truncated && <p>Показана часть текста по действующему лимиту.</p>}
           <textarea className="fa-input fa-field-preview" aria-label="Текст для отправки" readOnly rows={4} value={reply.text} />
         </>

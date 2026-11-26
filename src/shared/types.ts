@@ -53,6 +53,7 @@ export interface ErrorInfo {
 }
 
 export type RequestKind = 'manual' | 'auto' | 'followup';
+export type FieldReplyKind = true | 'mixed';
 export type TurnStatus = 'pending' | 'done' | 'error' | 'aborted' | 'interrupted';
 
 export interface QuoteInfo {
@@ -63,7 +64,7 @@ export interface QuoteInfo {
   template: TemplateId;
   translateLang: string;
   customInstruction: string;
-  fieldReply?: true;
+  fieldReply?: FieldReplyKind;
 }
 
 export interface Turn {

@@ -3,7 +3,7 @@ import { clampRect, clampResize, resolveGeometry, toStored, type Rect, type Reso
 import { randomId } from '../shared/hash';
 import type { ClientCommand } from '../shared/messages';
 import { isSystemicError, type ClientState, type ServerEvent, type TemplateId } from '../shared/types';
-import { isEmptyTextField, readFieldContext, writeFieldReply } from './fieldReply';
+import { choicesUnchanged, isEmptyTextField, readFieldContext, writeFieldReply, type ChoiceGroup } from './fieldReply';
 import { PortClient } from './port';
 import { SelectionWatcher, type SelectionSnapshot, type SnapCause } from './selection';
 import { createStore, type Store } from './store';
@@ -18,7 +18,7 @@ export interface ViewState {
   confirmAuto: boolean;
   toast: string | null;
   toastInHiddenWindow: boolean;
-  fieldReply: { stage: 'pick' } | { stage: 'review'; text: string; truncated: boolean } | null;
+  fieldReply: { stage: 'pick' } | { stage: 'review'; text: string; truncated: boolean; groupCount: number } | null;
   unread: boolean;
   rect: ResolvedRect;
   opacity: number;
@@ -37,7 +37,7 @@ export class Controller {
   private disposed = false;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private opacityTimer: ReturnType<typeof setTimeout> | null = null;
-  private fieldTarget: { field: HTMLInputElement | HTMLTextAreaElement; url: string; edited: AbortController } | null = null;
+  private fieldTarget: { field: HTMLInputElement | HTMLTextAreaElement; groups: ChoiceGroup[]; url: string; edited: AbortController } | null = null;
   private fieldRequest: { id: string; timer: ReturnType<typeof setTimeout>; accepted: boolean } | null = null;
 
   constructor(
@@ -219,23 +219,31 @@ export class Controller {
     if (!s.server?.api.ready || s.server.site.excluded) return this.cancelFieldSetup();
     const excerpt = readFieldContext(field, this.host, s.server.prefs.maxSelectionChars);
     if (!excerpt.text) {
-      this.toast('Рядом с полем нет текста. Выберите другое поле.');
+      this.toast(excerpt.optionsTooLong
+        ? 'Варианты не помещаются в лимит текста. Увеличьте лимит в настройках.'
+        : 'Рядом с полем нет текста. Выберите другое поле.');
       return;
     }
     const edited = new AbortController();
     field.addEventListener('input', () => edited.abort(), { signal: edited.signal, once: true });
-    this.fieldTarget = { field, url: location.href, edited };
+    for (const group of excerpt.groups) {
+      for (const { input } of group.options) {
+        input.addEventListener('change', () => edited.abort(), { signal: edited.signal, once: true });
+      }
+    }
+    this.fieldTarget = { field, groups: excerpt.groups, url: location.href, edited };
     document.removeEventListener('click', this.onFieldClick, true);
-    this.store.set({ fieldReply: { stage: 'review', ...excerpt } });
+    this.store.set({ fieldReply: { stage: 'review', text: excerpt.text, truncated: excerpt.truncated, groupCount: excerpt.groups.length } });
   };
 
   submitFieldReply(): void {
     const s = this.store.get();
     const target = this.fieldTarget;
     if (s.fieldReply?.stage !== 'review' || !target || this.isBusy() || !s.server?.api.ready || s.server.site.excluded) return;
-    if (target.edited.signal.aborted || location.href !== target.url || !isEmptyTextField(target.field)) {
+    if (target.edited.signal.aborted || location.href !== target.url || !isEmptyTextField(target.field) ||
+      !choicesUnchanged(target.groups, this.host)) {
       this.cancelFieldSetup();
-      this.toast('Поле изменилось. Выберите его снова.');
+      this.toast('Поле или варианты изменились. Выберите поле снова.');
       return;
     }
     const id = randomId();
@@ -244,7 +252,7 @@ export class Controller {
     this.awaitingAck = true;
     const sent = this.send({
       type: 'SUBMIT_QUOTE', kind: 'manual', clientId: id, text: s.fieldReply.text,
-      template: 'custom', hiddenExcluded: false, fieldReply: true,
+      template: 'custom', hiddenExcluded: false, fieldReply: target.groups.length ? 'mixed' : true,
     });
     if (!sent) {
       this.awaitingAck = false;
@@ -293,8 +301,11 @@ export class Controller {
     const wasEdited = target.edited.signal.aborted;
     this.resetFieldReply();
     const inserted = !wasEdited && !st.site.excluded && location.href === target.url &&
-      document.visibilityState === 'visible' && document.hasFocus() && writeFieldReply(target.field, turn.answer);
-    if (!inserted) this.toast('Черновик готов в FloatAI. Проверьте поле перед вставкой.', true);
+      document.visibilityState === 'visible' && document.hasFocus() && writeFieldReply(target.field, turn.answer, target.groups, this.host);
+    if (!inserted) {
+      this.toast(target.groups.length ? 'Проверьте ответ в FloatAI и заполните задание вручную.' :
+        'Черновик готов в FloatAI. Проверьте поле перед вставкой.', true);
+    }
   }
 
   // ——— автоотправка ———

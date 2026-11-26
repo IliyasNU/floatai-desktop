@@ -344,3 +344,71 @@ test('a reply never replaces text entered while the model is working', async () 
     await page.close();
   }
 });
+
+async function previewMixedReply(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', `
+      <form id="mixed-task">
+        <fieldset><legend>Which direction?</legend>
+          <label><input type="radio" name="direction" id="north"> North</label>
+          <label><input type="radio" name="direction" id="south"> South</label>
+        </fieldset>
+        <fieldset><legend>How soon?</legend>
+          <label><input type="radio" name="time" id="today"> Today</label>
+          <label><input type="radio" name="time" id="tomorrow"> Tomorrow</label>
+        </fieldset>
+        <fieldset><legend>Explain your choice</legend>
+          <textarea id="explanation"></textarea>
+        </fieldset>
+        <button type="submit">Submit</button>
+      </form>`);
+    const form = document.querySelector<HTMLFormElement>('#mixed-task');
+    form?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      form.dataset.submitted = 'yes';
+    });
+  });
+  await page.getByRole('button', { name: 'Меню', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Ответить в поле' }).click();
+  await page.locator('#explanation').click();
+}
+
+test('one request selects each radio answer and fills the text box without submitting', async () => {
+  const page = await openFloatAI();
+  const previousAnswer = provider.answer;
+  try {
+    const before = provider.requests.length;
+    await previewMixedReply(page);
+    const preview = page.getByRole('textbox', { name: 'Текст для отправки' });
+    await expect(preview).toHaveValue(/Группа 1: Which direction\?.*2\. South.*Группа 2: How soon\?.*1\. Today/s);
+    expect(provider.requests).toHaveLength(before);
+    provider.answer = '{"text":"Go south today.","choices":[2,1]}';
+    await page.getByRole('button', { name: 'Отправить и скрыть' }).click();
+    await expect(page.locator('.fa-window')).toHaveCount(0);
+    await expect(page.locator('#explanation')).toHaveValue('Go south today.');
+    await expect(page.locator('#south')).toBeChecked();
+    await expect(page.locator('#today')).toBeChecked();
+    await expect(page.locator('#north')).not.toBeChecked();
+    await expect(page.locator('#mixed-task')).not.toHaveAttribute('data-submitted', 'yes');
+    expect(provider.requests).toHaveLength(before + 1);
+  } finally {
+    provider.answer = previousAnswer;
+    await page.close();
+  }
+});
+
+test('an invalid option number leaves all mixed reply fields alone', async () => {
+  const page = await openFloatAI();
+  const previousAnswer = provider.answer;
+  try {
+    await previewMixedReply(page);
+    provider.answer = '{"text":"Draft","choices":[2,9]}';
+    await page.getByRole('button', { name: 'Отправить и скрыть' }).click();
+    await expect(page.locator('.fa-toast')).toContainText('Проверьте ответ в FloatAI');
+    await expect(page.locator('#explanation')).toHaveValue('');
+    await expect(page.locator('#mixed-task input:checked')).toHaveCount(0);
+  } finally {
+    provider.answer = previousAnswer;
+    await page.close();
+  }
+});

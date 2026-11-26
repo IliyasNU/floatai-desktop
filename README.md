@@ -35,6 +35,8 @@ You can explain, summarize, translate, or analyze a passage, or use your own ins
 
 Open the FloatAI menu and choose **Ответить в поле** (Draft a reply in a text box). Click an empty text box on the page. FloatAI shows the nearby page text it will send to your provider. Click **Отправить и скрыть** (Send and hide) to hide the window and put the reply into that field. You can review and edit the draft before you send the form yourself. If the field changes or the tab is inactive when the reply arrives, the draft stays in your FloatAI chat.
 
+If the same task has unanswered radio questions, the preview also lists their choices. FloatAI can select one option per group and fill the text box with one request. Check the draft and selected options before submitting. This works with standard radio inputs that have visible labels.
+
 ## Auto-send
 
 Auto-send starts off. Turn it on for the current page and pick a delay from 0.5 to 30 seconds. The default is 2 seconds. FloatAI waits for the selection to settle before sending it. While a request is running, only the latest eligible selection can wait in the queue. The extension skips duplicate automatic submissions and caps automatic requests at 20 per minute.

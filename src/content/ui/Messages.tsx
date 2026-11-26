@@ -3,6 +3,7 @@ import type { ApiView, Branch, Turn } from '../../shared/types';
 import { templateLabel } from '../../shared/templates';
 import { formatNumber } from '../../shared/hash';
 import type { ViewState } from '../controller';
+import { parseMixedReply } from '../fieldReply';
 import { useCtl, useTick } from './context';
 import { Markdown } from './Markdown';
 
@@ -84,15 +85,18 @@ function AnswerView({ turn, busy }: { turn: Turn; busy: boolean }) {
     );
   }
   if (turn.status === 'done') {
+    const mixed = turn.quote?.fieldReply === 'mixed' ? parseMixedReply(turn.answer ?? '') : null;
+    const answer = mixed ? mixed.text : (turn.answer ?? '');
     return (
       <div className="fa-answer">
         <div className="fa-md fa-selectable">
-          <Markdown text={turn.answer ?? ''} />
+          <Markdown text={answer} />
         </div>
+        {mixed && mixed.choices.length > 0 && <p className="fa-muted">Варианты по группам: {mixed.choices.join(', ')}</p>}
         <div className="fa-answer__foot">
           {turn.truncated && <span className="fa-muted">Ответ обрезан провайдером (лимит длины)</span>}
           {turn.refusal && <span className="fa-muted">Отказ модели</span>}
-          <button type="button" className="fa-btn fa-btn--sm" onClick={() => void ctl.copy(turn.answer ?? '')}>
+          <button type="button" className="fa-btn fa-btn--sm" onClick={() => void ctl.copy(answer)}>
             Копировать
           </button>
         </div>
