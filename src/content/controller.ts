@@ -1,15 +1,16 @@
 import { AutoScheduler, describeNotice, type Candidate } from '../shared/autoScheduler';
 import { clampRect, clampResize, resolveGeometry, toStored, type Rect, type ResolvedRect } from '../shared/geometry';
 import { DEFAULT_OPACITY, OPACITY_MAX, OPACITY_MIN } from '../shared/constants';
-import { parseChoiceAnswer } from '../shared/choiceHint';
+import { parseChoiceAnswer, parseQuestionChoice } from '../shared/choiceHint';
 import { randomId } from '../shared/hash';
 import type { ClientCommand } from '../shared/messages';
 import { imageMarker } from '../shared/selectionImage';
 import { isSystemicError, type ClientState, type FieldAnswerKind, type ServerEvent, type TemplateId } from '../shared/types';
 import type { SelectedImage } from './extract';
 import {
-  choicesUnchanged, fieldAnswerKind, isEmptyTextField, pickQuestion, readFieldContext, readQuestionCondition, readSelectedRadios,
-  sameQuestionCondition, selectMatchedRadio, writeFieldReply, type ChoiceGroup, type FieldContext, type QuestionCondition, type TextField,
+  checkOption, choicesUnchanged, chosenOption, fieldAnswerKind, isEmptyTextField, pickQuestion, readFieldContext, readQuestionChoice,
+  readQuestionCondition, readSelectedRadios, sameQuestionChoice, sameQuestionCondition, selectMatchedRadio, writeFieldReply,
+  type ChoiceGroup, type FieldContext, type QuestionChoice, type QuestionCondition, type TextField,
 } from './fieldReply';
 import { PortClient } from './port';
 import { SelectionWatcher, type SelectionSnapshot, type SnapCause } from './selection';
@@ -58,11 +59,18 @@ type HighlightTarget = {
   images: SelectedImage[];
   radios: ReturnType<typeof readSelectedRadios>;
 };
+/** A single-answer Moodle question, read before the request. The selection is gone by the time the reply arrives. */
+type ChoiceTarget = {
+  kind: 'choice';
+  url: string;
+  choice: QuestionChoice;
+  changed: AbortController;
+};
 type PageRequest = {
   id: string;
   timer: ReturnType<typeof setTimeout>;
   accepted: boolean;
-  target: FieldTarget | HighlightTarget;
+  target: FieldTarget | HighlightTarget | ChoiceTarget;
 };
 
 function sameRange(current: Range | null, saved: Range): boolean {
@@ -376,6 +384,7 @@ export class Controller {
     const question = pickQuestion(selection.range);
     if (question.kind === 'error') return this.reportChoiceStatus(question.message);
     if (question.kind === 'field') return this.submitQuestionField(question.field, s.server.prefs.maxSelectionChars);
+    if (question.kind === 'choice') return this.submitQuestionChoice(question.question, s.server.prefs.maxSelectionChars);
     const snapshot = this.watcher.currentSnapshot();
     if (!snapshot) return this.reportChoiceStatus('Выделите вопрос вместе с вариантами ответа');
     if (snapshot.tooLong) return this.reportChoiceStatus('Сократите выделение до одного вопроса с вариантами');
@@ -397,7 +406,27 @@ export class Controller {
     const encoded = encodeSelectedImages(excerpt.condition?.images ?? []);
     if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
     const target = this.bindField(field, excerpt, 'command');
+    this.clearSelection();
     this.startPageRequest(target, excerpt.text, excerpt.condition?.hiddenExcluded ?? false, encoded.data.length ? encoded.data : undefined);
+  }
+
+  private submitQuestionChoice(question: Element, limit: number): void {
+    const choice = readQuestionChoice(question, this.host);
+    if ('error' in choice) return this.reportChoiceStatus(choice.error);
+    if (Array.from(choice.text).length > limit) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
+    const encoded = encodeSelectedImages(choice.images);
+    if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
+    const changed = new AbortController();
+    // An answer the user picks while the model works wins over the reply.
+    question.addEventListener('change', () => changed.abort(), { signal: changed.signal, once: true });
+    this.clearSelection();
+    const target: ChoiceTarget = { kind: 'choice', url: location.href, choice, changed };
+    this.startPageRequest(target, choice.text, choice.condition.hiddenExcluded, encoded.data.length ? encoded.data : undefined);
+  }
+
+  /** The question and its target are saved, so the selection can go before the request. A new selection is the user's. */
+  private clearSelection(): void {
+    document.getSelection()?.removeAllRanges();
   }
 
   private startPageRequest(target: PageRequest['target'], text: string, hiddenExcluded: boolean, images?: string[]): void {
@@ -407,7 +436,7 @@ export class Controller {
     this.awaitingAck = true;
     const action = target.kind === 'field'
       ? { fieldReply: target.groups.length ? 'mixed' as const : true as const, fieldAnswer: target.answer }
-      : { choiceHint: true as const };
+      : { choiceHint: target.kind === 'choice' ? 'question' as const : true as const };
     if (!this.send({ type: 'SUBMIT_QUOTE', kind: 'manual', clientId: id, text, images, template: 'custom', hiddenExcluded, ...action })) {
       this.awaitingAck = false;
       this.finishPageRequest('Не удалось отправить запрос. Откройте FloatAI и попробуйте снова.');
@@ -420,7 +449,9 @@ export class Controller {
   private resetPageRequest(): void {
     if (this.pageRequest) {
       clearTimeout(this.pageRequest.timer);
-      if (this.pageRequest.target.kind === 'field') this.pageRequest.target.edited.abort();
+      const { target } = this.pageRequest;
+      if (target.kind === 'field') target.edited.abort();
+      else if (target.kind === 'choice') target.changed.abort();
     }
     this.pageRequest = null;
     this.pendingHighlight = null;
@@ -431,6 +462,7 @@ export class Controller {
     const target = this.pageRequest?.target;
     this.resetPageRequest();
     if (target?.kind === 'highlight') this.reportChoiceStatus('Не удалось обработать вариант. Проверьте историю FloatAI');
+    else if (target?.kind === 'choice') this.reportChoiceStatus(`Вариант не отмечен: ${message}`.slice(0, 160));
     else if (target?.source === 'command') this.reportChoiceStatus(`Ответ не вставлен: ${message}`.slice(0, 160));
     else this.toast(message, true);
   }
@@ -458,6 +490,10 @@ export class Controller {
       else this.reportChoiceStatus('Подсказка сохранена в чате');
       return;
     }
+    if (target.kind === 'choice') {
+      this.applyQuestionChoice(target, turn.answer, canApply);
+      return;
+    }
     const wasEdited = target.edited.signal.aborted;
     this.resetPageRequest();
     const problem = !canApply ? 'Вкладка неактивна'
@@ -471,6 +507,23 @@ export class Controller {
       this.toast(target.groups.length ? 'Проверьте ответ в FloatAI и заполните задание вручную.' :
         'Черновик готов в FloatAI. Проверьте поле перед вставкой.', true);
     }
+  }
+
+  /** Checks the chosen radio only if the saved question is still on the page and still unanswered. */
+  private applyQuestionChoice(target: ChoiceTarget, reply: string, canApply: boolean): void {
+    const wasChanged = target.changed.signal.aborted;
+    this.resetPageRequest();
+    const { choice } = target;
+    const current = choice.question.isConnected ? readQuestionChoice(choice.question, this.host) : null;
+    const same = !!current && !('error' in current) && sameQuestionChoice(choice, current);
+    const option = chosenOption(choice, parseQuestionChoice(reply));
+    const problem = !canApply ? 'Вкладка неактивна'
+      : wasChanged || (same && current.checked) ? 'Ответ изменён вручную'
+      : !same ? 'Вопрос на странице изменился'
+      : !option ? 'Модель не выбрала вариант'
+      : !checkOption(option) ? 'Вариант недоступен'
+      : null;
+    this.reportChoiceStatus(problem ? `${problem}. Ответ сохранён в чате FloatAI` : 'Вариант отмечен на странице');
   }
 
   private applyHighlight(target: HighlightTarget, reply: string): void {

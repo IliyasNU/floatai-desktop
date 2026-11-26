@@ -1,3 +1,5 @@
+import { QUESTION_CHOICES_HEADER, questionChoiceLine } from '../shared/choiceHint';
+import { imageMarker } from '../shared/selectionImage';
 import type { FieldAnswerKind } from '../shared/types';
 import { domProbe, extractSelectedContent, extractVisibleText, normalizeExtracted, type SelectedImage } from './extract';
 import { sameSelectedImages } from './selectionImages';
@@ -11,6 +13,8 @@ const HIDDEN = '[hidden], [inert], [aria-hidden="true"]';
 const QUESTION = '.que';
 const CONDITION = '.qtext';
 const QUESTION_CHROME = '.info, .im-controls, .outcome, .feedback, .history, .validationerror, .questionflag';
+// Moodle keeps a hidden, checked "Clear my choice" radio in each single-answer group.
+const CLEAR_CHOICE = '.qtype_multichoice_clearchoice';
 
 type Choice = { input: HTMLInputElement; label: string };
 export type ChoiceGroup = { name: string; form: HTMLFormElement | null; question: string; options: Choice[] };
@@ -100,15 +104,44 @@ function questionFields(question: Element): TextField[] {
   );
 }
 
+/** Labels of a radio: <label for>, a wrapping <label>, and elements named by aria-labelledby. */
+function radioLabels(input: HTMLInputElement, scope: ParentNode = document): Element[] {
+  const labels: Element[] = Array.from(input.labels ?? []);
+  for (const id of (input.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean)) {
+    const label = document.getElementById(id);
+    if (label && !labels.includes(label) && (scope === document || scope.contains(label))) labels.push(label);
+  }
+  return labels;
+}
+
+/** A radio the user can pick: enabled, not hidden, and visible itself or through its label. */
+function availableRadio(input: HTMLInputElement, question: Element): boolean {
+  if (input.matches(':disabled') || input.closest(`${HIDDEN}, ${CLEAR_CHOICE}`)) return false;
+  if (isVisible(input) && !domProbe().isHiddenSubtree(input)) return true;
+  return radioLabels(input, question).some((label) => label instanceof HTMLElement && isVisible(label));
+}
+
+/** Single-answer groups of a question, each with at least two options the user can pick. */
+function questionRadioGroups(question: Element): HTMLInputElement[][] {
+  const groups = new Map<string, HTMLInputElement[]>();
+  for (const input of question.querySelectorAll<HTMLInputElement>('input[type="radio"]')) {
+    if (!availableRadio(input, question)) continue;
+    const key = input.name || `unnamed-${groups.size}`;
+    groups.set(key, [...(groups.get(key) ?? []), input]);
+  }
+  return [...groups.values()].filter((group) => group.length > 1);
+}
+
 export type QuestionPick =
   | { kind: 'none' }
-  | { kind: 'choices' }
+  | { kind: 'selection' }
   | { kind: 'field'; field: TextField }
+  | { kind: 'choice'; question: Element }
   | { kind: 'error'; message: string };
 
 /**
- * Finds the Moodle question under the selection. `none` means the selection is outside any question,
- * and `choices` means the question has no text box, so the regular choice hint applies.
+ * Finds the Moodle question under the selection. `none` means the selection is outside any question.
+ * `selection` means the question has no text box or single-answer group, so the selected text is used as before.
  */
 export function pickQuestion(range: Range): QuestionPick {
   const touched = Array.from(document.querySelectorAll(QUESTION)).filter((question) => selectsPartOf(range, question));
@@ -120,13 +153,82 @@ export function pickQuestion(range: Range): QuestionPick {
   }
   const fields = questionFields(question);
   const [field] = fields;
-  if (!field) return { kind: 'choices' };
+  if (!field) {
+    const groups = questionRadioGroups(question);
+    if (groups.length > 1) return { kind: 'error', message: 'В вопросе несколько групп вариантов. Выберите ответ вручную' };
+    if (!groups[0]) return { kind: 'selection' };
+    if (groups[0].some((input) => input.checked)) return { kind: 'error', message: 'Вариант уже выбран. Измените ответ вручную' };
+    return { kind: 'choice', question };
+  }
   if (fields.length > 1) {
     return { kind: 'error', message: 'В вопросе несколько полей ответа. Выберите поле через «Ответить в поле»' };
   }
   const filled = field.value !== '' || (field instanceof HTMLInputElement && field.validity.badInput);
   if (isEmptyTextField(field)) return { kind: 'field', field };
   return { kind: 'error', message: filled ? 'Поле ответа уже заполнено' : 'Поле ответа недоступно для вставки' };
+}
+
+export type QuestionOption = { input: HTMLInputElement; label: string; images: SelectedImage[] };
+
+export interface QuestionChoice {
+  question: Element;
+  condition: QuestionCondition;
+  options: QuestionOption[];
+  /** Condition and numbered options, as sent to the provider. */
+  text: string;
+  /** Condition images, then option images, in marker order. */
+  images: SelectedImage[];
+  /** An option the user has already picked. */
+  checked: HTMLInputElement | undefined;
+}
+
+/** The text, options and option images of a single-answer Moodle question. Each image stays with its radio. */
+export function readQuestionChoice(question: Element, host: HTMLElement): QuestionChoice | { error: string } {
+  const groups = questionRadioGroups(question);
+  const [group] = groups;
+  if (!group || groups.length > 1) return { error: 'Вопрос изменился' };
+  const condition = readQuestionCondition(question, host);
+  const images = [...condition.images];
+  const options: QuestionOption[] = [];
+  for (const input of group) {
+    const parts: string[] = [];
+    const own: SelectedImage[] = [];
+    for (const label of radioLabels(input, question)) {
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const part = extractSelectedContent(range, (el) => skipControls(el, host), images.length + 1);
+      images.push(...part.images);
+      own.push(...part.images);
+      parts.push(part.text);
+    }
+    const label = normalizeExtracted(parts.join(' ')).replace(/\s+/g, ' ') || input.getAttribute('aria-label')?.trim() || '';
+    if (!label) return { error: 'У варианта нет подписи. Выберите ответ вручную' };
+    options.push({ input, label, images: own });
+  }
+  const lines = options.map(({ label }, index) => questionChoiceLine(index + 1, label)).join('\n');
+  const text = `${condition.text}\n\n${QUESTION_CHOICES_HEADER}\n${lines}`;
+  return { question, condition, options, text, images, checked: group.find((input) => input.checked) };
+}
+
+export function sameQuestionChoice(saved: QuestionChoice, current: QuestionChoice): boolean {
+  return saved.question === current.question && saved.text === current.text && sameSelectedImages(saved.images, current.images) &&
+    saved.options.length === current.options.length &&
+    saved.options.every(({ input }, index) => input === current.options[index]?.input);
+}
+
+/** The option the model chose: a number, or the marker of an image inside one option's label. */
+export function chosenOption(choice: QuestionChoice, answer: number | string | null): QuestionOption | null {
+  if (typeof answer === 'number') return choice.options[answer - 1] ?? null;
+  const image = choice.images.find((_, index) => answer === imageMarker(index + 1))?.element;
+  const matches = image ? choice.options.filter(({ images }) => images.some(({ element }) => element === image)) : [];
+  return matches.length === 1 ? matches[0] ?? null : null;
+}
+
+/** Checks the radio the way a click does, so the page gets input and change events. */
+export function checkOption({ input }: QuestionOption): boolean {
+  if (!input.isConnected || input.matches(':disabled')) return false;
+  if (!input.checked) input.click();
+  return input.isConnected && input.checked;
 }
 
 function groupMembers(name: string, form: HTMLFormElement | null): HTMLInputElement[] {
@@ -138,12 +240,7 @@ function groupMembers(name: string, form: HTMLFormElement | null): HTMLInputElem
 export function readSelectedRadios(range: Range): SelectedRadio[] {
   const radios: SelectedRadio[] = [];
   for (const input of document.querySelectorAll<HTMLInputElement>('input[type="radio"]')) {
-    const labels: Element[] = Array.from(input.labels ?? []);
-    for (const id of (input.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean)) {
-      const label = document.getElementById(id);
-      if (label) labels.push(label);
-    }
-    const selectedLabels = labels.filter((label) => range.intersectsNode(label));
+    const selectedLabels = radioLabels(input).filter((label) => range.intersectsNode(label));
     if (!selectedLabels.length) continue;
     const { name, form } = input;
     const members = name ? groupMembers(name, form) : [input];
@@ -171,7 +268,7 @@ export function selectMatchedRadio(radios: SelectedRadio[], match: Range, image?
 
 function readChoice(input: HTMLInputElement, host: HTMLElement): string {
   if (!isVisible(input) || domProbe().isHiddenSubtree(input) || input.matches(':disabled')) return '';
-  return (Array.from(input.labels ?? []).map((label) => plainText(label, host)).filter(Boolean).join(' ') ||
+  return (radioLabels(input).map((label) => plainText(label, host)).filter(Boolean).join(' ') ||
     input.getAttribute('aria-label')?.trim() || '').replace(/\s+/g, ' ');
 }
 

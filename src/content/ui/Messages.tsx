@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { ApiView, Branch, Turn } from '../../shared/types';
 import { templateLabel } from '../../shared/templates';
 import { formatNumber } from '../../shared/hash';
-import { parseChoiceAnswer } from '../../shared/choiceHint';
+import { describeQuestionChoice, parseChoiceAnswer } from '../../shared/choiceHint';
 import type { ViewState } from '../controller';
 import { parseMixedReply } from '../fieldReply';
 import { useCtl, useTick } from './context';
@@ -88,7 +88,9 @@ function AnswerView({ turn, busy }: { turn: Turn; busy: boolean }) {
   }
   if (turn.status === 'done') {
     const mixed = turn.quote?.fieldReply === 'mixed' ? parseMixedReply(turn.answer ?? '') : null;
-    const answer = turn.quote?.choiceHint
+    const answer = turn.quote?.choiceHint === 'question'
+      ? describeQuestionChoice(turn.quote.text, turn.answer ?? '') ?? 'Модель не указала вариант.'
+      : turn.quote?.choiceHint
       ? parseChoiceAnswer(turn.answer ?? '') ?? 'Модель не указала вариант.'
       : mixed?.text ?? turn.answer ?? '';
     return (

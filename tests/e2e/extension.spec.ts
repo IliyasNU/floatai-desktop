@@ -725,6 +725,31 @@ async function openMoodleQuiz(page: Page): Promise<void> {
           </div></div>
           <div class="im-controls"><input type="submit" name="q2:1_-submit" value="Check"></div>
         </div>
+        <div class="que multichoice" id="question-planet">
+          <div class="info">
+            <h3 class="no">Question <span class="qno">3</span></h3>
+            <div class="state">Not yet answered</div><div class="grade">Marked out of 1.00</div>
+          </div>
+          <div class="content"><div class="formulation">
+            <div class="qtext"><p>Which planet is known as the Red Planet?</p></div>
+            <div class="ablock">
+              <div class="prompt">Select one:</div>
+              <div class="answer">
+                <div class="r0">
+                  <input type="radio" name="q3:1_answer" value="0" id="q3-mars" aria-labelledby="q3-mars-label">
+                  <div id="q3-mars-label" data-region="answer-label"><span class="answernumber">a. </span><div>Mars</div></div>
+                </div>
+                <div class="r1">
+                  <input type="radio" name="q3:1_answer" value="1" id="q3-venus" aria-labelledby="q3-venus-label">
+                  <div id="q3-venus-label" data-region="answer-label"><span class="answernumber">b. </span><div>Venus</div></div>
+                </div>
+              </div>
+              <div class="qtype_multichoice_clearchoice sr-only" aria-hidden="true">
+                <input type="radio" name="q3:1_answer" value="-1" id="q3-clear" checked><a href="#">Clear my choice</a>
+              </div>
+            </div>
+          </div></div>
+        </div>
         <div class="submitbtns"><input type="submit" name="next" value="Finish attempt ..."></div>
       </form>`);
     const form = document.querySelector<HTMLFormElement>('#responseform')!;
@@ -745,6 +770,23 @@ async function openMoodleQuiz(page: Page): Promise<void> {
 async function selectContents(page: Page, selector: string): Promise<void> {
   await page.evaluate((target) => document.getSelection()?.selectAllChildren(document.querySelector(target)!), selector);
 }
+
+/** Selects a few words inside the first text node of `selector`. */
+async function selectWords(page: Page, selector: string, words: string): Promise<void> {
+  await page.evaluate(({ target, text }) => {
+    const node = document.querySelector(target)!.firstChild as Text;
+    const start = node.data.indexOf(text);
+    const range = document.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, start + text.length);
+    const selection = document.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }, { target: selector, text: words });
+  expect(await selectedText(page)).toBe(words);
+}
+
+const selectedText = (page: Page): Promise<string> => page.evaluate(() => document.getSelection()?.toString() ?? '');
 
 function actionTitle(url: string): Promise<string> {
   return sw.evaluate(async (pageUrl) => {
@@ -864,7 +906,23 @@ test('the answer shortcut sends nothing when the Moodle target is unclear', asyn
     await invokeAnswerShortcut(page.url());
     await expect.poll(() => actionTitle(page.url())).toContain('несколько полей');
 
+    await page.evaluate(() => {
+      document.querySelector('#responseform')?.insertAdjacentHTML('beforeend', `
+        <div class="que multianswer" id="question-groups">
+          <div class="qtext"><p>Pick a color and a shape.</p></div>
+          <div class="ablock">
+            <label><input type="radio" name="q4:color"> Red</label> <label><input type="radio" name="q4:color"> Blue</label>
+            <label><input type="radio" name="q4:shape"> Circle</label> <label><input type="radio" name="q4:shape"> Square</label>
+          </div>
+        </div>`);
+    });
+    await selectWords(page, '#question-groups .qtext p', 'color');
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => actionTitle(page.url())).toContain('несколько групп');
+    expect(await selectedText(page)).toBe('color');
+
     expect(provider.requests).toHaveLength(before);
+    await expect(page.locator('#responseform input[type="radio"]:checked')).toHaveCount(1); // Moodle's hidden "Clear my choice"
     for (const id of ['#q1-answer', '#q2-answer', '#q3-first', '#q3-second']) await expect(page.locator(id)).toHaveValue('');
     expect(await page.locator('#responseform').getAttribute('data-events')).toBeNull();
     await expect(pageOverlays(page)).toHaveCount(0);
@@ -897,6 +955,20 @@ test('the answer shortcut sends the picture from a Moodle question', async () =>
             <div class="qtext"><p id="broken-prompt">What does this diagram show?</p><img src="/missing-diagram.png" width="40" height="40" alt="Diagram"></div>
             <div class="ablock"><input type="text" id="broken-answer"></div>
           </div>
+          <div class="que multichoice" id="question-squares">
+            <div class="info">Question 3</div>
+            <div class="qtext"><p id="squares-prompt">Which square is blue?</p></div>
+            <div class="ablock"><div class="answer">
+              <div class="r0">
+                <input type="radio" name="q5:1_answer" value="0" id="square-red" aria-labelledby="square-red-label">
+                <div id="square-red-label"><span class="answernumber">a. </span><img src="/fixture-red.svg" alt=""></div>
+              </div>
+              <div class="r1">
+                <input type="radio" name="q5:1_answer" value="1" id="square-blue" aria-labelledby="square-blue-label">
+                <div id="square-blue-label"><span class="answernumber">b. </span><img src="/fixture-blue.svg" alt=""></div>
+              </div>
+            </div></div>
+          </div>
         </form>
         <img src="/fixture-yellow.svg" alt="">`);
       await Promise.all(Array.from(document.images, (image) => image.decode().catch(() => undefined)));
@@ -922,6 +994,26 @@ test('the answer shortcut sends the picture from a Moodle question', async () =>
     await expect.poll(() => actionTitle(page.url())).toContain('Изображение 1');
     expect(provider.requests).toHaveLength(before + 1);
     await expect(page.locator('#broken-answer')).toHaveValue('');
+    await expect(pageOverlays(page)).toHaveCount(0);
+
+    // Picture options: each image stays tied to its own radio button.
+    await selectWords(page, '#squares-prompt', 'blue');
+    provider.answer = '{"answer":"[Изображение 2]"}';
+    await invokeAnswerShortcut(page.url());
+    await expect(page.locator('#square-blue')).toBeChecked();
+    await expect(page.locator('#square-red')).not.toBeChecked();
+    expect(provider.requests).toHaveLength(before + 2);
+    const choice = userContent(before + 1);
+    expect(choice).toEqual([
+      { type: 'text', text: expect.stringContaining('номером выбранного варианта') },
+      { type: 'text', text: '[Изображение 1]' },
+      { type: 'image_url', image_url: { url: expect.stringMatching(/^data:image\/webp;base64,/) } },
+      { type: 'text', text: '[Изображение 2]' },
+      { type: 'image_url', image_url: { url: expect.stringMatching(/^data:image\/webp;base64,/) } },
+    ]);
+    if (!Array.isArray(choice)) throw new Error('Expected multimodal content');
+    expect(choice[2]).not.toEqual(choice[4]);
+    expect(quotedText(choice)).toBe('Which square is blue?\n\nВарианты ответа:\nВариант 1: a. [Изображение 1]\nВариант 2: b. [Изображение 2]');
     await expect(pageOverlays(page)).toHaveCount(0);
   } finally {
     provider.answer = previousAnswer;
@@ -953,6 +1045,123 @@ test('a field reply on Moodle previews only the chosen question', async () => {
     expect(await page.locator('#responseform').getAttribute('data-submitted')).toBeNull();
   } finally {
     provider.answer = previousAnswer;
+    await page.close();
+  }
+});
+
+test('a few selected words check the Moodle radio after the selection is gone', async () => {
+  const page = await context.newPage();
+  const previousAnswer = provider.answer;
+  const previousDelay = provider.delayMs;
+  try {
+    await openMoodleQuiz(page);
+    const mars = page.locator('#q3-mars');
+    const venus = page.locator('#q3-venus');
+    await expect(mars).not.toBeChecked();
+    await expect(venus).not.toBeChecked();
+    await selectWords(page, '#question-planet .qtext p', 'Red Planet');
+    const before = provider.requests.length;
+    provider.answer = '{"answer":1}';
+    provider.delayMs = 1500;
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => provider.requests.length).toBe(before + 1);
+
+    // The request is waiting: the selection is already cleared and nothing is checked yet.
+    expect(await page.evaluate(() => document.getSelection()?.rangeCount)).toBe(0);
+    await expect(mars).not.toBeChecked();
+    await expect(venus).not.toBeChecked();
+    await expect(pageOverlays(page)).toHaveCount(0);
+    // A selection made while waiting belongs to the user.
+    await selectContents(page, '#p1');
+
+    await expect(mars).toBeChecked();
+    await expect(venus).not.toBeChecked();
+    await expect(page.locator('#q3-clear')).not.toBeChecked();
+    await expect.poll(() => actionTitle(page.url())).toContain('Вариант отмечен на странице');
+    expect(await selectedText(page)).toBe('Первый абзац о квантовой запутанности частиц.');
+    await expect(page.locator('#responseform')).toHaveAttribute('data-events', 'input:q3-mars change:q3-mars');
+    expect(await page.locator('#responseform').getAttribute('data-submitted')).toBeNull();
+    await expect(pageOverlays(page)).toHaveCount(0);
+
+    expect(provider.requests).toHaveLength(before + 1);
+    const content = userContent(before);
+    expect(content).toContain('номером выбранного варианта');
+    expect(quotedText(content)).toBe('Which planet is known as the Red Planet?\n\nВарианты ответа:\nВариант 1: a. Mars\nВариант 2: b. Venus');
+    expect(content).not.toMatch(/Solve for x|capital of France|Question \d|Not yet answered|Select one|Clear my choice|ATTEMPT-4242/);
+  } finally {
+    provider.answer = previousAnswer;
+    provider.delayMs = previousDelay;
+    await page.close();
+  }
+});
+
+test('a few selected words fill the Moodle box after the selection is gone', async () => {
+  const page = await context.newPage();
+  const previousAnswer = provider.answer;
+  const previousDelay = provider.delayMs;
+  try {
+    await openMoodleQuiz(page);
+    const box = page.locator('#q1-answer');
+    await selectWords(page, '#question-1 .qtext p', 'capital of France');
+    const before = provider.requests.length;
+    provider.answer = 'Paris';
+    provider.delayMs = 1500;
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => provider.requests.length).toBe(before + 1);
+
+    expect(await page.evaluate(() => document.getSelection()?.rangeCount)).toBe(0);
+    await expect(box).toHaveValue('');
+    await expect(pageOverlays(page)).toHaveCount(0);
+
+    await expect(box).toHaveValue('Paris');
+    await expect(page.locator('#responseform')).toHaveAttribute('data-events', 'input:q1-answer change:q1-answer');
+    await expect(page.locator('#q2-answer')).toHaveValue('');
+    await expect(page.locator('#responseform input[type="radio"]:checked')).toHaveCount(1); // Moodle's hidden "Clear my choice"
+    expect(quotedText(userContent(before))).toBe('What is the capital of France? Write one word.');
+    expect(await page.locator('#responseform').getAttribute('data-submitted')).toBeNull();
+    await expect(pageOverlays(page)).toHaveCount(0);
+  } finally {
+    provider.answer = previousAnswer;
+    provider.delayMs = previousDelay;
+    await page.close();
+  }
+});
+
+test('a late choice reply skips a question the user answered or the page replaced', async () => {
+  const page = await context.newPage();
+  const previousAnswer = provider.answer;
+  const previousDelay = provider.delayMs;
+  try {
+    provider.answer = '{"answer":1}';
+    provider.delayMs = 1200;
+
+    await openMoodleQuiz(page);
+    let before = provider.requests.length;
+    await selectWords(page, '#question-planet .qtext p', 'Red Planet');
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => provider.requests.length).toBe(before + 1);
+    await page.locator('#q3-venus').check();
+    await expect.poll(() => actionTitle(page.url()), { timeout: 8000 }).toContain('Ответ изменён вручную');
+    await expect(page.locator('#q3-venus')).toBeChecked();
+    await expect(page.locator('#q3-mars')).not.toBeChecked();
+
+    await openMoodleQuiz(page);
+    before = provider.requests.length;
+    await selectWords(page, '#question-planet .qtext p', 'Red Planet');
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => provider.requests.length).toBe(before + 1);
+    await page.evaluate(() => {
+      // Moodle re-renders a question by swapping its markup.
+      const question = document.querySelector('#question-planet')!;
+      question.replaceWith(question.cloneNode(true));
+    });
+    await expect.poll(() => actionTitle(page.url()), { timeout: 8000 }).toContain('Вопрос на странице изменился');
+    await expect(page.locator('#q3-mars')).not.toBeChecked();
+    await expect(page.locator('#q3-venus')).not.toBeChecked();
+    await expect(pageOverlays(page)).toHaveCount(0);
+  } finally {
+    provider.answer = previousAnswer;
+    provider.delayMs = previousDelay;
     await page.close();
   }
 });

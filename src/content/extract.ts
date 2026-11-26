@@ -175,16 +175,18 @@ export function extractVisibleText(
   return { text: parts.map(textOfPart).join(''), hiddenExcluded };
 }
 
+/** `firstImage` continues image numbering when several parts of a page go into one request. */
 export function extractSelectedContent(
   range: Range,
   isOwnOrEditable: (el: Element) => boolean,
+  firstImage = 1,
 ): ExtractResult & { images: SelectedImage[] } {
   const { parts, hiddenExcluded } = collectVisibleParts(range, isOwnOrEditable, domProbe(), true);
   const images: SelectedImage[] = [];
   const text = parts.map((part) => {
     if (typeof part === 'string' || 'node' in part) return textOfPart(part);
     images.push(part);
-    return ` ${imageMarker(images.length)} `;
+    return ` ${imageMarker(firstImage + images.length - 1)} `;
   }).join('');
   return { text, hiddenExcluded, images };
 }

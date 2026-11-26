@@ -1,5 +1,5 @@
 import type {
-  ActiveRequest, ApiView, Branch, ClientState, ErrorCategory, ErrorInfo, FieldAnswerKind, FieldReplyKind, TemplateId, Turn,
+  ActiveRequest, ApiView, Branch, ChoiceHintKind, ClientState, ErrorCategory, ErrorInfo, FieldAnswerKind, FieldReplyKind, TemplateId, Turn,
 } from '../shared/types';
 import { isSystemicError } from '../shared/types';
 import { ANSWER_MAX_CHARS, ANY_MAX_PER_MINUTE, AUTO_MAX_PER_MINUTE, QUESTION_MAX_CHARS } from '../shared/constants';
@@ -216,7 +216,7 @@ export interface QuoteCommand {
   template: TemplateId;
   fieldReply?: FieldReplyKind;
   fieldAnswer?: FieldAnswerKind;
-  choiceHint?: true;
+  choiceHint?: ChoiceHintKind;
 }
 
 export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> {
