@@ -10,7 +10,33 @@ function WindowMenu({ s, onClose }: { s: ViewState; onClose: () => void }) {
   const ctl = useCtl();
   const srv = s.server;
   return (
-    <div className="fa-popover" role="menu">
+    <div className="fa-popover" role="menu" style={{ maxHeight: s.rect.height - 46 }}>
+      <button
+        type="button"
+        role="menuitem"
+        disabled={!srv?.api.ready || srv.site.excluded || srv.dialog.busy}
+        onClick={(e) => {
+          if (!e.nativeEvent.isTrusted) return;
+          ctl.startFieldReply();
+          onClose();
+        }}
+      >
+        Ответить в поле
+      </button>
+      {srv && !srv.auto.enabled && (
+        <button
+          type="button"
+          role="menuitem"
+          disabled={!srv.api.ready || srv.site.excluded}
+          onClick={() => {
+            ctl.cancelFieldSetup();
+            ctl.requestEnableAuto();
+            onClose();
+          }}
+        >
+          Авто на этом сайте
+        </button>
+      )}
       <label className="fa-field">
         <span>
           Прозрачность фона: <b>{s.opacity}%</b>
@@ -35,18 +61,6 @@ function WindowMenu({ s, onClose }: { s: ViewState; onClose: () => void }) {
           ))}
         </select>
       </label>
-      <button
-        type="button"
-        role="menuitem"
-        disabled={!srv?.api.ready || srv.site.excluded || srv.dialog.busy}
-        onClick={(e) => {
-          if (!e.nativeEvent.isTrusted) return;
-          ctl.startFieldReply();
-          onClose();
-        }}
-      >
-        Ответить в поле
-      </button>
       <button type="button" role="menuitem" onClick={() => (ctl.clear(), onClose())}>
         Очистить диалог
       </button>
@@ -64,9 +78,8 @@ function Header({ s }: { s: ViewState }) {
   const ctl = useCtl();
   const [menu, setMenu] = useState(false);
   const drag = useRef<{ sx: number; sy: number; left: number; top: number } | null>(null);
-  const srv = s.server;
   const onDown = (e: PointerEvent<HTMLElement>): void => {
-    if (e.button !== 0 || s.rect.compact || (e.target as HTMLElement).closest('button, input, select, textarea')) return;
+    if (e.button !== 0 || s.rect.compact || (e.target as HTMLElement).closest('button, input, select, textarea, .fa-popover')) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { sx: e.clientX, sy: e.clientY, left: s.rect.left, top: s.rect.top };
   };
@@ -83,17 +96,6 @@ function Header({ s }: { s: ViewState }) {
     <header className="fa-header" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
       <span className="fa-logo-dot" aria-hidden />
       <span className="fa-title">FloatAI</span>
-      {srv && !srv.auto.enabled && (
-        <button
-          type="button"
-          className="fa-btn fa-btn--sm fa-btn--ghost"
-          disabled={!srv.api.ready || srv.site.excluded}
-          title="Отправлять выделения на этом сайте автоматически"
-          onClick={() => ctl.requestEnableAuto()}
-        >
-          Авто на этом сайте
-        </button>
-      )}
       <span className="fa-spacer" />
       <button type="button" className="fa-icon" aria-label="Меню" aria-expanded={menu} onClick={() => setMenu(!menu)}>
         ⋯
@@ -198,7 +200,8 @@ export function MiniBar({ s }: { s: ViewState }) {
   const ctl = useCtl();
   const srv = s.server;
   const status = srv?.dialog.busy ? 'Отвечает…' : s.unread ? 'Новый ответ' : srv?.auto.enabled ? autoLabel(s) : 'Свёрнуто';
-  const style = { left: s.rect.left, top: s.rect.top, width: Math.min(s.rect.width, 360), '--fa-alpha': s.opacity / 100 } as CSSProperties;
+  const width = Math.min(s.rect.width, srv?.auto.enabled ? 320 : 156);
+  const style = { left: s.rect.left + s.rect.width - width, top: s.rect.top, width, '--fa-alpha': s.opacity / 100 } as CSSProperties;
   return (
     <section className="fa-mini" style={style} role="dialog" aria-label="FloatAI, свёрнуто" onMouseDown={keepSelection}>
       <span className={`fa-logo-dot${s.unread ? ' is-unread' : ''}`} aria-hidden />

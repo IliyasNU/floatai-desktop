@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CUSTOM_INSTRUCTION_MAX, QUESTION_MAX_CHARS } from '../../shared/constants';
-import { TEMPLATE_IDS } from '../../shared/types';
+import { TEMPLATE_IDS, type TemplateId } from '../../shared/types';
 import { LANGUAGES, TEMPLATE_LABELS } from '../../shared/templates';
 import type { ViewState } from '../controller';
 import { useCtl } from './context';
@@ -30,19 +30,12 @@ function TemplateBar({ s }: { s: ViewState }) {
   const p = s.server?.prefs;
   if (!p) return null;
   return (
-    <div className="fa-templates" role="radiogroup" aria-label="Действие для цитаты">
-      {TEMPLATE_IDS.map((t) => (
-        <button
-          key={t}
-          type="button"
-          role="radio"
-          aria-checked={p.template === t}
-          className={`fa-chip-btn${p.template === t ? ' is-active' : ''}`}
-          onClick={() => ctl.setTemplate(t)}
-        >
-          {t === 'custom' ? 'Своя' : TEMPLATE_LABELS[t]}
-        </button>
-      ))}
+    <div className="fa-templates">
+      <select className="fa-select-sm" aria-label="Действие для цитаты" value={p.template} onChange={(e) => ctl.setTemplate(e.target.value as TemplateId)}>
+        {TEMPLATE_IDS.map((template) => (
+          <option key={template} value={template}>{TEMPLATE_LABELS[template]}</option>
+        ))}
+      </select>
       {p.template === 'translate' && (
         <select className="fa-select-sm" aria-label="Язык перевода" value={p.translateLang} onChange={(e) => ctl.setTranslateLang(e.target.value)}>
           {LANGUAGES.map((l) => (
@@ -69,7 +62,7 @@ export function Composer({ s, draft, onDraftChange }: { s: ViewState; draft: str
   };
   return (
     <footer className="fa-composer">
-      <TemplateBar s={s} />
+      {ready && <TemplateBar s={s} />}
       <div className="fa-composer__row">
         <textarea
           className="fa-input"
@@ -78,7 +71,8 @@ export function Composer({ s, draft, onDraftChange }: { s: ViewState; draft: str
           maxLength={QUESTION_MAX_CHARS}
           disabled={!ready}
           aria-label="Вопрос"
-          placeholder={ready ? 'Уточняющий вопрос… (Enter — отправить, Shift+Enter — перенос)' : 'Сначала настройте API'}
+          placeholder={ready ? 'Задайте вопрос…' : 'Сначала настройте API'}
+          title="Enter — отправить, Shift+Enter — перенос строки"
           onChange={(e) => onDraftChange(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {

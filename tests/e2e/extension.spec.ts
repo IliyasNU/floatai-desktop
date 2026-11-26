@@ -160,7 +160,8 @@ test('автоотправка: выключена — ноль запросов
   await page.waitForTimeout(3000);
   expect(provider.requests.length).toBe(before);
 
-  await page.locator('.fa-header .fa-btn--ghost').click();
+  await page.getByRole('button', { name: 'Меню', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Авто на этом сайте' }).click();
   await expect(page.locator('.fa-confirm')).toContainText('localhost');
   await page.locator('.fa-confirm .fa-btn--primary').click();
   await expect(page.locator('.fa-autobar')).toBeVisible();
