@@ -213,6 +213,13 @@
 }
 
 /* ——— диалог ——— */
+.fa-history {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
 .fa-body {
   flex: 1;
   overflow-y: auto;
@@ -222,6 +229,13 @@
   gap: 10px;
   min-height: 0;
   overscroll-behavior: contain;
+}
+.fa-jump-latest {
+  position: absolute;
+  z-index: 1;
+  align-self: center;
+  bottom: 8px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
 }
 .fa-branch {
   display: flex;

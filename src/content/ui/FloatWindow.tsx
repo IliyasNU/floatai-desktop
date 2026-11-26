@@ -131,7 +131,7 @@ function ResizeHandle({ s }: { s: ViewState }) {
   );
 }
 
-export function FloatWindow({ s }: { s: ViewState }) {
+export function FloatWindow({ s, draft, onDraftChange }: { s: ViewState; draft: string; onDraftChange: (value: string) => void }) {
   const r = s.rect;
   const alpha = s.opacity / 100;
   const style = { left: r.left, top: r.top, width: r.width, height: r.height, '--fa-alpha': alpha } as CSSProperties;
@@ -142,7 +142,7 @@ export function FloatWindow({ s }: { s: ViewState }) {
       <AutoBar s={s} />
       {s.confirmAuto && <ConfirmAuto s={s} />}
       <Messages s={s} />
-      <Composer s={s} />
+      <Composer s={s} draft={draft} onDraftChange={onDraftChange} />
       {!r.compact && <ResizeHandle s={s} />}
     </section>
   );

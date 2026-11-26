@@ -57,16 +57,15 @@ function TemplateBar({ s }: { s: ViewState }) {
   );
 }
 
-export function Composer({ s }: { s: ViewState }) {
+export function Composer({ s, draft, onDraftChange }: { s: ViewState; draft: string; onDraftChange: (value: string) => void }) {
   const ctl = useCtl();
-  const [draft, setDraft] = useState('');
   const srv = s.server;
   const busy = srv?.dialog.busy ?? false;
   const ready = !!srv?.api.ready && !srv.site.excluded;
   const send = (): void => {
     const text = draft.trim();
     if (!text || busy || !ready) return;
-    if (ctl.sendFollowup(text)) setDraft('');
+    if (ctl.sendFollowup(text)) onDraftChange('');
   };
   return (
     <footer className="fa-composer">
@@ -80,7 +79,7 @@ export function Composer({ s }: { s: ViewState }) {
           disabled={!ready}
           aria-label="Вопрос"
           placeholder={ready ? 'Уточняющий вопрос… (Enter — отправить, Shift+Enter — перенос)' : 'Сначала настройте API'}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => onDraftChange(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();

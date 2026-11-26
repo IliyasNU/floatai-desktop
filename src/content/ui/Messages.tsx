@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { ApiView, Branch, Turn } from '../../shared/types';
 import { templateLabel } from '../../shared/templates';
 import { formatNumber } from '../../shared/hash';
@@ -135,15 +135,25 @@ function BranchView({ branch, first, busy }: { branch: Branch; first: boolean; b
 
 export function Messages({ s }: { s: ViewState }) {
   const ref = useRef<HTMLDivElement>(null);
+  const followLatest = useRef(true);
+  const [showJump, setShowJump] = useState(false);
   const srv = s.server;
   const branches = srv?.dialog.branches ?? [];
   const last = branches[branches.length - 1]?.turns.at(-1);
   const marker = `${branches.length}:${last?.turnId ?? ''}:${last?.status ?? ''}`;
-  useEffect(() => {
-    // Прокрутка к новому сообщению без переноса фокуса.
+  useLayoutEffect(() => {
     const el = ref.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el && followLatest.current) el.scrollTop = el.scrollHeight;
   }, [marker]);
+
+  const jumpToLatest = (): void => {
+    const el = ref.current;
+    if (!el) return;
+    followLatest.current = true;
+    setShowJump(false);
+    el.scrollTop = el.scrollHeight;
+    el.focus({ preventScroll: true });
+  };
 
   if (!srv) {
     return (
@@ -154,18 +164,36 @@ export function Messages({ s }: { s: ViewState }) {
   }
   const busy = srv.dialog.busy;
   return (
-    <div className="fa-body" ref={ref}>
-      {!srv.api.ready && <ApiNotice api={srv.api} />}
-      {srv.site.excluded && (
-        <div className="fa-notice">Сайт {srv.site.host} в исключениях — FloatAI здесь не обрабатывает выделения. Изменить можно в настройках.</div>
+    <div className="fa-history">
+      <div
+        className="fa-body"
+        ref={ref}
+        role="region"
+        aria-label="История диалога"
+        tabIndex={0}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          followLatest.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 32;
+          setShowJump(!followLatest.current);
+        }}
+      >
+        {!srv.api.ready && <ApiNotice api={srv.api} />}
+        {srv.site.excluded && (
+          <div className="fa-notice">Сайт {srv.site.host} в исключениях — FloatAI здесь не обрабатывает выделения. Изменить можно в настройках.</div>
+        )}
+        {srv.dialog.trimmed && <p className="fa-muted fa-center">Ранние сообщения удалены — лимит истории диалога</p>}
+        {branches.length === 0 && srv.api.ready && !srv.site.excluded && (
+          <p className="fa-hint">Выделите текст на странице и нажмите «Спросить FloatAI» — или задайте вопрос ниже.</p>
+        )}
+        {branches.map((b, i) => (
+          <BranchView key={b.branchId} branch={b} first={i === 0} busy={busy} />
+        ))}
+      </div>
+      {showJump && branches.length > 0 && (
+        <button type="button" className="fa-btn fa-btn--sm fa-jump-latest" onClick={jumpToLatest}>
+          К последнему сообщению ↓
+        </button>
       )}
-      {srv.dialog.trimmed && <p className="fa-muted fa-center">Ранние сообщения удалены — лимит истории диалога</p>}
-      {branches.length === 0 && srv.api.ready && !srv.site.excluded && (
-        <p className="fa-hint">Выделите текст на странице и нажмите «Спросить FloatAI» — или задайте вопрос ниже.</p>
-      )}
-      {branches.map((b, i) => (
-        <BranchView key={b.branchId} branch={b} first={i === 0} busy={busy} />
-      ))}
     </div>
   );
 }
