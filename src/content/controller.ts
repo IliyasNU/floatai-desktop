@@ -5,10 +5,11 @@ import { parseChoiceAnswer } from '../shared/choiceHint';
 import { randomId } from '../shared/hash';
 import type { ClientCommand } from '../shared/messages';
 import { imageMarker } from '../shared/selectionImage';
-import { isSystemicError, type ClientState, type ServerEvent, type TemplateId } from '../shared/types';
+import { isSystemicError, type ClientState, type FieldAnswerKind, type ServerEvent, type TemplateId } from '../shared/types';
 import type { SelectedImage } from './extract';
 import {
-  choicesUnchanged, isEmptyTextField, readFieldContext, readSelectedRadios, selectMatchedRadio, writeFieldReply, type ChoiceGroup,
+  choicesUnchanged, fieldAnswerKind, isEmptyTextField, pickQuestion, readFieldContext, readQuestionCondition, readSelectedRadios,
+  sameQuestionCondition, selectMatchedRadio, writeFieldReply, type ChoiceGroup, type FieldContext, type QuestionCondition, type TextField,
 } from './fieldReply';
 import { PortClient } from './port';
 import { SelectionWatcher, type SelectionSnapshot, type SnapCause } from './selection';
@@ -25,7 +26,10 @@ export interface ViewState {
   confirmAuto: boolean;
   toast: string | null;
   toastInHiddenWindow: boolean;
-  fieldReply: { stage: 'pick' } | { stage: 'review'; text: string; truncated: boolean; groupCount: number } | null;
+  fieldReply:
+    | { stage: 'pick' }
+    | { stage: 'review'; text: string; truncated: boolean; groupCount: number; imageCount: number; question: boolean }
+    | null;
   unread: boolean;
   rect: ResolvedRect;
   opacity: number;
@@ -35,10 +39,16 @@ const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditabl
 
 type FieldTarget = {
   kind: 'field';
-  field: HTMLInputElement | HTMLTextAreaElement;
+  field: TextField;
   groups: ChoiceGroup[];
   url: string;
   edited: AbortController;
+  /** The Moodle question that owns the field, with the text and images sent for it. */
+  question: Element | null;
+  condition: QuestionCondition | null;
+  answer: FieldAnswerKind | undefined;
+  /** `command` is the answer shortcut, which reports through the toolbar icon title. `preview` is «Ответить в поле». */
+  source: 'command' | 'preview';
 };
 type HighlightTarget = {
   kind: 'highlight';
@@ -281,6 +291,22 @@ export class Controller {
         : 'Рядом с полем нет текста. Выберите другое поле.');
       return;
     }
+    this.fieldTarget = this.bindField(field, excerpt, 'preview');
+    document.removeEventListener('click', this.onFieldClick, true);
+    this.store.set({
+      fieldReply: {
+        stage: 'review',
+        text: excerpt.text,
+        truncated: excerpt.truncated,
+        groupCount: excerpt.groups.length,
+        imageCount: excerpt.condition?.images.length ?? 0,
+        question: !!excerpt.question,
+      },
+    });
+  };
+
+  /** Ties a request to its field before anything is sent. Any typing in the field cancels the insert, even if erased. */
+  private bindField(field: TextField, excerpt: FieldContext, source: FieldTarget['source']): FieldTarget {
     const edited = new AbortController();
     field.addEventListener('input', () => edited.abort(), { signal: edited.signal, once: true });
     for (const group of excerpt.groups) {
@@ -288,23 +314,33 @@ export class Controller {
         input.addEventListener('change', () => edited.abort(), { signal: edited.signal, once: true });
       }
     }
-    this.fieldTarget = { kind: 'field', field, groups: excerpt.groups, url: location.href, edited };
-    document.removeEventListener('click', this.onFieldClick, true);
-    this.store.set({ fieldReply: { stage: 'review', text: excerpt.text, truncated: excerpt.truncated, groupCount: excerpt.groups.length } });
-  };
+    const { question, condition, groups } = excerpt;
+    return { kind: 'field', field, groups, url: location.href, edited, question, condition, answer: fieldAnswerKind(field, question), source };
+  }
+
+  private questionUnchanged({ question, condition, field }: FieldTarget): boolean {
+    if (!question || !condition) return true;
+    return question.isConnected && question.contains(field) &&
+      sameQuestionCondition(condition, readQuestionCondition(question, this.host));
+  }
 
   submitFieldReply(): void {
     const s = this.store.get();
     const target = this.fieldTarget;
     if (s.fieldReply?.stage !== 'review' || !target || this.isBusy() || !s.server?.api.ready || s.server.site.excluded) return;
     if (target.edited.signal.aborted || location.href !== target.url || !isEmptyTextField(target.field) ||
-      !choicesUnchanged(target.groups, this.host)) {
+      !choicesUnchanged(target.groups, this.host) || !this.questionUnchanged(target)) {
       this.cancelFieldSetup();
-      this.toast('Поле или варианты изменились. Выберите поле снова.');
+      this.toast('Поле, вопрос или варианты изменились. Выберите поле снова.');
+      return;
+    }
+    const encoded = encodeSelectedImages(target.condition?.images ?? []);
+    if ('error' in encoded) {
+      this.toast(encoded.error);
       return;
     }
     this.fieldTarget = null;
-    this.startPageRequest(target, s.fieldReply.text, false);
+    this.startPageRequest(target, s.fieldReply.text, target.condition?.hiddenExcluded ?? false, encoded.data.length ? encoded.data : undefined);
   }
 
   cancelFieldSetup(): void {
@@ -318,7 +354,7 @@ export class Controller {
     if (this.store.get().visible) this.hide();
     this.store.set({ toast: null, toastInHiddenWindow: false });
     if (!range || !sameRange(this.watcher.currentRange(), range)) {
-      this.reportChoiceStatus('Выделите вопрос вместе с вариантами ответа');
+      this.reportChoiceStatus('Выделите текст одного вопроса');
       return;
     }
     this.scheduler.cancel();
@@ -335,10 +371,13 @@ export class Controller {
     if (location.href !== selection.url || document.visibilityState !== 'visible' || !document.hasFocus()) return;
     if (this.isBusy()) return this.reportChoiceStatus('Дождитесь текущего ответа');
     if (!s.server?.api.ready || s.server.site.excluded) return this.reportChoiceStatus('Проверьте подключение и исключения в настройках');
+    if (!sameRange(this.watcher.currentRange(), selection.range)) return this.reportChoiceStatus('Выделите текст одного вопроса');
+    // In Moodle the selection names one question. Its only empty text box gets the answer.
+    const question = pickQuestion(selection.range);
+    if (question.kind === 'error') return this.reportChoiceStatus(question.message);
+    if (question.kind === 'field') return this.submitQuestionField(question.field, s.server.prefs.maxSelectionChars);
     const snapshot = this.watcher.currentSnapshot();
-    if (!snapshot || !sameRange(this.watcher.currentRange(), selection.range)) {
-      return this.reportChoiceStatus('Выделите вопрос вместе с вариантами ответа');
-    }
+    if (!snapshot) return this.reportChoiceStatus('Выделите вопрос вместе с вариантами ответа');
     if (snapshot.tooLong) return this.reportChoiceStatus('Сократите выделение до одного вопроса с вариантами');
     const encoded = encodeSelectedImages(snapshot.images);
     if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
@@ -347,20 +386,34 @@ export class Controller {
     this.startPageRequest(target, snapshot.text, snapshot.hiddenExcluded, encoded.data.length ? encoded.data : undefined);
   }
 
+  private submitQuestionField(field: TextField, limit: number): void {
+    const excerpt = readFieldContext(field, this.host, limit);
+    if (!excerpt.text) {
+      return this.reportChoiceStatus(excerpt.optionsTooLong
+        ? 'Варианты не помещаются в лимит текста. Увеличьте лимит в настройках'
+        : 'В вопросе нет текста для отправки');
+    }
+    if (excerpt.truncated) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
+    const encoded = encodeSelectedImages(excerpt.condition?.images ?? []);
+    if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
+    const target = this.bindField(field, excerpt, 'command');
+    this.startPageRequest(target, excerpt.text, excerpt.condition?.hiddenExcluded ?? false, encoded.data.length ? encoded.data : undefined);
+  }
+
   private startPageRequest(target: PageRequest['target'], text: string, hiddenExcluded: boolean, images?: string[]): void {
     const id = randomId();
     const timer = setTimeout(() => this.finishPageRequest('Ответ не получен. Проверьте историю FloatAI.'), 190_000);
     this.pageRequest = { id, timer, accepted: false, target };
     this.awaitingAck = true;
     const action = target.kind === 'field'
-      ? { fieldReply: target.groups.length ? 'mixed' as const : true as const }
+      ? { fieldReply: target.groups.length ? 'mixed' as const : true as const, fieldAnswer: target.answer }
       : { choiceHint: true as const };
     if (!this.send({ type: 'SUBMIT_QUOTE', kind: 'manual', clientId: id, text, images, template: 'custom', hiddenExcluded, ...action })) {
       this.awaitingAck = false;
       this.finishPageRequest('Не удалось отправить запрос. Откройте FloatAI и попробуйте снова.');
       return;
     }
-    if (target.kind === 'field') this.hide();
+    if (target.kind === 'field' && target.source === 'preview') this.hide();
     else this.reportChoiceStatus('Ожидание ответа');
   }
 
@@ -375,9 +428,10 @@ export class Controller {
   }
 
   private finishPageRequest(message: string): void {
-    const isHighlight = this.pageRequest?.target.kind === 'highlight';
+    const target = this.pageRequest?.target;
     this.resetPageRequest();
-    if (isHighlight) this.reportChoiceStatus('Не удалось обработать вариант. Проверьте историю FloatAI');
+    if (target?.kind === 'highlight') this.reportChoiceStatus('Не удалось обработать вариант. Проверьте историю FloatAI');
+    else if (target?.source === 'command') this.reportChoiceStatus(`Ответ не вставлен: ${message}`.slice(0, 160));
     else this.toast(message, true);
   }
 
@@ -406,8 +460,14 @@ export class Controller {
     }
     const wasEdited = target.edited.signal.aborted;
     this.resetPageRequest();
-    const inserted = canApply && !wasEdited && writeFieldReply(target.field, turn.answer, target.groups, this.host);
-    if (!inserted) {
+    const problem = !canApply ? 'Вкладка неактивна'
+      : wasEdited ? 'Поле изменено вручную'
+      : !this.questionUnchanged(target) ? 'Вопрос на странице изменился'
+      : !writeFieldReply(target.field, turn.answer, target.groups, this.host) ? 'Ответ не подходит для поля или поле уже заполнено'
+      : null;
+    if (target.source === 'command') {
+      this.reportChoiceStatus(problem ? `${problem}. Ответ сохранён в чате FloatAI` : 'Ответ вставлен в поле');
+    } else if (problem) {
       this.toast(target.groups.length ? 'Проверьте ответ в FloatAI и заполните задание вручную.' :
         'Черновик готов в FloatAI. Проверьте поле перед вставкой.', true);
     }

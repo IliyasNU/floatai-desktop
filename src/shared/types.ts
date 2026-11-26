@@ -54,6 +54,8 @@ export interface ErrorInfo {
 
 export type RequestKind = 'manual' | 'auto' | 'followup';
 export type FieldReplyKind = true | 'mixed';
+/** Set when the box needs the exact answer to a question (for example in Moodle). `number` is for a numeric box. */
+export type FieldAnswerKind = 'text' | 'number';
 export type TurnStatus = 'pending' | 'done' | 'error' | 'aborted' | 'interrupted';
 
 export interface QuoteInfo {
@@ -66,6 +68,7 @@ export interface QuoteInfo {
   translateLang: string;
   customInstruction: string;
   fieldReply?: FieldReplyKind;
+  fieldAnswer?: FieldAnswerKind;
   choiceHint?: true;
 }
 

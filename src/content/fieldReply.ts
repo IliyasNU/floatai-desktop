@@ -1,10 +1,16 @@
-import { domProbe, extractVisibleText, normalizeExtracted } from './extract';
+import type { FieldAnswerKind } from '../shared/types';
+import { domProbe, extractSelectedContent, extractVisibleText, normalizeExtracted, type SelectedImage } from './extract';
+import { sameSelectedImages } from './selectionImages';
 
-type TextField = HTMLInputElement | HTMLTextAreaElement;
+export type TextField = HTMLInputElement | HTMLTextAreaElement;
 
 const PRIVATE_FIELD = /password|passcode|pin.?code|otp|token|secret|verification|one.?time|card.?number/i;
 const SCOPE = 'fieldset, [role="group"], section, article, form, main';
 const HIDDEN = '[hidden], [inert], [aria-hidden="true"]';
+// Moodle: .que holds one question, .qtext is its text. The rest of .que is status, grade, flag, buttons and feedback.
+const QUESTION = '.que';
+const CONDITION = '.qtext';
+const QUESTION_CHROME = '.info, .im-controls, .outcome, .feedback, .history, .validationerror, .questionflag';
 
 type Choice = { input: HTMLInputElement; label: string };
 export type ChoiceGroup = { name: string; form: HTMLFormElement | null; question: string; options: Choice[] };
@@ -22,23 +28,105 @@ function isVisible(element: HTMLElement): boolean {
     getComputedStyle(element).visibility === 'visible' && !element.closest(HIDDEN);
 }
 
+/** Text boxes FloatAI can fill: textarea, input without a type, type="text" and type="number". */
+function isTextLike(node: EventTarget | null): node is TextField {
+  return node instanceof HTMLTextAreaElement ||
+    (node instanceof HTMLInputElement && (node.type === 'text' || node.type === 'number'));
+}
+
 export function isEmptyTextField(node: EventTarget | null): node is TextField {
-  if (!(node instanceof HTMLTextAreaElement) && !(node instanceof HTMLInputElement && node.type === 'text')) return false;
+  if (!isTextLike(node)) return false;
   if (node.getRootNode() !== document || node.value !== '' || node.matches(':disabled, [readonly]')) return false;
+  // A number box reports an empty value while it holds unfinished input such as "-".
+  if (node instanceof HTMLInputElement && node.validity.badInput) return false;
   if (!isVisible(node)) return false;
   const autocomplete = node.getAttribute('autocomplete')?.trim().toLowerCase() || node.form?.getAttribute('autocomplete');
   if (autocomplete && !/^(on|off)$/i.test(autocomplete)) return false;
   return !PRIVATE_FIELD.test([node.id, node.name, node.placeholder, node.getAttribute('aria-label')].join(' '));
 }
 
+const skipControls = (el: Element, host: HTMLElement): boolean =>
+  el === host || el.matches(`input, textarea, select, button, ${HIDDEN}`) ||
+  (el instanceof HTMLElement && el.isContentEditable);
+
 function plainText(scope: Element, host: HTMLElement): string {
   const range = document.createRange();
   range.selectNodeContents(scope);
-  const { text } = extractVisibleText(range, (el) =>
-    el === host || el.matches(`input, textarea, select, button, ${HIDDEN}`) ||
-    (el instanceof HTMLElement && el.isContentEditable),
-  );
+  const { text } = extractVisibleText(range, (el) => skipControls(el, host));
   return normalizeExtracted(text);
+}
+
+export type QuestionCondition = { text: string; images: SelectedImage[]; hiddenExcluded: boolean };
+
+/** Visible text and images of one Moodle question, without its status, buttons, fields and typed answers. */
+export function readQuestionCondition(question: Element, host: HTMLElement): QuestionCondition {
+  const range = document.createRange();
+  range.selectNodeContents(question.querySelector(CONDITION) ?? question);
+  const { text, images, hiddenExcluded } = extractSelectedContent(range, (el) => skipControls(el, host) || el.matches(QUESTION_CHROME));
+  return { text: normalizeExtracted(text), images, hiddenExcluded };
+}
+
+export function sameQuestionCondition(a: QuestionCondition, b: QuestionCondition): boolean {
+  return a.text === b.text && sameSelectedImages(a.images, b.images);
+}
+
+export function fieldAnswerKind(field: TextField, question: Element | null): FieldAnswerKind | undefined {
+  if (field instanceof HTMLInputElement && field.type === 'number') return 'number';
+  return question ? 'text' : undefined;
+}
+
+/** The part of `range` inside `scope`. */
+function clipRange(range: Range, scope: Element): Range {
+  const part = document.createRange();
+  part.selectNodeContents(scope);
+  if (range.compareBoundaryPoints(Range.START_TO_START, part) > 0) part.setStart(range.startContainer, range.startOffset);
+  if (range.compareBoundaryPoints(Range.END_TO_END, part) < 0) part.setEnd(range.endContainer, range.endOffset);
+  return part;
+}
+
+const compactText = (range: Range): string => range.toString().replace(/\s+/g, '');
+
+function selectsPartOf(range: Range, question: Element): boolean {
+  if (!range.intersectsNode(question)) return false;
+  // A triple click can end at the very start of the next question. That edge alone does not count.
+  const part = clipRange(range, question);
+  return !!compactText(part) || Array.from(question.querySelectorAll('img')).some((image) => part.intersectsNode(image));
+}
+
+function questionFields(question: Element): TextField[] {
+  const probe = domProbe();
+  return Array.from(question.querySelectorAll('input, textarea')).filter((el): el is TextField =>
+    isTextLike(el) && isVisible(el) && !probe.isHiddenSubtree(el),
+  );
+}
+
+export type QuestionPick =
+  | { kind: 'none' }
+  | { kind: 'choices' }
+  | { kind: 'field'; field: TextField }
+  | { kind: 'error'; message: string };
+
+/**
+ * Finds the Moodle question under the selection. `none` means the selection is outside any question,
+ * and `choices` means the question has no text box, so the regular choice hint applies.
+ */
+export function pickQuestion(range: Range): QuestionPick {
+  const touched = Array.from(document.querySelectorAll(QUESTION)).filter((question) => selectsPartOf(range, question));
+  const [question] = touched;
+  if (!question) return { kind: 'none' };
+  if (touched.length > 1) return { kind: 'error', message: 'Выделение захватывает несколько вопросов. Выделите один вопрос' };
+  if (compactText(range) !== compactText(clipRange(range, question))) {
+    return { kind: 'error', message: 'Выделение выходит за пределы вопроса. Выделите только текст вопроса' };
+  }
+  const fields = questionFields(question);
+  const [field] = fields;
+  if (!field) return { kind: 'choices' };
+  if (fields.length > 1) {
+    return { kind: 'error', message: 'В вопросе несколько полей ответа. Выберите поле через «Ответить в поле»' };
+  }
+  const filled = field.value !== '' || (field instanceof HTMLInputElement && field.validity.badInput);
+  if (isEmptyTextField(field)) return { kind: 'field', field };
+  return { kind: 'error', message: filled ? 'Поле ответа уже заполнено' : 'Поле ответа недоступно для вставки' };
 }
 
 function groupMembers(name: string, form: HTMLFormElement | null): HTMLInputElement[] {
@@ -110,14 +198,24 @@ function readChoiceGroups(scope: Element, host: HTMLElement): ChoiceGroup[] {
   return groups;
 }
 
-export function readFieldContext(field: TextField, host: HTMLElement, limit: number): {
-  text: string; truncated: boolean; groups: ChoiceGroup[]; optionsTooLong?: true;
-} {
-  let scope = field.closest(SCOPE) ?? field.parentElement;
-  if (!scope || scope === document.body) return { text: '', truncated: false, groups: [] };
+export interface FieldContext {
+  text: string;
+  truncated: boolean;
+  groups: ChoiceGroup[];
+  /** The Moodle question that owns the field. Only its text and images are sent. */
+  question: Element | null;
+  condition: QuestionCondition | null;
+  optionsTooLong?: true;
+}
+
+export function readFieldContext(field: TextField, host: HTMLElement, limit: number): FieldContext {
+  const question = field.closest(QUESTION);
+  let scope = question ?? field.closest(SCOPE) ?? field.parentElement;
+  const empty = { text: '', truncated: false, groups: [], question, condition: null };
+  if (!scope || scope === document.body) return empty;
   let groups = readChoiceGroups(scope, host);
-  // Radio questions and the text box can be in sibling fieldsets under the same task.
-  for (let outer = scope.parentElement?.closest(SCOPE); !groups.length && outer; outer = outer.parentElement?.closest(SCOPE)) {
+  // Radio questions and the text box can be in sibling fieldsets under the same task. A Moodle question stays alone.
+  for (let outer = question ? null : scope.parentElement?.closest(SCOPE); !groups.length && outer; outer = outer.parentElement?.closest(SCOPE)) {
     if (outer.querySelectorAll('textarea, input[type="text"], input:not([type])').length !== 1) break;
     const nearby = readChoiceGroups(outer, host);
     if (nearby.length) {
@@ -131,11 +229,12 @@ export function readFieldContext(field: TextField, host: HTMLElement, limit: num
   }).join('\n\n');
   const suffix = options ? `\n\nВарианты по группам:\n${options}` : '';
   const remaining = limit - Array.from(suffix).length;
-  if (remaining < 1) return { text: '', truncated: false, groups: [], optionsTooLong: true };
+  if (remaining < 1) return { ...empty, optionsTooLong: true };
   const hint = normalizeExtracted(field.getAttribute('aria-label') || field.placeholder);
-  const visible = plainText(scope, host);
+  const condition = question ? readQuestionCondition(question, host) : null;
+  const visible = condition?.text ?? plainText(scope, host);
   const chars = Array.from(hint ? `${hint}\n${visible}`.trim() : visible);
-  return { text: chars.slice(0, remaining).join('') + suffix, truncated: chars.length > remaining, groups };
+  return { text: chars.slice(0, remaining).join('') + suffix, truncated: chars.length > remaining, groups, question, condition };
 }
 
 export function choicesUnchanged(groups: ChoiceGroup[], host: HTMLElement): boolean {
@@ -159,6 +258,17 @@ export function parseMixedReply(raw: string): { text: string; choices: number[] 
   }
 }
 
+// The HTML "valid floating-point number" format that input[type=number] accepts.
+const NUMBER = /^-?(?:\d+|\d*\.\d+)(?:[eE][-+]?\d+)?$/;
+
+function fieldValue(field: TextField, text: string): string | null {
+  if (field instanceof HTMLTextAreaElement) return text.trim() || null;
+  const value = text.replace(/\s+/g, ' ').trim();
+  if (field.type !== 'number') return value || null;
+  const number = value.replace(/^−/, '-').replace(/^(-?\d+),(\d+)$/, '$1.$2');
+  return NUMBER.test(number) ? number : null;
+}
+
 export function writeFieldReply(field: TextField, draft: string, groups: ChoiceGroup[], host: HTMLElement): boolean {
   if (!isEmptyTextField(field)) return false;
   const reply = groups.length ? parseMixedReply(draft) : { text: draft, choices: [] };
@@ -166,7 +276,7 @@ export function writeFieldReply(field: TextField, draft: string, groups: ChoiceG
   const radios = groups.map(({ options }, index) => options[(reply.choices[index] ?? 0) - 1]?.input);
   if (radios.some((radio) => !radio)) return false;
   const multiline = field instanceof HTMLTextAreaElement;
-  const value = multiline ? reply.text.trim() : reply.text.replace(/\s+/g, ' ').trim();
+  const value = fieldValue(field, reply.text);
   if (!value || (field.maxLength >= 0 && value.length > field.maxLength)) return false;
   const prototype = multiline ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
   const setValue = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
@@ -175,6 +285,7 @@ export function writeFieldReply(field: TextField, draft: string, groups: ChoiceG
   setValue.call(field, value);
   for (const radio of radios) setChecked.call(radio, true);
   field.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertText', data: value }));
+  field.dispatchEvent(new Event('change', { bubbles: true }));
   for (const radio of radios) {
     if (!radio?.isConnected || !radio.checked) continue;
     radio.dispatchEvent(new Event('input', { bubbles: true, composed: true }));

@@ -36,6 +36,20 @@ describe('buildQuoteMessages', () => {
   it('без системной инструкции сообщение system не отправляется', () => {
     expect(buildQuoteMessages('  ', quoteTurn('x y'))[0]?.role).toBe('user');
   });
+
+  it('asks for the exact box content when a field answers a question', () => {
+    const field = (fieldAnswer?: 'text' | 'number', fieldReply: true | 'mixed' = true): string => {
+      const turn = quoteTurn('Solve for x: 3x + 5 = 20.');
+      turn.quote = { ...turn.quote!, template: 'custom', fieldReply, fieldAnswer };
+      return String(buildQuoteMessages('', turn)[0]?.content);
+    };
+    expect(field()).toContain('черновик ответа');
+    expect(field('text')).toContain('Верни только то, что нужно вписать в поле ответа');
+    expect(field('text')).toContain('на языке самого задания');
+    expect(field('text')).not.toMatch(/черновик|Поле принимает только число/);
+    expect(field('number')).toContain('Поле принимает только число');
+    expect(field('number', 'mixed')).toMatch(/JSON.*только то, что нужно вписать.*Поле принимает только число/s);
+  });
 });
 
 describe('buildFollowupMessages', () => {

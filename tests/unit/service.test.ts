@@ -117,6 +117,27 @@ describe('worker: путь запроса', () => {
     expect(lastState(conn.events).dialog.branches[0]?.source).toBe('auto');
   });
 
+  it('images go with a field reply only when it answers a question', async () => {
+    const conn = newConn();
+    const image = 'data:image/webp;base64,AAAA';
+    const fieldQuote = { ...quote('What color is the square?'), template: 'custom' as const, images: [image], fieldReply: true as const };
+    await submitQuote(conn, fieldQuote);
+    await submitQuote(conn, { ...quote('Answer without a field'), fieldAnswer: 'text' });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(conn.events.filter((e) => e.type === 'NOTICE')).toHaveLength(2);
+
+    await submitQuote(conn, { ...fieldQuote, clientId: 'client-question-1', fieldAnswer: 'text' });
+    await vi.waitFor(() => expect(lastState(conn.events).dialog.busy).toBe(false));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as { messages: Array<{ role: string; content: unknown }> };
+    expect(body.messages.at(-1)?.content).toEqual([
+      { type: 'text', text: expect.stringContaining('Верни только то, что нужно вписать в поле ответа') },
+      { type: 'text', text: '[Изображение 1]' },
+      { type: 'image_url', image_url: { url: image } },
+    ]);
+    expect(lastState(conn.events).dialog.branches[0]?.turns[0]?.quote?.fieldAnswer).toBe('text');
+  });
+
   it('без разрешения на хост API запрос не уходит, пользователь видит действие', async () => {
     const env = installFakeChrome({ permission: false });
     await saveApi({ baseUrl: 'https://api.example.com/v1', model: 'test-model', apiKey: 'sk-secret-key-123' });

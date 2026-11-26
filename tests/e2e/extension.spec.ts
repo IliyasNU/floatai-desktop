@@ -693,3 +693,266 @@ test('a selection containing only an image can start a chat and stay in follow-u
     await page.close();
   }
 });
+
+/** Two Moodle questions in one attempt form, as Moodle renders them, with the quiz chrome around them. */
+async function openMoodleQuiz(page: Page): Promise<void> {
+  await page.goto(provider.pageUrl);
+  await page.bringToFront();
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', `
+      <nav id="mod_quiz_navblock">Quiz navigation <a href="#question-1">1</a> <a href="#question-2">2</a> Finish attempt</nav>
+      <form id="responseform" action="#">
+        <input type="hidden" name="attempt" value="ATTEMPT-4242">
+        <div class="que shortanswer" id="question-1">
+          <div class="info">
+            <h3 class="no">Question <span class="qno">1</span></h3>
+            <div class="state">Not yet answered</div><div class="grade">Marked out of 1.00</div>
+          </div>
+          <div class="content"><div class="formulation">
+            <h4 class="accesshide">Question text</h4>
+            <div class="qtext"><p>What is the capital of France? Write one word.</p></div>
+            <div class="ablock"><label for="q1-answer">Answer:</label> <span class="answer"><input type="text" id="q1-answer" name="q1:1_answer"></span></div>
+          </div></div>
+        </div>
+        <div class="que numerical" id="question-2">
+          <div class="info">
+            <h3 class="no">Question <span class="qno">2</span></h3>
+            <div class="state">Not yet answered</div><div class="grade">Marked out of 1.00</div>
+          </div>
+          <div class="content"><div class="formulation">
+            <div class="qtext"><p>Solve for x: 3x + 5 = 20.</p></div>
+            <div class="ablock"><label for="q2-answer">Answer:</label> <input type="number" id="q2-answer" name="q2:1_answer"></div>
+          </div></div>
+          <div class="im-controls"><input type="submit" name="q2:1_-submit" value="Check"></div>
+        </div>
+        <div class="submitbtns"><input type="submit" name="next" value="Finish attempt ..."></div>
+      </form>`);
+    const form = document.querySelector<HTMLFormElement>('#responseform')!;
+    const events: string[] = [];
+    for (const type of ['input', 'change']) {
+      form.addEventListener(type, (event) => {
+        events.push(`${type}:${(event.target as HTMLElement).id}`);
+        form.dataset.events = events.join(' ');
+      });
+    }
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      form.dataset.submitted = 'yes';
+    });
+  });
+}
+
+async function selectContents(page: Page, selector: string): Promise<void> {
+  await page.evaluate((target) => document.getSelection()?.selectAllChildren(document.querySelector(target)!), selector);
+}
+
+function actionTitle(url: string): Promise<string> {
+  return sw.evaluate(async (pageUrl) => {
+    const tab = (await chrome.tabs.query({ active: true })).find((candidate) => candidate.url === pageUrl);
+    return chrome.action.getTitle({ tabId: tab?.id });
+  }, url);
+}
+
+function userContent(index: number): string | unknown[] | undefined {
+  return provider.requests[index]?.body.messages?.find(({ role }) => role === 'user')?.content;
+}
+
+/** The page text between the quote markers of a request. */
+function quotedText(content: unknown): string {
+  const text = typeof content === 'string' ? content : Array.isArray(content) ? (content[0] as { text?: string })?.text ?? '' : '';
+  return /<<<Q-(\w+)\n([\s\S]*)\nQ-\1>>>/.exec(text)?.[2] ?? '';
+}
+
+const pageOverlays = (page: Page) => page.locator('.fa-window, .fa-mini, .fa-selbtn, .fa-toast');
+
+test('the answer shortcut fills each selected Moodle question in its own box', async () => {
+  const page = await context.newPage();
+  const previousAnswer = provider.answer;
+  try {
+    await openMoodleQuiz(page);
+    const first = page.locator('#q1-answer');
+    const second = page.locator('#q2-answer');
+    const form = page.locator('#responseform');
+    const before = provider.requests.length;
+
+    await selectContents(page, '#question-1 .qtext');
+    provider.answer = 'Paris';
+    await invokeAnswerShortcut(page.url());
+    await expect(first).toHaveValue('Paris');
+    await expect(form).toHaveAttribute('data-events', 'input:q1-answer change:q1-answer');
+    await expect(second).toHaveValue('');
+    await expect.poll(() => actionTitle(page.url())).toContain('Ответ вставлен в поле');
+    expect(provider.requests).toHaveLength(before + 1);
+
+    // The content script is already on the page for the second press.
+    await selectContents(page, '#question-2 .qtext');
+    provider.answer = '5';
+    await invokeAnswerShortcut(page.url());
+    await expect(second).toHaveValue('5');
+    await expect(first).toHaveValue('Paris');
+    await expect(form).toHaveAttribute('data-events', 'input:q1-answer change:q1-answer input:q2-answer change:q2-answer');
+    expect(provider.requests).toHaveLength(before + 2);
+
+    const [q1, q2] = [userContent(before), userContent(before + 1)];
+    expect(quotedText(q1)).toBe('What is the capital of France? Write one word.');
+    expect(quotedText(q2)).toBe('Solve for x: 3x + 5 = 20.');
+    expect(q1).toContain('Верни только то, что нужно вписать в поле ответа');
+    expect(q1).not.toContain('Поле принимает только число');
+    expect(q2).toContain('Поле принимает только число');
+    expect(JSON.stringify([q1, q2])).not.toMatch(/Quiz navigation|Question \d|Question text|Not yet answered|Marked out|Answer:|Check|Finish attempt|ATTEMPT-4242|Paris/);
+    expect(await form.getAttribute('data-submitted')).toBeNull();
+    await expect(pageOverlays(page)).toHaveCount(0);
+  } finally {
+    provider.answer = previousAnswer;
+    await page.close();
+  }
+});
+
+test('a late Moodle answer stays out of a box the user typed in', async () => {
+  const page = await context.newPage();
+  const previousAnswer = provider.answer;
+  const previousDelay = provider.delayMs;
+  try {
+    await openMoodleQuiz(page);
+    await selectContents(page, '#question-1 .qtext');
+    const before = provider.requests.length;
+    provider.answer = 'Paris';
+    provider.delayMs = 1500;
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => provider.requests.length).toBe(before + 1);
+    const box = page.locator('#q1-answer');
+    await box.pressSequentially('L');
+    await box.press('Backspace');
+    await expect(box).toHaveValue('');
+    await expect.poll(() => actionTitle(page.url()), { timeout: 8000 }).toContain('Поле изменено вручную');
+    await expect(box).toHaveValue('');
+    await expect(pageOverlays(page)).toHaveCount(0);
+    expect(provider.requests).toHaveLength(before + 1);
+    await toggleFloatWindow(page);
+    await expect(page.locator('.fa-md')).toContainText('Paris');
+  } finally {
+    provider.answer = previousAnswer;
+    provider.delayMs = previousDelay;
+    await page.close();
+  }
+});
+
+test('the answer shortcut sends nothing when the Moodle target is unclear', async () => {
+  const page = await context.newPage();
+  try {
+    await openMoodleQuiz(page);
+    const before = provider.requests.length;
+    await page.evaluate(() => {
+      const range = document.createRange();
+      range.setStart(document.querySelector('#question-1 .qtext p')!.firstChild!, 0);
+      range.setEnd(document.querySelector('#question-2 .qtext p')!.firstChild!, 9);
+      const selection = document.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+    });
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => actionTitle(page.url())).toContain('несколько вопросов');
+
+    await page.evaluate(() => {
+      document.querySelector('#responseform')?.insertAdjacentHTML('beforeend', `
+        <div class="que multianswer" id="question-3">
+          <div class="qtext"><p>Name two primary colors.</p></div>
+          <div class="ablock"><input type="text" id="q3-first"> <input type="text" id="q3-second"></div>
+        </div>`);
+    });
+    await selectContents(page, '#question-3 .qtext');
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => actionTitle(page.url())).toContain('несколько полей');
+
+    expect(provider.requests).toHaveLength(before);
+    for (const id of ['#q1-answer', '#q2-answer', '#q3-first', '#q3-second']) await expect(page.locator(id)).toHaveValue('');
+    expect(await page.locator('#responseform').getAttribute('data-events')).toBeNull();
+    await expect(pageOverlays(page)).toHaveCount(0);
+  } finally {
+    await page.close();
+  }
+});
+
+test('the answer shortcut sends the picture from a Moodle question', async () => {
+  const page = await context.newPage();
+  const previousAnswer = provider.answer;
+  try {
+    await page.goto(provider.pageUrl);
+    await page.bringToFront();
+    await page.evaluate(async () => {
+      document.body.insertAdjacentHTML('beforeend', `
+        <form id="responseform">
+          <div class="que shortanswer" id="question-image">
+            <div class="info">Question 1 <img src="/fixture-red.svg" alt=""></div>
+            <div class="content"><div class="formulation">
+              <div class="qtext">
+                <p id="image-prompt">Which color is this square? Write one word.</p>
+                <p><img src="/fixture-blue.svg" alt=""></p>
+                <div hidden><img src="/fixture-green.svg" alt=""></div>
+              </div>
+              <div class="ablock"><label for="image-answer">Answer:</label> <input type="text" id="image-answer"></div>
+            </div></div>
+          </div>
+          <div class="que shortanswer" id="question-broken">
+            <div class="qtext"><p id="broken-prompt">What does this diagram show?</p><img src="/missing-diagram.png" width="40" height="40" alt="Diagram"></div>
+            <div class="ablock"><input type="text" id="broken-answer"></div>
+          </div>
+        </form>
+        <img src="/fixture-yellow.svg" alt="">`);
+      await Promise.all(Array.from(document.images, (image) => image.decode().catch(() => undefined)));
+    });
+    // Only the text is selected: the picture still belongs to the question.
+    await selectContents(page, '#image-prompt');
+    provider.answer = 'Blue';
+    const before = provider.requests.length;
+    await invokeAnswerShortcut(page.url());
+    await expect(page.locator('#image-answer')).toHaveValue('Blue');
+    expect(provider.requests).toHaveLength(before + 1);
+    const content = userContent(before);
+    expect(content).toEqual([
+      { type: 'text', text: expect.stringContaining('Верни только то, что нужно вписать в поле ответа') },
+      { type: 'text', text: '[Изображение 1]' },
+      { type: 'image_url', image_url: { url: expect.stringMatching(/^data:image\/webp;base64,/) } },
+    ]);
+    expect(quotedText(content)).toMatch(/^Which color is this square\? Write one word\.\n+\[Изображение 1\]$/);
+    expect(JSON.stringify(content)).not.toMatch(/fixture-|Изображение 2|Question 1/);
+
+    await selectContents(page, '#broken-prompt');
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => actionTitle(page.url())).toContain('Изображение 1');
+    expect(provider.requests).toHaveLength(before + 1);
+    await expect(page.locator('#broken-answer')).toHaveValue('');
+    await expect(pageOverlays(page)).toHaveCount(0);
+  } finally {
+    provider.answer = previousAnswer;
+    await page.close();
+  }
+});
+
+test('a field reply on Moodle previews only the chosen question', async () => {
+  const page = await context.newPage();
+  const previousAnswer = provider.answer;
+  try {
+    await openMoodleQuiz(page);
+    await toggleFloatWindow(page);
+    await expect(page.locator('.fa-window')).toBeVisible();
+    const before = provider.requests.length;
+    await page.getByRole('button', { name: 'Меню', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Ответить в поле' }).click();
+    await page.locator('#q2-answer').click();
+    await expect(page.getByRole('textbox', { name: 'Текст для отправки' })).toHaveValue('Solve for x: 3x + 5 = 20.');
+    await expect(page.getByRole('region', { name: 'Черновик для поля' })).toContainText('Отправится только текущий вопрос Moodle.');
+    expect(provider.requests).toHaveLength(before);
+    provider.answer = '5';
+    await page.getByRole('button', { name: 'Отправить и скрыть' }).click();
+    await expect(page.locator('.fa-window')).toHaveCount(0);
+    await expect(page.locator('#q2-answer')).toHaveValue('5');
+    await expect(page.locator('#q1-answer')).toHaveValue('');
+    expect(provider.requests).toHaveLength(before + 1);
+    expect(quotedText(userContent(before))).toBe('Solve for x: 3x + 5 = 20.');
+    expect(await page.locator('#responseform').getAttribute('data-submitted')).toBeNull();
+  } finally {
+    provider.answer = previousAnswer;
+    await page.close();
+  }
+});

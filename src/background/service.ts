@@ -1,4 +1,6 @@
-import type { ActiveRequest, ApiView, Branch, ClientState, ErrorCategory, ErrorInfo, FieldReplyKind, TemplateId, Turn } from '../shared/types';
+import type {
+  ActiveRequest, ApiView, Branch, ClientState, ErrorCategory, ErrorInfo, FieldAnswerKind, FieldReplyKind, TemplateId, Turn,
+} from '../shared/types';
 import { isSystemicError } from '../shared/types';
 import { ANSWER_MAX_CHARS, ANY_MAX_PER_MINUTE, AUTO_MAX_PER_MINUTE, QUESTION_MAX_CHARS } from '../shared/constants';
 import { buildFollowupMessages, buildQuoteMessages, type ChatMessage } from '../shared/contextBuilder';
@@ -213,6 +215,7 @@ export interface QuoteCommand {
   hiddenExcluded: boolean;
   template: TemplateId;
   fieldReply?: FieldReplyKind;
+  fieldAnswer?: FieldAnswerKind;
   choiceHint?: true;
 }
 
@@ -228,10 +231,13 @@ export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> 
     return reject(`Текст длиннее лимита: ${length} / ${settings.maxSelectionChars}`);
   }
   const pageAction = cmd.fieldReply || cmd.choiceHint;
-  if ((pageAction && cmd.kind !== 'manual') || (cmd.fieldReply && cmd.choiceHint)) {
+  if ((pageAction && cmd.kind !== 'manual') || (cmd.fieldReply && cmd.choiceHint) || (cmd.fieldAnswer && !cmd.fieldReply)) {
     return reject('Некорректное действие для выделенного текста');
   }
-  if (cmd.images && (cmd.kind !== 'manual' || cmd.fieldReply)) return reject('Изображения отправляются по выделению вручную');
+  // A field reply may carry images only for one question, where the client reads them from the question text.
+  if (cmd.images && (cmd.kind !== 'manual' || (cmd.fieldReply && !cmd.fieldAnswer))) {
+    return reject('Изображения отправляются по выделению вручную');
+  }
   if (cmd.kind === 'auto') {
     const auto = await getAuto(conn.documentId);
     if (!auto?.enabled || auto.paused || !conn.visible) return;
@@ -265,6 +271,7 @@ export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> 
         translateLang: settings.translateLang,
         customInstruction: settings.customInstruction,
         fieldReply: cmd.fieldReply,
+        fieldAnswer: cmd.fieldAnswer,
         choiceHint: cmd.choiceHint,
       },
       status: 'pending',
