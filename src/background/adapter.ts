@@ -69,7 +69,7 @@ function transportError(user: AbortSignal, timeout: AbortSignal, cfg: AdapterCon
 }
 
 /**
- * Единственный сетевой вызов расширения: POST <baseUrl>/chat/completions.
+ * Запрос к модели: POST <baseUrl>/chat/completions.
  * Тело — только model и messages. Ключ уходит только на настроенный endpoint, cookies не отправляются,
  * перенаправления запрещены. Повторов нет: любой повтор — только по явному действию пользователя.
  */
@@ -130,5 +130,32 @@ export async function chatCompletion(
   } finally {
     clearTimeout(timer);
     signal.removeEventListener('abort', onAbort);
+  }
+}
+
+export async function listModels(baseUrl: string, apiKey: string): Promise<{ models: string[] } | { error: string }> {
+  try {
+    const response = await fetch(`${baseUrl}/models`, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      redirect: 'error',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!response.ok) {
+      if (response.status === 401 || response.status === 403) return { error: 'Провайдер не разрешил чтение списка. Проверьте ключ и его права.' };
+      if (response.status === 404 || response.status === 405) return { error: 'Провайдер не выдаёт список моделей. Введите модель вручную.' };
+      return { error: `Не удалось загрузить модели (HTTP ${response.status}).` };
+    }
+    const payload = JSON.parse(await readBody(response, RESPONSE_MAX_BYTES)) as { data?: Array<{ id?: unknown }> } | null;
+    if (!Array.isArray(payload?.data)) return { error: 'Провайдер вернул список в неизвестном формате. Введите модель вручную.' };
+    const ids = payload.data.map((entry) => entry?.id).filter((id): id is string =>
+      typeof id === 'string' && id.length > 0 && id.length <= 200 && !/\s/.test(id) &&
+      id !== apiKey && (apiKey.length < 6 || !id.includes(apiKey)),
+    );
+    return { models: [...new Set(ids)].sort((a, b) => a.localeCompare(b)).slice(0, 1000) };
+  } catch {
+    return { error: 'Не удалось загрузить модели. Проверьте адрес и соединение или введите модель вручную.' };
   }
 }

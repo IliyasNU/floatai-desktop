@@ -15,7 +15,10 @@ export function ApiSection({ view, onResult }: Props) {
   const [model, setModel] = useState(view.api.model);
   const [apiKey, setApiKey] = useState('');
   const [showKey, setShowKey] = useState(false);
-  const [busy, setBusy] = useState<'save' | 'test' | null>(null);
+  const [busy, setBusy] = useState<'save' | 'test' | 'models' | 'delete' | 'revoke' | null>(null);
+  const [models, setModels] = useState<string[]>([]);
+  const [manualModel, setManualModel] = useState(true);
+  const [modelStatus, setModelStatus] = useState('');
 
   useEffect(() => {
     setBaseUrl(view.api.baseUrl);
@@ -25,6 +28,34 @@ export function ApiSection({ view, onResult }: Props) {
   const norm = normalizeBaseUrl(baseUrl);
   const baseChanged = norm.ok && norm.baseUrl !== view.api.baseUrl;
   const dirty = baseChanged || model.trim() !== view.api.model || apiKey.trim() !== '';
+  const canLoadModels = norm.ok && (!!apiKey.trim() || (!baseChanged && view.api.hasKey));
+
+  function clearModels(): void {
+    setModels([]);
+    setManualModel(true);
+    setModelStatus('');
+  }
+
+  async function loadModels(): Promise<void> {
+    if (!norm.ok || !canLoadModels) return;
+    setBusy('models');
+    clearModels();
+    const granted = await chrome.permissions.request({ origins: [norm.permissionPattern] }).catch(() => false);
+    if (!granted) {
+      setModelStatus(`Нет разрешения на доступ к ${norm.host}.`);
+      setBusy(null);
+      return;
+    }
+    const result = await send({ type: 'OPT_LIST_MODELS', baseUrl, apiKey: apiKey.trim() || undefined });
+    if (result.ok && result.models?.length) {
+      setModels(result.models);
+      setManualModel(!result.models.includes(model));
+      setModelStatus(`Моделей найдено: ${result.models.length}. Выберите модель и сохраните настройки.`);
+    } else {
+      setModelStatus(result.ok ? 'Провайдер вернул пустой список. Введите модель вручную.' : result.error);
+    }
+    setBusy(null);
+  }
 
   async function save(): Promise<void> {
     if (!norm.ok) return;
@@ -56,11 +87,19 @@ export function ApiSection({ view, onResult }: Props) {
   }
 
   async function deleteKey(): Promise<void> {
-    onResult(await send({ type: 'OPT_DELETE_KEY' }));
+    setBusy('delete');
+    const result = await send({ type: 'OPT_DELETE_KEY' });
+    if (result.ok) clearModels();
+    onResult(result);
+    setBusy(null);
   }
 
   async function revoke(): Promise<void> {
-    onResult(await send({ type: 'OPT_REVOKE' }));
+    setBusy('revoke');
+    const result = await send({ type: 'OPT_REVOKE' });
+    if (result.ok) clearModels();
+    onResult(result);
+    setBusy(null);
   }
 
   const v = view.api.verified;
@@ -79,14 +118,31 @@ export function ApiSection({ view, onResult }: Props) {
       <div className={styles.grid}>
         <label className={styles.field}>
           <span>Base URL (OpenAI-совместимый, только https)</span>
-          <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://api.openai.com/v1" spellCheck={false} />
+          <input value={baseUrl} disabled={busy !== null} onChange={(e) => {
+            setBaseUrl(e.target.value);
+            clearModels();
+          }} placeholder="https://api.openai.com/v1" spellCheck={false} />
           {!norm.ok && <span className={styles.error}>{norm.error}</span>}
         </label>
-        <label className={styles.field}>
-          <span>Модель</span>
-          <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="например, gpt-4o-mini" spellCheck={false} />
-          <span className={styles.hint}>Название модели у вашего провайдера.</span>
-        </label>
+        <div className={styles.field}>
+          <label htmlFor="model-select">Модель</label>
+          <select id="model-select" value={manualModel ? '' : model} disabled={busy !== null || models.length === 0} onChange={(e) => {
+            const id = e.target.value;
+            setManualModel(!id);
+            if (id) setModel(id);
+          }}>
+            <option value="">Ввести вручную</option>
+            {models.map((id) => <option key={id} value={id}>{id}</option>)}
+          </select>
+          {manualModel && (
+            <input aria-label="Идентификатор модели" value={model} maxLength={200} disabled={busy !== null}
+              onChange={(e) => setModel(e.target.value)} placeholder="Идентификатор модели" spellCheck={false} />
+          )}
+          <button type="button" className={styles.btn} disabled={!canLoadModels || busy !== null} onClick={() => void loadModels()}>
+            {busy === 'models' ? 'Загрузка…' : models.length ? 'Обновить список моделей' : 'Загрузить список моделей'}
+          </button>
+          <span className={styles.hint} role="status">{modelStatus || 'Для списка укажите адрес и ключ API.'}</span>
+        </div>
       </div>
       {norm.ok && (
         <div className={styles.target}>
@@ -98,7 +154,11 @@ export function ApiSection({ view, onResult }: Props) {
         <input
           type={showKey ? 'text' : 'password'}
           value={apiKey}
-          onChange={(e) => setApiKey(e.target.value)}
+          disabled={busy !== null}
+          onChange={(e) => {
+            setApiKey(e.target.value);
+            clearModels();
+          }}
           autoComplete="off"
           spellCheck={false}
           placeholder={view.api.hasKey ? 'Ключ сохранён на эту сессию — введите новый, чтобы заменить' : 'sk-…'}
@@ -124,10 +184,10 @@ export function ApiSection({ view, onResult }: Props) {
           <input type="checkbox" checked={showKey} onChange={(e) => setShowKey(e.target.checked)} /> показать ключ
         </label>
         <span style={{ flex: 1 }} />
-        <button type="button" className={`${styles.btn} ${styles.danger}`} disabled={!view.api.hasKey} onClick={() => void deleteKey()}>
+        <button type="button" className={`${styles.btn} ${styles.danger}`} disabled={busy !== null || !view.api.hasKey} onClick={() => void deleteKey()}>
           Удалить ключ
         </button>
-        <button type="button" className={styles.btn} disabled={!view.api.permission} onClick={() => void revoke()}>
+        <button type="button" className={styles.btn} disabled={busy !== null || !view.api.permission} onClick={() => void revoke()}>
           Отозвать разрешение
         </button>
       </div>

@@ -52,6 +52,12 @@ export async function startMockProvider(): Promise<MockProvider> {
       res.end(PAGE);
       return;
     }
+    if (req.method === 'GET' && req.url === '/v1/models') {
+      state.requests.push({ path: req.url, headers: req.headers, body: {} });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ data: [{ id: 'mock-second' }, { id: 'mock-model' }, { id: 'mock-model' }, { id: null }] }));
+      return;
+    }
     if (req.method === 'POST' && req.url === '/v1/chat/completions') {
       const chunks: Buffer[] = [];
       req.on('data', (c: Buffer) => chunks.push(c));

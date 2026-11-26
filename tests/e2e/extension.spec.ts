@@ -413,3 +413,49 @@ test('an invalid option number leaves all mixed reply fields alone', async () =>
     await page.close();
   }
 });
+
+test('models can be loaded before saving and the selected ID is used for chat', async () => {
+  const options = await context.newPage();
+  try {
+    await options.goto(`chrome-extension://${extensionId}/options.html`);
+    await options.getByLabel('Идентификатор модели').fill('');
+    await options.getByRole('button', { name: 'Загрузить список моделей' }).click();
+    const select = options.getByRole('combobox', { name: 'Модель', exact: true });
+    await expect(select.locator('option')).toHaveText(['Ввести вручную', 'mock-model', 'mock-second']);
+    expect(provider.requests.at(-1)).toMatchObject({ path: '/v1/models', headers: { authorization: `Bearer ${API_KEY}` } });
+    expect(provider.requests.at(-1)?.headers.cookie).toBeUndefined();
+    await select.selectOption('mock-second');
+    await options.getByRole('button', { name: 'Сохранить и разрешить доступ' }).click();
+    await expect(options.getByText('Сохранено', { exact: true })).toBeVisible();
+
+    const page = await openFloatAI();
+    try {
+      const draft = page.getByRole('textbox', { name: 'Вопрос' });
+      await draft.fill('Use the selected model');
+      await draft.press('Enter');
+      await expect(page.locator('.fa-md')).toContainText('Ответ мок-провайдера');
+      expect(provider.requests.at(-1)?.body.model).toBe('mock-second');
+    } finally {
+      await page.close();
+    }
+  } finally {
+    await options.close();
+  }
+});
+
+test('a provider without a list still allows manual model entry', async () => {
+  const page = await context.newPage();
+  try {
+    await page.goto(`chrome-extension://${extensionId}/options.html`);
+    await page.getByPlaceholder('https://api.openai.com/v1').fill(`${provider.origin}/missing`);
+    const load = page.getByRole('button', { name: 'Загрузить список моделей' });
+    await expect(load).toBeDisabled();
+    await page.getByLabel('Ключ API', { exact: false }).first().fill(API_KEY);
+    await load.click();
+    await expect(page.getByText('Провайдер не выдаёт список моделей. Введите модель вручную.')).toBeVisible();
+    await page.getByLabel('Идентификатор модели').fill('manual-model');
+    await expect(page.getByRole('button', { name: 'Сохранить и разрешить доступ' })).toBeEnabled();
+  } finally {
+    await page.close();
+  }
+});

@@ -81,6 +81,7 @@ export const OptionsCommandSchema = z.discriminatedUnion('type', [
     apiKey: z.string().max(1000).optional(),
   }),
   z.object({ type: z.literal('OPT_DELETE_KEY') }),
+  z.object({ type: z.literal('OPT_LIST_MODELS'), baseUrl: z.string().max(500), apiKey: z.string().max(1000).optional() }),
   z.object({ type: z.literal('OPT_TEST') }),
   z.object({ type: z.literal('OPT_REVOKE') }),
   z.object({ type: z.literal('OPT_CLEAR_DIALOGS') }),

@@ -2,7 +2,8 @@ import { OptionsCommandSchema, type OptionsCommand } from '../shared/messages';
 import type { OptionsResponse, OptionsView, Settings } from '../shared/types';
 import { CONNECTION_TEST_MESSAGE } from '../shared/templates';
 import { clip } from '../shared/classifyError';
-import { chatCompletion } from './adapter';
+import { normalizeBaseUrl } from '../shared/baseUrl';
+import { chatCompletion, listModels } from './adapter';
 import {
   apiView,
   configHash,
@@ -77,6 +78,17 @@ export async function handleOptions(cmd: OptionsCommand): Promise<OptionsRespons
   switch (cmd.type) {
     case 'OPT_GET':
       return ok();
+    case 'OPT_LIST_MODELS': {
+      const norm = normalizeBaseUrl(cmd.baseUrl);
+      if (!norm.ok) return fail(norm.error);
+      const session = await getApiSession();
+      const apiKey = cmd.apiKey?.trim() || (session?.baseUrl === norm.baseUrl ? session.apiKey : '');
+      if (!apiKey) return fail('Введите ключ для этого адреса API');
+      if (!(await hasPermission(norm.permissionPattern))) return fail(`Нет разрешения на доступ к ${norm.host}`);
+      const result = await listModels(norm.baseUrl, apiKey);
+      if ('error' in result) return fail(result.error);
+      return { ok: true, view: await optionsView(), models: result.models };
+    }
     case 'OPT_SAVE_SETTINGS': {
       const next = await saveSettings(cmd.settings);
       await enforceExclusions(next);

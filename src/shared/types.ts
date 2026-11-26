@@ -178,7 +178,7 @@ export interface OptionsView {
 }
 
 export type OptionsResponse =
-  | { ok: true; view: OptionsView; message?: string }
+  | { ok: true; view: OptionsView; message?: string; models?: string[] }
   | { ok: false; error: string; view?: OptionsView };
 
 /** Категории, после которых автоотправка встаёт на паузу. */
