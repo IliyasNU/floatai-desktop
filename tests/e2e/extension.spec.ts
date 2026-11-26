@@ -224,3 +224,52 @@ test('страница настроек открывается и показыв
   await expect(page.locator('input[type="password"]')).toHaveValue('');
   await page.close();
 });
+
+test('the chat keeps an unsent draft when minimized', async () => {
+  const page = await openFloatAI();
+  try {
+    const draft = page.getByRole('textbox', { name: 'Вопрос' });
+    await draft.fill('My unfinished question');
+    await page.getByRole('button', { name: 'Свернуть', exact: true }).click();
+    await page.getByRole('button', { name: 'Развернуть', exact: true }).click();
+    await expect(draft).toHaveValue('My unfinished question');
+    await draft.press('Enter');
+    await expect(draft).toHaveValue('');
+    await expect(page.locator('.fa-md')).toContainText('Ответ мок-провайдера');
+  } finally {
+    await page.close();
+  }
+});
+
+test('a new answer keeps the reading position and can be reached with one click', async () => {
+  const page = await openFloatAI();
+  const previousAnswer = provider.answer;
+  try {
+    const history = page.getByRole('region', { name: 'История диалога' });
+    const draft = page.getByRole('textbox', { name: 'Вопрос' });
+    provider.answer = Array.from({ length: 30 }, (_, i) => `Paragraph ${i + 1} of the first answer.`).join('\n\n');
+    await draft.fill('Give me a long answer');
+    await draft.press('Enter');
+    await expect(history).toContainText('Paragraph 30 of the first answer.');
+    await expect.poll(() => history.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(2);
+
+    await history.evaluate((el) => { el.scrollTop = 0; });
+    const jump = page.getByRole('button', { name: 'К последнему сообщению ↓' });
+    await expect(jump).toBeVisible();
+    provider.answer = 'Here is the follow-up.';
+    await draft.fill('Can you clarify?');
+    await draft.press('Enter');
+    await expect(history).toContainText('Here is the follow-up.');
+    await expect.poll(() => history.evaluate((el) => el.scrollTop)).toBe(0);
+    await expect(draft).toBeFocused();
+
+    await jump.focus();
+    await jump.press('Enter');
+    await expect(jump).toHaveCount(0);
+    await expect.poll(() => history.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(2);
+    await expect(history).toBeFocused();
+  } finally {
+    provider.answer = previousAnswer;
+    await page.close();
+  }
+});
