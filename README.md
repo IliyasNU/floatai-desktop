@@ -25,7 +25,7 @@ To update a local build, run `npm run build` again and click **Reload** on the e
 The current extension UI is in Russian.
 
 1. Open a regular web page, click the FloatAI icon, and open settings.
-2. Enter your provider's Base URL and API key. Click **Load model list** and choose a model, or enter its ID manually. For OpenAI, the Base URL is `https://api.openai.com/v1`.
+2. Enter your provider's Base URL and API key. You can choose an OpenAI example right away, use **Load model list** to see what your provider returns for your key, or enter a model ID manually. The OpenAI Base URL is `https://api.openai.com/v1`.
 3. Save and grant access to the API host, then run the connection test.
 4. Return to the page, highlight a passage, and click **Спросить FloatAI** (Ask FloatAI).
 

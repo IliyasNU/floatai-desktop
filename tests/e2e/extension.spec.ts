@@ -449,12 +449,32 @@ test('a provider without a list still allows manual model entry', async () => {
     await page.goto(`chrome-extension://${extensionId}/options.html`);
     await page.getByPlaceholder('https://api.openai.com/v1').fill(`${provider.origin}/missing`);
     const load = page.getByRole('button', { name: 'Загрузить список моделей' });
-    await expect(load).toBeDisabled();
+    await load.click();
+    await expect(page.getByText('Введите ключ API, чтобы загрузить модели вашего аккаунта.')).toBeVisible();
+    await expect(page.locator('input[type="password"]')).toBeFocused();
     await page.getByLabel('Ключ API', { exact: false }).first().fill(API_KEY);
     await load.click();
     await expect(page.getByText('Провайдер не выдаёт список моделей. Введите модель вручную.')).toBeVisible();
     await page.getByLabel('Идентификатор модели').fill('manual-model');
     await expect(page.getByRole('button', { name: 'Сохранить и разрешить доступ' })).toBeEnabled();
+  } finally {
+    await page.close();
+  }
+});
+
+test('the OpenAI dropdown is usable before an API key is entered', async () => {
+  const page = await context.newPage();
+  try {
+    await page.goto(`chrome-extension://${extensionId}/options.html`);
+    const before = provider.requests.length;
+    await page.getByPlaceholder('https://api.openai.com/v1').fill('https://api.openai.com/v1');
+    const model = page.getByRole('combobox', { name: 'Модель', exact: true });
+    await expect(model).toBeEnabled();
+    await model.selectOption('gpt-4.1-mini');
+    await expect(model).toHaveValue('gpt-4.1-mini');
+    await page.getByRole('button', { name: 'Загрузить список моделей' }).click();
+    await expect(page.locator('input[type="password"]')).toBeFocused();
+    expect(provider.requests).toHaveLength(before);
   } finally {
     await page.close();
   }

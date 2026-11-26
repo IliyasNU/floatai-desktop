@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { normalizeBaseUrl } from '../shared/baseUrl';
+import { DEFAULT_BASE_URL } from '../shared/constants';
 import type { OptionsResponse, OptionsView } from '../shared/types';
 import { send } from './api';
 import styles from './Options.module.css';
@@ -9,6 +10,8 @@ interface Props {
   onResult(r: OptionsResponse): void;
 }
 
+const OPENAI_EXAMPLES = ['gpt-4.1-mini', 'gpt-4.1', 'gpt-5-mini'];
+
 /** Подключение к провайдеру: адрес, модель, ключ, разрешение на хост и проверка соединения. */
 export function ApiSection({ view, onResult }: Props) {
   const [baseUrl, setBaseUrl] = useState(view.api.baseUrl);
@@ -17,8 +20,10 @@ export function ApiSection({ view, onResult }: Props) {
   const [showKey, setShowKey] = useState(false);
   const [busy, setBusy] = useState<'save' | 'test' | 'models' | 'delete' | 'revoke' | null>(null);
   const [models, setModels] = useState<string[]>([]);
-  const [manualModel, setManualModel] = useState(true);
+  const [manualModel, setManualModel] = useState(() => view.api.baseUrl !== DEFAULT_BASE_URL || !OPENAI_EXAMPLES.includes(view.api.model));
   const [modelStatus, setModelStatus] = useState('');
+  const keyInput = useRef<HTMLInputElement>(null);
+  const addressInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setBaseUrl(view.api.baseUrl);
@@ -29,15 +34,26 @@ export function ApiSection({ view, onResult }: Props) {
   const baseChanged = norm.ok && norm.baseUrl !== view.api.baseUrl;
   const dirty = baseChanged || model.trim() !== view.api.model || apiKey.trim() !== '';
   const canLoadModels = norm.ok && (!!apiKey.trim() || (!baseChanged && view.api.hasKey));
+  const showExamples = models.length === 0 && norm.ok && norm.baseUrl === DEFAULT_BASE_URL;
+  const modelOptions = showExamples ? OPENAI_EXAMPLES : models;
+  const showManualInput = manualModel || !modelOptions.includes(model);
 
   function clearModels(): void {
     setModels([]);
-    setManualModel(true);
     setModelStatus('');
   }
 
   async function loadModels(): Promise<void> {
-    if (!norm.ok || !canLoadModels) return;
+    if (!norm.ok) {
+      setModelStatus(norm.error);
+      addressInput.current?.focus();
+      return;
+    }
+    if (!canLoadModels) {
+      setModelStatus('Введите ключ API, чтобы загрузить модели вашего аккаунта.');
+      keyInput.current?.focus();
+      return;
+    }
     setBusy('models');
     clearModels();
     const granted = await chrome.permissions.request({ origins: [norm.permissionPattern] }).catch(() => false);
@@ -118,7 +134,7 @@ export function ApiSection({ view, onResult }: Props) {
       <div className={styles.grid}>
         <label className={styles.field}>
           <span>Base URL (OpenAI-совместимый, только https)</span>
-          <input value={baseUrl} disabled={busy !== null} onChange={(e) => {
+          <input ref={addressInput} value={baseUrl} disabled={busy !== null} onChange={(e) => {
             setBaseUrl(e.target.value);
             clearModels();
           }} placeholder="https://api.openai.com/v1" spellCheck={false} />
@@ -126,22 +142,28 @@ export function ApiSection({ view, onResult }: Props) {
         </label>
         <div className={styles.field}>
           <label htmlFor="model-select">Модель</label>
-          <select id="model-select" value={manualModel ? '' : model} disabled={busy !== null || models.length === 0} onChange={(e) => {
+          <select id="model-select" value={showManualInput ? '' : model} disabled={busy !== null} onChange={(e) => {
             const id = e.target.value;
             setManualModel(!id);
             if (id) setModel(id);
           }}>
             <option value="">Ввести вручную</option>
-            {models.map((id) => <option key={id} value={id}>{id}</option>)}
+            {showExamples ? (
+              <optgroup label="Примеры для OpenAI">
+                {OPENAI_EXAMPLES.map((id) => <option key={id} value={id}>{id}</option>)}
+              </optgroup>
+            ) : models.map((id) => <option key={id} value={id}>{id}</option>)}
           </select>
-          {manualModel && (
+          {showManualInput && (
             <input aria-label="Идентификатор модели" value={model} maxLength={200} disabled={busy !== null}
               onChange={(e) => setModel(e.target.value)} placeholder="Идентификатор модели" spellCheck={false} />
           )}
-          <button type="button" className={styles.btn} disabled={!canLoadModels || busy !== null} onClick={() => void loadModels()}>
+          <button type="button" className={styles.btn} disabled={busy !== null} onClick={() => void loadModels()}>
             {busy === 'models' ? 'Загрузка…' : models.length ? 'Обновить список моделей' : 'Загрузить список моделей'}
           </button>
-          <span className={styles.hint} role="status">{modelStatus || 'Для списка укажите адрес и ключ API.'}</span>
+          <span className={styles.hint} role="status">{modelStatus || (showExamples
+            ? 'Примеры доступны сразу. Для списка вашего аккаунта введите ключ API.'
+            : 'Введите ID вручную или загрузите список у провайдера.')}</span>
         </div>
       </div>
       {norm.ok && (
@@ -152,6 +174,7 @@ export function ApiSection({ view, onResult }: Props) {
       <label className={styles.field}>
         <span>Ключ API</span>
         <input
+          ref={keyInput}
           type={showKey ? 'text' : 'password'}
           value={apiKey}
           disabled={busy !== null}
