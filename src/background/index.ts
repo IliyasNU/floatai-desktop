@@ -1,20 +1,27 @@
 import { onConnect } from './clientHandlers';
 import { deleteDialogsForTab } from './dialogStore';
-import { injectInto, onActionClicked } from './injection';
+import { activateTab, injectInto } from './injection';
 import { onMessage } from './optionsHandlers';
 import { removeAutoForTab, setAuto } from './policy';
 import { abortDocument, abortHost, connections } from './runtime';
 import { getApiSession } from './apiConfig';
 import { broadcastAll, ensureReady, pauseAuto } from './service';
 import { restrictStorageAccess } from './storage';
+import { CHOICE_HINT_COMMAND } from '../shared/constants';
 
 // Слушатели регистрируются синхронно на верхнем уровне — требование MV3 для пробуждения worker.
 void restrictStorageAccess();
 void ensureReady();
 
 chrome.action.onClicked.addListener((tab) => {
-  void onActionClicked(tab);
+  void activateTab(tab, 'toggle');
 });
+
+function onCommand(command: string, tab?: chrome.tabs.Tab): void {
+  if (command === CHOICE_HINT_COMMAND && tab) void activateTab(tab, 'choice-hint');
+}
+
+chrome.commands.onCommand.addListener(onCommand);
 
 chrome.runtime.onConnect.addListener(onConnect);
 chrome.runtime.onMessage.addListener(onMessage);
@@ -51,5 +58,5 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 
 if (__FLOATAI_TEST__) {
   // Тестовый хук: клик по панели браузера не автоматизируется, поэтому e2e открывает окно напрямую.
-  (globalThis as unknown as { __floataiTest: unknown }).__floataiTest = { injectInto };
+  (globalThis as unknown as { __floataiTest: unknown }).__floataiTest = { injectInto, onCommand };
 }

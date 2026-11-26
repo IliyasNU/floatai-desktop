@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { ApiView, Branch, Turn } from '../../shared/types';
 import { templateLabel } from '../../shared/templates';
 import { formatNumber } from '../../shared/hash';
+import { parseChoiceAnswer } from '../../shared/choiceHint';
 import type { ViewState } from '../controller';
 import { parseMixedReply } from '../fieldReply';
 import { useCtl, useTick } from './context';
@@ -35,7 +36,7 @@ function QuoteCard({ turn }: { turn: Turn }) {
   return (
     <div className="fa-quote">
       <div className="fa-quote__meta">
-        <span className="fa-chip">{q.fieldReply ? 'Черновик для поля' : templateLabel(q.template, q.translateLang)}</span>
+        <span className="fa-chip">{q.choiceHint ? 'Подсказка' : q.fieldReply ? 'Черновик для поля' : templateLabel(q.template, q.translateLang)}</span>
         <span className={`fa-badge fa-badge--${turn.kind}`}>{turn.kind === 'auto' ? 'авто' : 'вручную'}</span>
         <span className="fa-muted">{formatNumber(q.length)} симв.</span>
         {q.hiddenExcluded && <span className="fa-muted">скрытый текст исключён</span>}
@@ -86,7 +87,9 @@ function AnswerView({ turn, busy }: { turn: Turn; busy: boolean }) {
   }
   if (turn.status === 'done') {
     const mixed = turn.quote?.fieldReply === 'mixed' ? parseMixedReply(turn.answer ?? '') : null;
-    const answer = mixed ? mixed.text : (turn.answer ?? '');
+    const answer = turn.quote?.choiceHint
+      ? parseChoiceAnswer(turn.answer ?? '') ?? 'Модель не указала вариант.'
+      : mixed?.text ?? turn.answer ?? '';
     return (
       <div className="fa-answer">
         <div className="fa-md fa-selectable">

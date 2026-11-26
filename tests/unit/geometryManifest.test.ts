@@ -40,6 +40,7 @@ describe('манифест', () => {
     expect(m.permissions).toEqual(['activeTab', 'scripting', 'storage']);
     expect(m.optional_host_permissions).toEqual(['https://*/*']);
     expect(m.minimum_chrome_version).toBe('127');
+    expect(m.commands).toMatchObject({ 'highlight-answer': { suggested_key: { default: 'Ctrl+Shift+2' } } });
     expect(m.key).toBe('KEY');
     for (const k of ['host_permissions', 'content_scripts', 'web_accessible_resources', 'externally_connectable', 'content_security_policy']) {
       expect(m).not.toHaveProperty(k);

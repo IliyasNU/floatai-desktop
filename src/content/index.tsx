@@ -4,7 +4,8 @@ import { App } from './ui/App';
 import { Controller } from './controller';
 
 declare global {
-  var __floatAI: { toggle(): void } | undefined;
+  var __floatAI: { toggle(): void; highlightChoice(): void } | undefined;
+  var __floatAIInitialChoice: Range | null | undefined;
 }
 
 const HOST_STYLE: Record<string, string> = {
@@ -20,6 +21,8 @@ const HOST_STYLE: Record<string, string> = {
 
 /** Один экземпляр на документ основного фрейма; окно живёт в closed shadow root. */
 function mount(): void {
+  const initialChoice = globalThis.__floatAIInitialChoice;
+  globalThis.__floatAIInitialChoice = undefined;
   const host = document.createElement('floatai-root');
   // Через CSSOM, а не атрибут style: строгий CSP страницы это не блокирует.
   for (const [k, v] of Object.entries(HOST_STYLE)) host.style.setProperty(k, v, 'important');
@@ -35,14 +38,15 @@ function mount(): void {
   document.documentElement.appendChild(host);
 
   const root = createRoot(container);
-  const ctl = new Controller(host, container, () => {
+  const ctl = new Controller(host, container, initialChoice === undefined, () => {
     root.unmount();
     host.remove();
     globalThis.__floatAI = undefined;
   });
-  globalThis.__floatAI = { toggle: () => ctl.toggle() };
+  globalThis.__floatAI = { toggle: () => ctl.toggle(), highlightChoice: () => ctl.highlightChoice() };
   root.render(<App ctl={ctl} />);
   ctl.start();
+  if (initialChoice !== undefined) ctl.highlightChoice(initialChoice);
 }
 
 if (!globalThis.__floatAI) mount();

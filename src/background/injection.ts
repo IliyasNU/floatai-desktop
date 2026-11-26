@@ -11,16 +11,26 @@ export const REASON_TEXT: Record<UnsupportedReason, string> = {
   blocked: 'Браузер или политика администратора не разрешают расширениям работать на этой странице.',
 };
 
-/** Выполняется в изолированном мире страницы: тип документа и переключение уже открытого окна. */
-function probe(): { html: boolean; toggled: boolean } {
+type Activation = 'toggle' | 'choice-hint';
+
+/** Выполняется в изолированном мире страницы. */
+function probe(activation: Activation): { html: boolean; handled: boolean } {
   const ct = document.contentType;
   const html = ct === 'text/html' || ct === 'application/xhtml+xml';
-  const g = globalThis as unknown as { __floatAI?: { toggle(): void } };
-  if (html && g.__floatAI) {
-    g.__floatAI.toggle();
-    return { html, toggled: true };
+  if (!html) return { html, handled: false };
+  if (globalThis.__floatAI) {
+    if (activation === 'toggle') globalThis.__floatAI.toggle();
+    else globalThis.__floatAI.highlightChoice();
+    return { html, handled: true };
   }
-  return { html, toggled: false };
+  // Фиксируем границы до загрузки content script. undefined — обычное открытие окна.
+  if (activation === 'choice-hint') {
+    const selection = document.getSelection();
+    globalThis.__floatAIInitialChoice = selection && !selection.isCollapsed && selection.rangeCount === 1
+      ? selection.getRangeAt(0).cloneRange()
+      : null;
+  }
+  return { html, handled: false };
 }
 
 function classifyInjectionError(e: unknown): UnsupportedReason {
@@ -30,15 +40,20 @@ function classifyInjectionError(e: unknown): UnsupportedReason {
   return 'blocked';
 }
 
-/** Объяснение через попап расширения; если openPopup недоступен — бейдж и подсказка значка. */
-async function explain(tabId: number, reason: UnsupportedReason): Promise<void> {
+/** Клавиатурная команда сообщает об ошибке через подсказку значка. */
+async function explain(tabId: number, reason: UnsupportedReason, activation: Activation): Promise<void> {
+  const title = `FloatAI: ${REASON_TEXT[reason]}`;
+  if (activation === 'choice-hint') {
+    await chrome.action.setTitle({ tabId, title }).catch(() => undefined);
+    return;
+  }
   try {
     await chrome.action.setPopup({ tabId, popup: `explain.html#${reason}` });
     await chrome.action.openPopup();
   } catch {
     try {
       await chrome.action.setBadgeText({ tabId, text: '!' });
-      await chrome.action.setTitle({ tabId, title: `FloatAI: ${REASON_TEXT[reason]}` });
+      await chrome.action.setTitle({ tabId, title });
     } catch {
       // вкладка закрыта
     }
@@ -52,31 +67,32 @@ async function explain(tabId: number, reason: UnsupportedReason): Promise<void> 
   }
 }
 
-export async function injectInto(tabId: number): Promise<void> {
+export async function injectInto(tabId: number, activation: Activation = 'toggle'): Promise<void> {
   try {
-    const [res] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, func: probe });
-    const r = res?.result as { html: boolean; toggled: boolean } | undefined;
-    if (!r) return explain(tabId, 'blocked');
-    if (!r.html) return explain(tabId, 'doctype');
-    if (r.toggled) return;
-    await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['content.js'] });
+    const [res] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, func: probe, args: [activation] });
+    const r = res?.result;
+    if (!r || !res.documentId) return explain(tabId, 'blocked', activation);
+    if (!r.html) return explain(tabId, 'doctype', activation);
+    if (r.handled) return;
+    await chrome.scripting.executeScript({ target: { tabId, documentIds: [res.documentId] }, files: ['content.js'] });
   } catch (e) {
     diag({ event: 'inject_error' });
-    return explain(tabId, classifyInjectionError(e));
+    return explain(tabId, classifyInjectionError(e), activation);
   }
 }
 
-/** Клик по значку — единственный способ активировать FloatAI на странице (activeTab). */
-export async function onActionClicked(tab: chrome.tabs.Tab): Promise<void> {
+/** Значок или команда Chrome предоставляют доступ к текущей вкладке через activeTab. */
+export async function activateTab(tab: chrome.tabs.Tab, activation: Activation): Promise<void> {
   const tabId = tab.id;
   if (tabId === undefined) return;
   try {
     await chrome.action.setBadgeText({ tabId, text: '' });
+    if (activation === 'toggle') await chrome.action.setTitle({ tabId, title: 'FloatAI' });
   } catch {
     // нет бейджа
   }
   const settings = await getSettings();
   const pre = precheckUrl(tab.url, settings.exclusions);
-  if (pre) return explain(tabId, pre);
-  await injectInto(tabId);
+  if (pre) return explain(tabId, pre, activation);
+  await injectInto(tabId, activation);
 }

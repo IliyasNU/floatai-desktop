@@ -1,6 +1,6 @@
 import { KEYBOARD_SETTLE_MS, TRUSTED_INPUT_WINDOW_MS } from '../shared/constants';
 import { charLength, hashText, randomId } from '../shared/hash';
-import { extractVisibleText, normalizeExtracted } from './extract';
+import { extractVisibleText, findUniqueVisibleRange, normalizeExtracted } from './extract';
 
 export interface SelectionSnapshot {
   snapId: string;
@@ -78,7 +78,7 @@ export class SelectionWatcher {
   }
 
   currentHash(): string | null {
-    const s = this.evaluate();
+    const s = this.currentSnapshot();
     return s && !s.tooLong ? s.hash : null;
   }
 
@@ -147,19 +147,28 @@ export class SelectionWatcher {
   private emit(cause: SnapCause): void {
     const sel = document.getSelection();
     this.lastKey = sel ? this.keyOf(sel) : null;
-    this.cb.onSnapshot(this.evaluate(), cause);
+    this.cb.onSnapshot(this.currentSnapshot(), cause);
   }
 
-  private evaluate(): SelectionSnapshot | null {
+  currentRange(): Range | null {
     const sel = document.getSelection();
-    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null;
+    if (!sel || sel.rangeCount !== 1 || sel.isCollapsed) return null;
     if (this.cb.isOwnNode(sel.anchorNode) || this.cb.isOwnNode(sel.focusNode)) return null;
+    return sel.getRangeAt(0);
+  }
+
+  findAnswer(range: Range, answer: string): Range | null {
+    return findUniqueVisibleRange(range, answer, this.cb.isOwnOrEditable);
+  }
+
+  currentSnapshot(): SelectionSnapshot | null {
+    const range = this.currentRange();
+    if (!range) return null;
     const max = this.cb.maxChars();
-    const approx = sel.toString().length;
+    const approx = range.toString().length;
     if (approx > max * 3) {
       return { snapId: randomId(6), text: '', length: approx, hash: '', hiddenExcluded: false, tooLong: true };
     }
-    const range = sel.getRangeAt(0);
     const { text: raw, hiddenExcluded } = extractVisibleText(range, (el) => this.cb.isOwnOrEditable(el));
     const text = normalizeExtracted(raw);
     if (!/[\p{L}\p{N}]/u.test(text)) return null;

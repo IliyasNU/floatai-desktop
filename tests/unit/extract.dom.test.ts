@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { extractVisibleText, normalizeExtracted, type VisibilityProbe } from '../../src/content/extract';
+import { extractVisibleText, findUniqueVisibleRange, normalizeExtracted, type VisibilityProbe } from '../../src/content/extract';
 
 // jsdom не считает раскладку, поэтому видимость задаём явно атрибутами.
 const probe: VisibilityProbe = {
@@ -61,5 +61,16 @@ describe('extractVisibleText', () => {
 
   it('normalizeExtracted схлопывает пробелы и пустые строки', () => {
     expect(normalizeExtracted(`  a${String.fromCharCode(160)}b \n\n\n\n c  `)).toBe('a b\n\nc');
+  });
+
+  it('finds an exact option across markup without matching hidden or repeated text', () => {
+    document.body.innerHTML = '<p id="q">A. <b>New</b> York<br>B. London<br>C. London<br><span data-hidden>D. Secret</span></p>';
+    const range = selectAll(document.getElementById('q')!);
+    const locate = (answer: string) => findUniqueVisibleRange(range, answer, isOwnOrEditable, probe);
+    expect(locate('A. New York')?.toString()).toBe('A. New York');
+    expect(locate('York')).not.toBeNull();
+    expect(locate('ork')).toBeNull();
+    expect(locate('London')).toBeNull();
+    expect(locate('D. Secret')).toBeNull();
   });
 });

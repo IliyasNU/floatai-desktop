@@ -207,6 +207,7 @@ export interface QuoteCommand {
   hiddenExcluded: boolean;
   template: TemplateId;
   fieldReply?: FieldReplyKind;
+  choiceHint?: true;
 }
 
 export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> {
@@ -220,7 +221,10 @@ export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> 
   if (length > settings.maxSelectionChars) {
     return reject(`Текст длиннее лимита: ${length} / ${settings.maxSelectionChars}`);
   }
-  if (cmd.fieldReply && cmd.kind !== 'manual') return reject('Отправьте черновик вручную');
+  const pageAction = cmd.fieldReply || cmd.choiceHint;
+  if ((pageAction && cmd.kind !== 'manual') || (cmd.fieldReply && cmd.choiceHint)) {
+    return reject('Некорректное действие для выделенного текста');
+  }
   if (cmd.kind === 'auto') {
     const auto = await getAuto(conn.documentId);
     if (!auto?.enabled || auto.paused || !conn.visible) return;
@@ -243,7 +247,7 @@ export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> 
       return null;
     }
     const turn: Turn = {
-      turnId: cmd.fieldReply ? cmd.clientId : randomId(),
+      turnId: pageAction ? cmd.clientId : randomId(),
       kind: cmd.kind,
       quote: {
         text,
@@ -254,6 +258,7 @@ export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> 
         translateLang: settings.translateLang,
         customInstruction: settings.customInstruction,
         fieldReply: cmd.fieldReply,
+        choiceHint: cmd.choiceHint,
       },
       status: 'pending',
       startedAt: Date.now(),
@@ -272,7 +277,7 @@ export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> 
       turnId: turn.turnId,
       kind: cmd.kind,
       startedAt: Date.now(),
-      quoteHash: cmd.fieldReply ? undefined : quoteHash,
+      quoteHash: pageAction ? undefined : quoteHash,
     };
     d.activeRequest = req;
     if (req.quoteHash && !d.processed.includes(req.quoteHash)) d.processed.push(req.quoteHash);
@@ -363,7 +368,7 @@ export async function retryTurn(conn: Conn, cmd: { clientId: string; turnId: str
       index === 0 && turn.quote
         ? buildQuoteMessages(settings.systemPrompt, turn)
         : buildFollowupMessages(settings.systemPrompt, branch, turn.turnId);
-    const quoteHash = turn.quote?.fieldReply ? undefined : turn.quote?.hash;
+    const quoteHash = turn.quote?.fieldReply || turn.quote?.choiceHint ? undefined : turn.quote?.hash;
     const req: ActiveRequest = {
       requestId: randomId(),
       dialogId: d.dialogId,

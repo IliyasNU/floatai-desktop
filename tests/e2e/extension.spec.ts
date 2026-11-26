@@ -67,17 +67,21 @@ test.afterAll(async () => {
   await provider?.close();
 });
 
-/** Клик по значку на панели не автоматизируется — тестовая сборка открывает окно тем же кодом внедрения. */
-async function openFloatAI(): Promise<Page> {
-  const page = await context.newPage();
-  await page.goto(provider.pageUrl);
-  await page.bringToFront();
+/** Клик по значку на панели не автоматизируется — используем тот же код внедрения. */
+async function toggleFloatWindow(page: Page): Promise<void> {
   await sw.evaluate(async (url) => {
     const tabs = await chrome.tabs.query({});
     const tab = tabs.find((t) => t.url?.startsWith(url));
     if (tab?.id === undefined) throw new Error('tab not found');
     await (self as unknown as { __floataiTest: { injectInto(id: number): Promise<void> } }).__floataiTest.injectInto(tab.id);
-  }, provider.pageUrl);
+  }, page.url());
+}
+
+async function openFloatAI(): Promise<Page> {
+  const page = await context.newPage();
+  await page.goto(provider.pageUrl);
+  await page.bringToFront();
+  await toggleFloatWindow(page);
   await expect(page.locator('.fa-window')).toBeVisible();
   return page;
 }
@@ -208,8 +212,8 @@ test('прозрачность, сворачивание и повторное �
   await expect(page.locator('.fa-popover')).toContainText('40%');
   await page.locator('.fa-header .fa-icon[aria-label="Меню"]').click();
   await page.locator('.fa-icon[aria-label="Свернуть"]').click();
-  await expect(page.locator('.fa-mini')).toBeVisible();
-  await page.locator('.fa-icon[aria-label="Развернуть"]').click();
+  await expect(page.locator('.fa-window, .fa-mini, .fa-selbtn')).toHaveCount(0);
+  await toggleFloatWindow(page);
   await expect(page.locator('.fa-md')).toContainText('Ответ мок-провайдера');
   await page.setViewportSize({ width: 360, height: 640 });
   const box = await page.locator('.fa-window').boundingBox();
@@ -232,7 +236,7 @@ test('the chat keeps an unsent draft when minimized', async () => {
     const draft = page.getByRole('textbox', { name: 'Вопрос' });
     await draft.fill('My unfinished question');
     await page.getByRole('button', { name: 'Свернуть', exact: true }).click();
-    await page.getByRole('button', { name: 'Развернуть', exact: true }).click();
+    await toggleFloatWindow(page);
     await expect(draft).toHaveValue('My unfinished question');
     await draft.press('Enter');
     await expect(draft).toHaveValue('');
@@ -476,6 +480,87 @@ test('the OpenAI dropdown is usable before an API key is entered', async () => {
     await expect(page.locator('input[type="password"]')).toBeFocused();
     expect(provider.requests).toHaveLength(before);
   } finally {
+    await page.close();
+  }
+});
+
+async function selectQuestion(page: Page): Promise<void> {
+  if (page.url() !== provider.pageUrl) await page.goto(provider.pageUrl);
+  await page.bringToFront();
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', `
+      <section id="selected-question">
+        <p>Which city is the capital of France?</p>
+        <label><input name="city" type="radio"> A. <strong>Paris</strong></label><br>
+        <label><input name="city" type="radio"> B. Rome</label>
+        <span hidden>HIDDEN OPTION</span>
+      </section>
+      <p id="outside-question">UNSELECTED TEXT</p>`);
+    const range = document.createRange();
+    range.selectNodeContents(document.querySelector('#selected-question')!);
+    const selection = document.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+}
+
+async function invokeAnswerShortcut(url: string): Promise<void> {
+  // Chromium's extension shortcuts are browser UI. Run the same registered worker handler in the test build.
+  await sw.evaluate(async (pageUrl) => {
+    const tab = (await chrome.tabs.query({ active: true })).find((candidate) => candidate.url === pageUrl);
+    if (!tab) throw new Error('Active question tab not found');
+    const hooks = self as unknown as { __floataiTest: { onCommand(name: string, tab: chrome.tabs.Tab): void } };
+    hooks.__floataiTest.onCommand('highlight-answer', tab);
+  }, url);
+}
+
+test('the answer shortcut sends only the selection and selects the returned option with the chat hidden', async () => {
+  const page = await openFloatAI();
+  const previousAnswer = provider.answer;
+  try {
+    await page.getByRole('button', { name: 'Свернуть', exact: true }).click();
+    await selectQuestion(page);
+    const overlays = page.locator('.fa-window, .fa-mini, .fa-selbtn, .fa-toast');
+    await expect(overlays).toHaveCount(0);
+    const before = provider.requests.length;
+    provider.answer = '{"answer":"A. Paris"}';
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => page.evaluate(() => document.getSelection()?.toString())).toBe('A. Paris');
+    await expect(overlays).toHaveCount(0);
+    await expect(page.locator('input[name="city"]:checked')).toHaveCount(0);
+    expect(provider.requests).toHaveLength(before + 1);
+    const input = provider.requests.at(-1)?.body.messages?.find((message) => message.role === 'user')?.content;
+    expect(input).toContain('Which city is the capital of France?');
+    expect(input).toContain('A. Paris');
+    expect(input).toContain('B. Rome');
+    expect(input).not.toMatch(/HIDDEN OPTION|UNSELECTED TEXT/);
+  } finally {
+    provider.answer = previousAnswer;
+    await page.close();
+  }
+});
+
+test('a late shortcut result preserves a new selection', async () => {
+  const page = await context.newPage();
+  const previousAnswer = provider.answer;
+  const previousDelay = provider.delayMs;
+  try {
+    await selectQuestion(page);
+    const before = provider.requests.length;
+    provider.answer = '{"answer":"A. Paris"}';
+    provider.delayMs = 800;
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => provider.requests.length).toBe(before + 1);
+    await page.evaluate(() => document.getSelection()?.selectAllChildren(document.querySelector('#outside-question')!));
+    await expect.poll(() => sw.evaluate(async (url) => {
+      const tab = (await chrome.tabs.query({ active: true })).find((candidate) => candidate.url === url);
+      return chrome.action.getTitle({ tabId: tab?.id });
+    }, page.url())).toContain('Выделение изменилось');
+    await expect(page.locator('.fa-window, .fa-mini, .fa-selbtn, .fa-toast')).toHaveCount(0);
+    expect(await page.evaluate(() => document.getSelection()?.toString())).toBe('UNSELECTED TEXT');
+  } finally {
+    provider.answer = previousAnswer;
+    provider.delayMs = previousDelay;
     await page.close();
   }
 });

@@ -1,5 +1,7 @@
 import { AutoScheduler, describeNotice, type Candidate } from '../shared/autoScheduler';
 import { clampRect, clampResize, resolveGeometry, toStored, type Rect, type ResolvedRect } from '../shared/geometry';
+import { DEFAULT_OPACITY, OPACITY_MAX, OPACITY_MIN } from '../shared/constants';
+import { parseChoiceAnswer } from '../shared/choiceHint';
 import { randomId } from '../shared/hash';
 import type { ClientCommand } from '../shared/messages';
 import { isSystemicError, type ClientState, type ServerEvent, type TemplateId } from '../shared/types';
@@ -26,6 +28,26 @@ export interface ViewState {
 
 const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
+type FieldTarget = {
+  kind: 'field';
+  field: HTMLInputElement | HTMLTextAreaElement;
+  groups: ChoiceGroup[];
+  url: string;
+  edited: AbortController;
+};
+type HighlightTarget = { kind: 'highlight'; range: Range; url: string; text: string };
+type PageRequest = {
+  id: string;
+  timer: ReturnType<typeof setTimeout>;
+  accepted: boolean;
+  target: FieldTarget | HighlightTarget;
+};
+
+function sameRange(current: Range | null, saved: Range): boolean {
+  return !!current && current.startContainer === saved.startContainer && current.startOffset === saved.startOffset &&
+    current.endContainer === saved.endContainer && current.endOffset === saved.endOffset;
+}
+
 export class Controller {
   readonly store: Store<ViewState>;
   private readonly port: PortClient;
@@ -37,16 +59,18 @@ export class Controller {
   private disposed = false;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private opacityTimer: ReturnType<typeof setTimeout> | null = null;
-  private fieldTarget: { field: HTMLInputElement | HTMLTextAreaElement; groups: ChoiceGroup[]; url: string; edited: AbortController } | null = null;
-  private fieldRequest: { id: string; timer: ReturnType<typeof setTimeout>; accepted: boolean } | null = null;
+  private fieldTarget: FieldTarget | null = null;
+  private pageRequest: PageRequest | null = null;
+  private pendingHighlight: { range: Range; url: string } | null = null;
 
   constructor(
     private readonly host: HTMLElement,
     private readonly container: HTMLElement,
+    visible: boolean,
     private readonly teardown: () => void,
   ) {
     this.store = createStore<ViewState>({
-      visible: true,
+      visible,
       minimized: false,
       server: null,
       snapshot: null,
@@ -58,7 +82,7 @@ export class Controller {
       fieldReply: null,
       unread: false,
       rect: resolveGeometry(null, window.innerWidth, window.innerHeight),
-      opacity: 95,
+      opacity: DEFAULT_OPACITY,
     });
 
     this.port = new PortClient({
@@ -108,7 +132,9 @@ export class Controller {
   // ——— окно ———
 
   toggle(): void {
-    if (this.store.get().visible) this.hide();
+    const { visible, minimized } = this.store.get();
+    if (visible && minimized) this.expand();
+    else if (visible) this.hide();
     else this.show();
   }
 
@@ -121,13 +147,18 @@ export class Controller {
   /** «Скрыть»: FloatAI спит — кнопки нет, автоотправка на паузе. */
   hide(): void {
     this.cancelFieldSetup();
-    this.store.set({ visible: false, snapshot: null, button: null, confirmAuto: false });
+    this.store.set({ visible: false, minimized: false, unread: false, snapshot: null, button: null, confirmAuto: false });
     this.scheduler.cancel();
     this.syncScheduler();
     this.reportWindow();
   }
 
   minimize(): void {
+    const auto = this.store.get().server?.auto;
+    if (!auto?.enabled || auto.paused) {
+      this.hide();
+      return;
+    }
     this.cancelFieldSetup();
     this.store.set({ minimized: true });
     this.reportWindow();
@@ -151,7 +182,7 @@ export class Controller {
   }
 
   setOpacity(v: number): void {
-    this.store.set({ opacity: Math.min(100, Math.max(20, Math.round(v))) });
+    this.store.set({ opacity: Math.min(OPACITY_MAX, Math.max(OPACITY_MIN, Math.round(v))) });
     if (this.opacityTimer) clearTimeout(this.opacityTimer);
     this.opacityTimer = setTimeout(() => this.send({ type: 'SAVE_UI', opacity: this.store.get().opacity }), 400);
   }
@@ -191,20 +222,20 @@ export class Controller {
   }
 
   stop(): void {
-    this.resetFieldReply();
+    this.resetPageRequest();
     this.scheduler.cancel();
     this.send({ type: 'STOP' });
   }
 
   clear(): void {
-    this.resetFieldReply();
+    this.resetPageRequest();
     this.scheduler.cancel();
     this.send({ type: 'CLEAR_DIALOG' });
   }
 
   startFieldReply(): void {
     const s = this.store.get();
-    if (!s.server?.api.ready || s.server.site.excluded || this.isBusy() || this.fieldRequest) return;
+    if (!s.server?.api.ready || s.server.site.excluded || this.isBusy()) return;
     this.cancelFieldSetup();
     this.scheduler.cancel();
     this.store.set({ fieldReply: { stage: 'pick' } });
@@ -231,7 +262,7 @@ export class Controller {
         input.addEventListener('change', () => edited.abort(), { signal: edited.signal, once: true });
       }
     }
-    this.fieldTarget = { field, groups: excerpt.groups, url: location.href, edited };
+    this.fieldTarget = { kind: 'field', field, groups: excerpt.groups, url: location.href, edited };
     document.removeEventListener('click', this.onFieldClick, true);
     this.store.set({ fieldReply: { stage: 'review', text: excerpt.text, truncated: excerpt.truncated, groupCount: excerpt.groups.length } });
   };
@@ -246,66 +277,131 @@ export class Controller {
       this.toast('Поле или варианты изменились. Выберите поле снова.');
       return;
     }
-    const id = randomId();
-    const timer = setTimeout(() => this.finishFieldReply('Ответ не получен. Проверьте историю FloatAI.'), 190_000);
-    this.fieldRequest = { id, timer, accepted: false };
-    this.awaitingAck = true;
-    const sent = this.send({
-      type: 'SUBMIT_QUOTE', kind: 'manual', clientId: id, text: s.fieldReply.text,
-      template: 'custom', hiddenExcluded: false, fieldReply: target.groups.length ? 'mixed' : true,
-    });
-    if (!sent) {
-      this.awaitingAck = false;
-      this.finishFieldReply('Не удалось отправить запрос. Откройте FloatAI и попробуйте снова.');
-      return;
-    }
-    this.store.set({ fieldReply: null });
-    this.hide();
+    this.fieldTarget = null;
+    this.startPageRequest(target, s.fieldReply.text, false);
   }
 
   cancelFieldSetup(): void {
     document.removeEventListener('click', this.onFieldClick, true);
-    if (!this.fieldRequest) {
-      this.fieldTarget?.edited.abort();
-      this.fieldTarget = null;
-    }
+    this.fieldTarget?.edited.abort();
+    this.fieldTarget = null;
     if (this.store.get().fieldReply) this.store.set({ fieldReply: null });
   }
 
-  private resetFieldReply(): void {
-    if (this.fieldRequest) clearTimeout(this.fieldRequest.timer);
-    this.fieldRequest = null;
+  highlightChoice(range = this.watcher.currentRange()): void {
+    if (this.store.get().visible) this.hide();
+    this.store.set({ toast: null, toastInHiddenWindow: false });
+    if (!range || !sameRange(this.watcher.currentRange(), range)) {
+      this.reportChoiceStatus('Выделите вопрос вместе с вариантами ответа');
+      return;
+    }
+    this.scheduler.cancel();
+    const selection = { range: range.cloneRange(), url: location.href };
+    if (this.store.get().server) this.submitHighlight(selection);
+    else {
+      this.pendingHighlight = selection;
+      this.port.ensure();
+    }
+  }
+
+  private submitHighlight(selection: { range: Range; url: string }): void {
+    const s = this.store.get();
+    if (location.href !== selection.url || document.visibilityState !== 'visible' || !document.hasFocus()) return;
+    if (this.isBusy()) return this.reportChoiceStatus('Дождитесь текущего ответа');
+    if (!s.server?.api.ready || s.server.site.excluded) return this.reportChoiceStatus('Проверьте подключение и исключения в настройках');
+    const snapshot = this.watcher.currentSnapshot();
+    if (!snapshot || !sameRange(this.watcher.currentRange(), selection.range)) {
+      return this.reportChoiceStatus('Выделите вопрос вместе с вариантами ответа');
+    }
+    if (snapshot.tooLong) return this.reportChoiceStatus('Сократите выделение до одного вопроса с вариантами');
+    this.startPageRequest({ kind: 'highlight', ...selection, text: snapshot.text }, snapshot.text, snapshot.hiddenExcluded);
+  }
+
+  private startPageRequest(target: PageRequest['target'], text: string, hiddenExcluded: boolean): void {
+    const id = randomId();
+    const timer = setTimeout(() => this.finishPageRequest('Ответ не получен. Проверьте историю FloatAI.'), 190_000);
+    this.pageRequest = { id, timer, accepted: false, target };
+    this.awaitingAck = true;
+    const action = target.kind === 'field'
+      ? { fieldReply: target.groups.length ? 'mixed' as const : true as const }
+      : { choiceHint: true as const };
+    if (!this.send({ type: 'SUBMIT_QUOTE', kind: 'manual', clientId: id, text, template: 'custom', hiddenExcluded, ...action })) {
+      this.awaitingAck = false;
+      this.finishPageRequest('Не удалось отправить запрос. Откройте FloatAI и попробуйте снова.');
+      return;
+    }
+    if (target.kind === 'field') this.hide();
+    else this.reportChoiceStatus('Ожидание ответа');
+  }
+
+  private resetPageRequest(): void {
+    if (this.pageRequest) {
+      clearTimeout(this.pageRequest.timer);
+      if (this.pageRequest.target.kind === 'field') this.pageRequest.target.edited.abort();
+    }
+    this.pageRequest = null;
+    this.pendingHighlight = null;
     this.cancelFieldSetup();
   }
 
-  private finishFieldReply(message: string): void {
-    this.resetFieldReply();
-    this.toast(message, true);
+  private finishPageRequest(message: string): void {
+    const isHighlight = this.pageRequest?.target.kind === 'highlight';
+    this.resetPageRequest();
+    if (isHighlight) this.reportChoiceStatus('Не удалось выделить вариант. Проверьте историю FloatAI');
+    else this.toast(message, true);
   }
 
-  private applyFieldReply(st: ClientState): void {
-    const request = this.fieldRequest;
-    const target = this.fieldTarget;
-    if (!request || !target) return;
+  private applyPageReply(st: ClientState): void {
+    const request = this.pageRequest;
+    if (!request) return;
     const turn = st.dialog.branches.flatMap((branch) => branch.turns).find((t) => t.turnId === request.id);
     if (!turn) {
-      if (request.accepted) this.resetFieldReply();
+      if (request.accepted) this.resetPageRequest();
       return;
     }
     request.accepted = true;
     if (turn.status === 'pending') return;
     if (turn.status !== 'done' || turn.refusal || turn.truncated || !turn.answer) {
-      this.finishFieldReply(turn.error?.message ?? 'Провайдер не вернул полный черновик. Откройте FloatAI.');
+      this.finishPageRequest(turn.error?.message ?? 'Провайдер не вернул полный ответ. Откройте FloatAI.');
+      return;
+    }
+    const { target } = request;
+    const canApply = !st.site.excluded && location.href === target.url &&
+      document.visibilityState === 'visible' && document.hasFocus();
+    if (target.kind === 'highlight') {
+      this.resetPageRequest();
+      if (canApply) this.applyHighlight(target, turn.answer);
+      else this.reportChoiceStatus('Подсказка сохранена в чате');
       return;
     }
     const wasEdited = target.edited.signal.aborted;
-    this.resetFieldReply();
-    const inserted = !wasEdited && !st.site.excluded && location.href === target.url &&
-      document.visibilityState === 'visible' && document.hasFocus() && writeFieldReply(target.field, turn.answer, target.groups, this.host);
+    this.resetPageRequest();
+    const inserted = canApply && !wasEdited && writeFieldReply(target.field, turn.answer, target.groups, this.host);
     if (!inserted) {
       this.toast(target.groups.length ? 'Проверьте ответ в FloatAI и заполните задание вручную.' :
         'Черновик готов в FloatAI. Проверьте поле перед вставкой.', true);
     }
+  }
+
+  private applyHighlight(target: HighlightTarget, reply: string): void {
+    const selection = document.getSelection();
+    if (!selection || !sameRange(this.watcher.currentRange(), target.range) || this.watcher.currentSnapshot()?.text !== target.text) {
+      this.reportChoiceStatus('Выделение изменилось. Подсказка сохранена в чате');
+      return;
+    }
+    const answer = parseChoiceAnswer(reply);
+    const match = answer && this.watcher.findAnswer(target.range, answer);
+    if (!match) {
+      this.reportChoiceStatus('Не удалось однозначно найти вариант в выделенном тексте');
+      return;
+    }
+    selection.removeAllRanges();
+    selection.addRange(match);
+    this.reportChoiceStatus('Вариант выделен');
+  }
+
+  private reportChoiceStatus(message: string): void {
+    this.send({ type: 'CHOICE_STATUS', message });
   }
 
   // ——— автоотправка ———
@@ -390,7 +486,7 @@ export class Controller {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.resetFieldReply();
+    this.resetPageRequest();
     this.watcher.stop();
     this.scheduler.configure({ enabled: false, paused: true, delayMs: 2000 });
     this.port.disconnect();
@@ -407,7 +503,7 @@ export class Controller {
   }
 
   private isBusy(): boolean {
-    return this.awaitingAck || !!this.store.get().server?.dialog.busy;
+    return this.awaitingAck || !!this.pageRequest || !!this.store.get().server?.dialog.busy;
   }
 
   private reportWindow(): void {
@@ -454,9 +550,9 @@ export class Controller {
     if (e.type === 'STATE') this.applyState(e.state);
     else if (e.type === 'SETTLED') this.lastSettledSystemic = !e.ok && isSystemicError(e.category);
     else if (e.type === 'NOTICE') {
-      if (this.fieldRequest && e.clientId === this.fieldRequest.id) {
+      if (this.pageRequest && e.clientId === this.pageRequest.id) {
         this.awaitingAck = false;
-        this.finishFieldReply(e.message);
+        this.finishPageRequest(e.message);
       } else this.toast(e.message);
     }
   }
@@ -478,7 +574,12 @@ export class Controller {
       patch.button = null;
     }
     this.store.set(patch);
-    this.applyFieldReply(st);
+    this.applyPageReply(st);
+    const pending = this.pendingHighlight;
+    if (pending) {
+      this.pendingHighlight = null;
+      this.submitHighlight(pending);
+    }
     this.syncScheduler();
     if (wasBusy && !st.dialog.busy) {
       const systemic = this.lastSettledSystemic;
@@ -493,7 +594,7 @@ export class Controller {
       return;
     }
     // Ждали ответа, а worker перезапустился: переподключаемся, чтобы узнать судьбу запроса.
-    if (!this.disposed && this.isBusy()) setTimeout(() => this.port.ensure(), 250);
+    if (!this.disposed && (this.isBusy() || this.pendingHighlight)) setTimeout(() => this.port.ensure(), 250);
   }
 
   private onSnapshot(snap: SelectionSnapshot | null, cause: SnapCause): void {
@@ -521,6 +622,7 @@ export class Controller {
 
   private onVisibility(visible: boolean): void {
     if (!visible) {
+      this.pendingHighlight = null;
       this.scheduler.cancel(); // уход со вкладки сбрасывает кандидата
       return;
     }
@@ -529,7 +631,7 @@ export class Controller {
   }
 
   private onPageHide(): void {
-    this.resetFieldReply();
+    this.resetPageRequest();
     this.scheduler.cancel();
     if (this.port.connected) this.send({ type: 'LEAVING' });
     this.port.disconnect();

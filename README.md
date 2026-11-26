@@ -31,7 +31,11 @@ The current extension UI is in Russian.
 
 You can explain, summarize, translate, or analyze a passage, or use your own instructions. The chat supports follow-up questions, basic Markdown, copying, clearing, and stopping a request. You can move, resize, minimize, or hide the window and adjust the background opacity.
 
-The compact window keeps its main controls in the header. Open the three-dot menu for form replies, auto-send, opacity, and settings. Click the FloatAI toolbar icon to bring the window back after hiding it.
+The compact window has a translucent background. Open the three-dot menu to adjust opacity or find form replies, auto-send, and settings. Click the FloatAI toolbar icon to bring the window back after hiding it.
+
+## Highlight an answer in selected text
+
+Select one question with its answer choices and press **Ctrl+Shift+2**. FloatAI sends the selected text to your provider with an instruction to return one choice. The chat and selection button stay off the page, and the browser selects the suggested answer when it appears once in the original selection. Hover over the FloatAI toolbar icon to check the status. You can change the shortcut in `chrome://extensions/shortcuts`. Minimizing the chat closes the overlay when auto-send is off or paused.
 
 ## Draft a reply in a text box
 
@@ -50,7 +54,7 @@ The indicator and pause button stay visible when the window is minimized. Leavin
 - A new selection sends the selected passage, the chosen template, and your system prompt. A follow-up also sends a limited amount of context from the current thread.
 - Requests use the provider you configured and exclude the page URL, title, cookies, clipboard contents, and unselected text.
 - Settings and window layout stay on your device. The API key and chat history are kept for the browser session. The key is available only to trusted extension code and is cleared when you change the API address.
-- FloatAI gets temporary page access when you click its icon. The API host permission is requested separately when you configure the provider.
+- FloatAI gets temporary page access when you click its icon or use the answer shortcut. The API host permission is requested separately when you configure the provider.
 
 ## Development
 

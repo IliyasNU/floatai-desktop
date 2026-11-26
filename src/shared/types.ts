@@ -65,6 +65,7 @@ export interface QuoteInfo {
   translateLang: string;
   customInstruction: string;
   fieldReply?: FieldReplyKind;
+  choiceHint?: true;
 }
 
 export interface Turn {

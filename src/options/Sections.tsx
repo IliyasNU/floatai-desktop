@@ -4,6 +4,7 @@ import {
   CONTEXT_BUDGET_CHARS,
   CONTEXT_RECENT_PAIRS,
   CUSTOM_INSTRUCTION_MAX,
+  DEFAULT_CHOICE_HINT_SHORTCUT,
   SELECTION_MAX_LIMIT,
   SELECTION_MIN_LIMIT,
   SYSTEM_PROMPT_MAX,
@@ -41,6 +42,10 @@ export function BehaviorSection({ settings, onResult }: Props) {
   return (
     <section className={styles.card}>
       <h2>Поведение</h2>
+      <p className={styles.hint}>
+        Выделите вопрос с вариантами и нажмите <kbd>{DEFAULT_CHOICE_HINT_SHORTCUT}</kbd>. FloatAI отправит выделенный текст и
+        подсветит вариант, который предложит модель. Сочетание можно изменить в <code>chrome://extensions/shortcuts</code>.
+      </p>
       <label className={styles.field}>
         <span>Системная инструкция</span>
         <textarea value={d.systemPrompt} maxLength={SYSTEM_PROMPT_MAX} onChange={(e) => set({ systemPrompt: e.target.value })} />

@@ -69,21 +69,20 @@ export function domProbe(): VisibilityProbe {
   };
 }
 
-/**
- * Видимый текст выделения. Скрытые элементы, поля форм, редактируемые области и интерфейс
- * расширения исключаются; `hiddenExcluded` сообщает, что что-то было пропущено.
- */
-export function extractVisibleText(
+type TextPart = { node: Text; start: number; end: number };
+type VisiblePart = TextPart | '\n';
+
+function collectVisibleParts(
   range: Range,
   isOwnOrEditable: (el: Element) => boolean,
-  probe: VisibilityProbe = domProbe(),
-): ExtractResult {
+  probe: VisibilityProbe,
+): { parts: VisiblePart[]; hiddenExcluded: boolean } {
   const root = range.commonAncestorContainer;
   const rootEl = root.nodeType === Node.ELEMENT_NODE ? (root as Element) : root.parentElement;
-  if (!rootEl) return { text: '', hiddenExcluded: false };
+  if (!rootEl) return { parts: [], hiddenExcluded: false };
   for (let el: Element | null = rootEl; el; el = el.parentElement) {
     if (isOwnOrEditable(el) || SKIP_TAGS.has(el.tagName) || probe.isHiddenSubtree(el)) {
-      return { text: '', hiddenExcluded: true };
+      return { parts: [], hiddenExcluded: true };
     }
   }
 
@@ -113,26 +112,24 @@ export function extractVisibleText(
     return cur;
   };
 
-  const parts: string[] = [];
+  const parts: VisiblePart[] = [];
   let lastBlock: Element | null = null;
   const visit = (node: Node): void => {
     if (node.nodeType === Node.TEXT_NODE) {
       const t = node as Text;
       const parent = t.parentElement;
       if (!parent) return;
-      let data = t.data;
-      if (t === range.startContainer && t === range.endContainer) data = data.slice(range.startOffset, range.endOffset);
-      else if (t === range.startContainer) data = data.slice(range.startOffset);
-      else if (t === range.endContainer) data = data.slice(0, range.endOffset);
-      if (!data) return;
+      const start = t === range.startContainer ? range.startOffset : 0;
+      const end = t === range.endContainer ? range.endOffset : t.length;
+      if (start === end) return;
       if (probe.isHiddenText(parent)) {
-        if (data.trim()) hidden = true;
+        if (t.data.slice(start, end).trim()) hidden = true;
         return;
       }
       const block = nearestBlock(parent);
       if (lastBlock && block !== lastBlock) parts.push('\n');
       lastBlock = block;
-      parts.push(data.replace(/[ \t\r\n\f]+/g, ' '));
+      parts.push({ node: t, start, end });
     } else if ((node as Element).tagName === 'BR') {
       parts.push('\n');
     }
@@ -141,7 +138,58 @@ export function extractVisibleText(
   if (root.nodeType === Node.TEXT_NODE) visit(root);
   else for (let n = walker.nextNode(); n; n = walker.nextNode()) visit(n);
 
-  return { text: parts.join(''), hiddenExcluded: hidden };
+  return { parts, hiddenExcluded: hidden };
+}
+
+/** Видимый текст выделения без полей, скрытых элементов и интерфейса расширения. */
+export function extractVisibleText(
+  range: Range,
+  isOwnOrEditable: (el: Element) => boolean,
+  probe: VisibilityProbe = domProbe(),
+): ExtractResult {
+  const { parts, hiddenExcluded } = collectVisibleParts(range, isOwnOrEditable, probe);
+  const text = parts.map((part) => typeof part === 'string'
+    ? part
+    : part.node.data.slice(part.start, part.end).replace(/[ \t\r\n\f]+/g, ' '),
+  ).join('');
+  return { text, hiddenExcluded };
+}
+
+export function findUniqueVisibleRange(
+  range: Range,
+  answer: string,
+  isOwnOrEditable: (el: Element) => boolean,
+  probe: VisibilityProbe = domProbe(),
+): Range | null {
+  if (!answer.trim() || answer.length > 2000) return null;
+  const { parts } = collectVisibleParts(range, isOwnOrEditable, probe);
+  const positions: Array<{ part: TextPart; offset: number; end: number }> = [];
+  let text = '';
+  for (const part of parts) {
+    if (typeof part === 'string') {
+      text += part;
+    } else {
+      const offset = text.length;
+      text += part.node.data.slice(part.start, part.end);
+      positions.push({ part, offset, end: text.length });
+    }
+  }
+
+  const literal = answer.trim().split(/\s+/u).map((word) => word.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&')).join('\\s+');
+  const pattern = new RegExp('(?<![\\p{L}\\p{M}\\p{N}_])' + literal + '(?![\\p{L}\\p{M}\\p{N}_])', 'gu');
+  const match = pattern.exec(text);
+  if (!match) return null;
+  pattern.lastIndex = match.index + (Array.from(match[0])[0]?.length ?? 1);
+  if (pattern.test(text)) return null;
+
+  const end = match.index + match[0].length;
+  const first = positions.find((p) => match.index >= p.offset && match.index < p.end);
+  const last = positions.find((p) => end > p.offset && end <= p.end);
+  if (!first || !last) return null;
+  const result = range.cloneRange();
+  result.setStart(first.part.node, first.part.start + match.index - first.offset);
+  result.setEnd(last.part.node, last.part.start + end - last.offset);
+  return result;
 }
 
 const NBSP = new RegExp(String.fromCharCode(0xa0), 'g');

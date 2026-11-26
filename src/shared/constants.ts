@@ -1,4 +1,6 @@
 export const PORT_NAME = 'floatai-ui';
+export const CHOICE_HINT_COMMAND = 'highlight-answer';
+export const DEFAULT_CHOICE_HINT_SHORTCUT = 'Ctrl+Shift+2';
 
 export const AUTO_DELAYS_MS = [500, 1000, 2000, 3000, 5000, 10000, 15000, 30000] as const;
 export const DEFAULT_AUTO_DELAY_MS = 2000;
@@ -37,6 +39,6 @@ export const KEYBOARD_SETTLE_MS = 300;
 
 export const OPACITY_MIN = 20;
 export const OPACITY_MAX = 100;
-export const DEFAULT_OPACITY = 95;
+export const DEFAULT_OPACITY = 65;
 
 export const DEFAULT_BASE_URL = 'https://api.openai.com/v1';

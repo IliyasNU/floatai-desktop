@@ -31,6 +31,7 @@ export const ClientCommandSchema = z.discriminatedUnion('type', [
     hiddenExcluded: z.boolean(),
     template: z.enum(TEMPLATE_IDS),
     fieldReply: z.union([z.literal(true), z.literal('mixed')]).optional(),
+    choiceHint: z.literal(true).optional(),
   }),
   z.object({ type: z.literal('SUBMIT_FOLLOWUP'), clientId: id, text: z.string().min(1).max(QUESTION_MAX_CHARS * 2) }),
   z.object({ type: z.literal('RETRY'), clientId: id, turnId: id }),
@@ -42,6 +43,7 @@ export const ClientCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('AUTO_RESUME') }),
   z.object({ type: z.literal('SET_DELAY'), delayMs: z.number().int() }),
   z.object({ type: z.literal('WINDOW_STATE'), visible: z.boolean(), minimized: z.boolean() }),
+  z.object({ type: z.literal('CHOICE_STATUS'), message: z.string().max(160) }),
   z.object({
     type: z.literal('SAVE_UI'),
     geometry: GeometrySchema.optional(),

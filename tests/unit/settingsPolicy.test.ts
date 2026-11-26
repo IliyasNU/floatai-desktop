@@ -32,7 +32,7 @@ describe('настройки', () => {
 
   it('геометрия и прозрачность переживают перезапуск и проверяются', async () => {
     const kv = createMemoryKV();
-    expect(await getUiPrefs(kv)).toEqual({ geometry: null, opacity: 95 });
+    expect(await getUiPrefs(kv)).toEqual({ geometry: null, opacity: 65 });
     await saveUiPrefs({ opacity: 5, geometry: { ax: 'r', ay: 't', dx: 16, dy: 16, width: 400, height: 520 } }, kv);
     expect(await getUiPrefs(kv)).toEqual({ opacity: 20, geometry: { ax: 'r', ay: 't', dx: 16, dy: 16, width: 400, height: 520 } });
   });

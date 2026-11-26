@@ -109,6 +109,9 @@ async function dispatch(conn: Conn, cmd: ClientCommand): Promise<void> {
       return broadcastAll();
     case 'WINDOW_STATE':
       return setWindowState(conn, cmd.visible, cmd.minimized);
+    case 'CHOICE_STATUS':
+      await chrome.action.setTitle({ tabId: conn.tabId, title: `FloatAI · ${cmd.message}` }).catch(() => undefined);
+      return;
     case 'SAVE_UI': {
       if (cmd.geometry !== undefined || cmd.opacity !== undefined) {
         await saveUiPrefs({ geometry: cmd.geometry, opacity: cmd.opacity });
