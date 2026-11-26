@@ -9,9 +9,9 @@ export function App({ ctl }: { ctl: Controller }) {
   const [draft, setDraft] = useState('');
   return (
     <CtlContext.Provider value={ctl}>
-      {s.visible && <SelectionButton s={s} />}
+      {s.visible && !s.fieldReply && <SelectionButton s={s} />}
       {s.visible && (s.minimized ? <MiniBar s={s} /> : <FloatWindow s={s} draft={draft} onDraftChange={setDraft} />)}
-      {s.toast && s.visible && (
+      {s.toast && (s.visible || s.toastInHiddenWindow) && (
         <div className="fa-toast" role="status">
           {s.toast}
         </div>

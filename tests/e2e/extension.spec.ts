@@ -273,3 +273,74 @@ test('a new answer keeps the reading position and can be reached with one click'
     await page.close();
   }
 });
+
+test('a field reply previews local context and fills the chosen box with the window hidden', async () => {
+  const page = await openFloatAI();
+  const previousAnswer = provider.answer;
+  try {
+    await page.evaluate(() => {
+      const form = document.createElement('form');
+      const label = document.createElement('label');
+      label.htmlFor = 'reply';
+      label.textContent = 'What is the next step?';
+      const hidden = document.createElement('p');
+      hidden.hidden = true;
+      hidden.textContent = 'PRIVATE HIDDEN TEXT';
+      const field = document.createElement('textarea');
+      field.id = 'reply';
+      field.addEventListener('input', () => { field.dataset.receivedInput = 'yes'; });
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        form.dataset.submitted = 'yes';
+      });
+      form.append(label, hidden, field);
+      document.body.append(form);
+    });
+    const before = provider.requests.length;
+    provider.answer = 'Start with the first step.';
+    await page.getByRole('button', { name: 'Меню', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Ответить в поле' }).click();
+    const box = page.locator('#reply');
+    await box.click();
+    await expect(page.getByRole('textbox', { name: 'Текст для отправки' })).toHaveValue('What is the next step?');
+    expect(provider.requests).toHaveLength(before);
+    await page.getByRole('button', { name: 'Отправить и скрыть' }).click();
+    await expect(page.locator('.fa-window')).toHaveCount(0);
+    await expect(box).toHaveValue('Start with the first step.');
+    await expect(box).toHaveAttribute('data-received-input', 'yes');
+    await expect(page.locator('form')).not.toHaveAttribute('data-submitted', 'yes');
+    expect(provider.requests).toHaveLength(before + 1);
+    expect(JSON.stringify(provider.requests.at(-1)?.body)).not.toMatch(/PRIVATE HIDDEN TEXT|квантовой запутанности/);
+  } finally {
+    provider.answer = previousAnswer;
+    await page.close();
+  }
+});
+
+test('a reply never replaces text entered while the model is working', async () => {
+  const page = await openFloatAI();
+  const previousDelay = provider.delayMs;
+  try {
+    await page.evaluate(() => {
+      const section = document.createElement('section');
+      const p = document.createElement('p');
+      p.textContent = 'Explain your choice.';
+      const field = document.createElement('input');
+      field.id = 'reply';
+      section.append(p, field);
+      document.body.append(section);
+    });
+    provider.delayMs = 1500;
+    await page.getByRole('button', { name: 'Меню', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Ответить в поле' }).click();
+    const box = page.locator('#reply');
+    await box.click();
+    await page.getByRole('button', { name: 'Отправить и скрыть' }).click();
+    await box.fill('My own answer');
+    await expect(page.locator('.fa-toast')).toContainText('Черновик готов в FloatAI');
+    await expect(box).toHaveValue('My own answer');
+  } finally {
+    provider.delayMs = previousDelay;
+    await page.close();
+  }
+});

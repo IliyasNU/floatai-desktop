@@ -63,6 +63,7 @@ export interface QuoteInfo {
   template: TemplateId;
   translateLang: string;
   customInstruction: string;
+  fieldReply?: true;
 }
 
 export interface Turn {
@@ -154,7 +155,7 @@ export interface ClientState {
 export type ServerEvent =
   | { type: 'STATE'; state: ClientState }
   | { type: 'SETTLED'; turnId: string; ok: boolean; category?: ErrorCategory; kind: RequestKind }
-  | { type: 'NOTICE'; message: string };
+  | { type: 'NOTICE'; message: string; clientId?: string };
 
 export interface VerifiedStatus {
   ok: boolean;

@@ -30,8 +30,8 @@ export function ensureReady(): Promise<void> {
   return readyPromise;
 }
 
-export function notice(conn: Conn, message: string): void {
-  post(conn, { type: 'NOTICE', message });
+export function notice(conn: Conn, message: string, clientId?: string): void {
+  post(conn, { type: 'NOTICE', message, clientId });
 }
 
 export async function buildClientState(conn: Conn): Promise<ClientState> {
@@ -206,18 +206,21 @@ export interface QuoteCommand {
   text: string;
   hiddenExcluded: boolean;
   template: TemplateId;
+  fieldReply?: true;
 }
 
 export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> {
   await ensureReady();
+  const reject = (message: string): void => notice(conn, message, cmd.clientId);
   const settings = await getSettings();
-  if (isExcluded(conn.host, settings.exclusions)) return notice(conn, 'Сайт в исключениях — отправка отключена');
+  if (isExcluded(conn.host, settings.exclusions)) return reject('Сайт в исключениях — отправка отключена');
   const text = cmd.text.trim();
   const length = charLength(text);
-  if (!length) return;
+  if (!length) return reject('Нет текста для отправки');
   if (length > settings.maxSelectionChars) {
-    return notice(conn, `Выделение длиннее лимита: ${length} / ${settings.maxSelectionChars}. Уменьшите выделение`);
+    return reject(`Текст длиннее лимита: ${length} / ${settings.maxSelectionChars}`);
   }
+  if (cmd.fieldReply && cmd.kind !== 'manual') return reject('Отправьте черновик вручную');
   if (cmd.kind === 'auto') {
     const auto = await getAuto(conn.documentId);
     if (!auto?.enabled || auto.paused || !conn.visible) return;
@@ -225,7 +228,7 @@ export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> 
     if (!tab?.active) return;
     if (!autoLimiter.allow(conn.documentId)) return pauseAuto(conn, 'слишком частые автозапросы');
   }
-  if (!anyLimiter.allow(conn.documentId)) return notice(conn, 'Слишком много запросов за минуту — подождите');
+  if (!anyLimiter.allow(conn.documentId)) return reject('Слишком много запросов за минуту — подождите');
 
   const session = await getApiSession();
   const view = await apiView(session);
@@ -236,11 +239,11 @@ export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> 
     d.seenClientIds.push(cmd.clientId);
     if (d.activeRequest) {
       await saveDialog(d);
-      notice(conn, 'Идёт запрос — дождитесь ответа или нажмите «Стоп»');
+      reject('Идёт запрос — дождитесь ответа или нажмите «Стоп»');
       return null;
     }
     const turn: Turn = {
-      turnId: randomId(),
+      turnId: cmd.fieldReply ? cmd.clientId : randomId(),
       kind: cmd.kind,
       quote: {
         text,
@@ -250,6 +253,7 @@ export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> 
         template: cmd.template,
         translateLang: settings.translateLang,
         customInstruction: settings.customInstruction,
+        fieldReply: cmd.fieldReply,
       },
       status: 'pending',
       startedAt: Date.now(),
@@ -268,10 +272,10 @@ export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> 
       turnId: turn.turnId,
       kind: cmd.kind,
       startedAt: Date.now(),
-      quoteHash,
+      quoteHash: cmd.fieldReply ? undefined : quoteHash,
     };
     d.activeRequest = req;
-    if (!d.processed.includes(quoteHash)) d.processed.push(quoteHash);
+    if (req.quoteHash && !d.processed.includes(req.quoteHash)) d.processed.push(req.quoteHash);
     await saveDialog(d); // журнал фиксируется до сетевой отправки
     return { req, messages: buildQuoteMessages(settings.systemPrompt, turn), session, timeoutSec: settings.timeoutSec };
   });
@@ -359,7 +363,7 @@ export async function retryTurn(conn: Conn, cmd: { clientId: string; turnId: str
       index === 0 && turn.quote
         ? buildQuoteMessages(settings.systemPrompt, turn)
         : buildFollowupMessages(settings.systemPrompt, branch, turn.turnId);
-    const quoteHash = turn.quote?.hash;
+    const quoteHash = turn.quote?.fieldReply ? undefined : turn.quote?.hash;
     const req: ActiveRequest = {
       requestId: randomId(),
       dialogId: d.dialogId,

@@ -34,7 +34,7 @@ function QuoteCard({ turn }: { turn: Turn }) {
   return (
     <div className="fa-quote">
       <div className="fa-quote__meta">
-        <span className="fa-chip">{templateLabel(q.template, q.translateLang)}</span>
+        <span className="fa-chip">{q.fieldReply ? 'Черновик для поля' : templateLabel(q.template, q.translateLang)}</span>
         <span className={`fa-badge fa-badge--${turn.kind}`}>{turn.kind === 'auto' ? 'авто' : 'вручную'}</span>
         <span className="fa-muted">{formatNumber(q.length)} симв.</span>
         {q.hiddenExcluded && <span className="fa-muted">скрытый текст исключён</span>}

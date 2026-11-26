@@ -211,6 +211,11 @@
 .fa-confirm p {
   margin: 0 0 8px;
 }
+.fa-field-preview {
+  display: block;
+  width: 100%;
+  margin-bottom: 8px;
+}
 
 /* ——— диалог ——— */
 .fa-history {

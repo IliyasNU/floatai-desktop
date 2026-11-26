@@ -3,6 +3,7 @@ import { clampRect, clampResize, resolveGeometry, toStored, type Rect, type Reso
 import { randomId } from '../shared/hash';
 import type { ClientCommand } from '../shared/messages';
 import { isSystemicError, type ClientState, type ServerEvent, type TemplateId } from '../shared/types';
+import { isEmptyTextField, readFieldContext, writeFieldReply } from './fieldReply';
 import { PortClient } from './port';
 import { SelectionWatcher, type SelectionSnapshot, type SnapCause } from './selection';
 import { createStore, type Store } from './store';
@@ -16,6 +17,8 @@ export interface ViewState {
   auto: { readyAt: number | null; queued: boolean; notice: string | null };
   confirmAuto: boolean;
   toast: string | null;
+  toastInHiddenWindow: boolean;
+  fieldReply: { stage: 'pick' } | { stage: 'review'; text: string; truncated: boolean } | null;
   unread: boolean;
   rect: ResolvedRect;
   opacity: number;
@@ -34,6 +37,8 @@ export class Controller {
   private disposed = false;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private opacityTimer: ReturnType<typeof setTimeout> | null = null;
+  private fieldTarget: { field: HTMLInputElement | HTMLTextAreaElement; url: string; edited: AbortController } | null = null;
+  private fieldRequest: { id: string; timer: ReturnType<typeof setTimeout>; accepted: boolean } | null = null;
 
   constructor(
     private readonly host: HTMLElement,
@@ -49,6 +54,8 @@ export class Controller {
       auto: { readyAt: null, queued: false, notice: null },
       confirmAuto: false,
       toast: null,
+      toastInHiddenWindow: false,
+      fieldReply: null,
       unread: false,
       rect: resolveGeometry(null, window.innerWidth, window.innerHeight),
       opacity: 95,
@@ -113,6 +120,7 @@ export class Controller {
 
   /** «Скрыть»: FloatAI спит — кнопки нет, автоотправка на паузе. */
   hide(): void {
+    this.cancelFieldSetup();
     this.store.set({ visible: false, snapshot: null, button: null, confirmAuto: false });
     this.scheduler.cancel();
     this.syncScheduler();
@@ -120,6 +128,7 @@ export class Controller {
   }
 
   minimize(): void {
+    this.cancelFieldSetup();
     this.store.set({ minimized: true });
     this.reportWindow();
   }
@@ -182,13 +191,110 @@ export class Controller {
   }
 
   stop(): void {
+    this.resetFieldReply();
     this.scheduler.cancel();
     this.send({ type: 'STOP' });
   }
 
   clear(): void {
+    this.resetFieldReply();
     this.scheduler.cancel();
     this.send({ type: 'CLEAR_DIALOG' });
+  }
+
+  startFieldReply(): void {
+    const s = this.store.get();
+    if (!s.server?.api.ready || s.server.site.excluded || this.isBusy() || this.fieldRequest) return;
+    this.cancelFieldSetup();
+    this.scheduler.cancel();
+    this.store.set({ fieldReply: { stage: 'pick' } });
+    document.addEventListener('click', this.onFieldClick, true);
+  }
+
+  private onFieldClick = (e: MouseEvent): void => {
+    if (!e.isTrusted || e.composedPath().includes(this.host)) return;
+    const field = e.target;
+    if (!isEmptyTextField(field)) return;
+    const s = this.store.get();
+    if (!s.server?.api.ready || s.server.site.excluded) return this.cancelFieldSetup();
+    const excerpt = readFieldContext(field, this.host, s.server.prefs.maxSelectionChars);
+    if (!excerpt.text) {
+      this.toast('Рядом с полем нет текста. Выберите другое поле.');
+      return;
+    }
+    const edited = new AbortController();
+    field.addEventListener('input', () => edited.abort(), { signal: edited.signal, once: true });
+    this.fieldTarget = { field, url: location.href, edited };
+    document.removeEventListener('click', this.onFieldClick, true);
+    this.store.set({ fieldReply: { stage: 'review', ...excerpt } });
+  };
+
+  submitFieldReply(): void {
+    const s = this.store.get();
+    const target = this.fieldTarget;
+    if (s.fieldReply?.stage !== 'review' || !target || this.isBusy() || !s.server?.api.ready || s.server.site.excluded) return;
+    if (target.edited.signal.aborted || location.href !== target.url || !isEmptyTextField(target.field)) {
+      this.cancelFieldSetup();
+      this.toast('Поле изменилось. Выберите его снова.');
+      return;
+    }
+    const id = randomId();
+    const timer = setTimeout(() => this.finishFieldReply('Ответ не получен. Проверьте историю FloatAI.'), 190_000);
+    this.fieldRequest = { id, timer, accepted: false };
+    this.awaitingAck = true;
+    const sent = this.send({
+      type: 'SUBMIT_QUOTE', kind: 'manual', clientId: id, text: s.fieldReply.text,
+      template: 'custom', hiddenExcluded: false, fieldReply: true,
+    });
+    if (!sent) {
+      this.awaitingAck = false;
+      this.finishFieldReply('Не удалось отправить запрос. Откройте FloatAI и попробуйте снова.');
+      return;
+    }
+    this.store.set({ fieldReply: null });
+    this.hide();
+  }
+
+  cancelFieldSetup(): void {
+    document.removeEventListener('click', this.onFieldClick, true);
+    if (!this.fieldRequest) {
+      this.fieldTarget?.edited.abort();
+      this.fieldTarget = null;
+    }
+    if (this.store.get().fieldReply) this.store.set({ fieldReply: null });
+  }
+
+  private resetFieldReply(): void {
+    if (this.fieldRequest) clearTimeout(this.fieldRequest.timer);
+    this.fieldRequest = null;
+    this.cancelFieldSetup();
+  }
+
+  private finishFieldReply(message: string): void {
+    this.resetFieldReply();
+    this.toast(message, true);
+  }
+
+  private applyFieldReply(st: ClientState): void {
+    const request = this.fieldRequest;
+    const target = this.fieldTarget;
+    if (!request || !target) return;
+    const turn = st.dialog.branches.flatMap((branch) => branch.turns).find((t) => t.turnId === request.id);
+    if (!turn) {
+      if (request.accepted) this.resetFieldReply();
+      return;
+    }
+    request.accepted = true;
+    if (turn.status === 'pending') return;
+    if (turn.status !== 'done' || turn.refusal || turn.truncated || !turn.answer) {
+      this.finishFieldReply(turn.error?.message ?? 'Провайдер не вернул полный черновик. Откройте FloatAI.');
+      return;
+    }
+    const wasEdited = target.edited.signal.aborted;
+    this.resetFieldReply();
+    const inserted = !wasEdited && !st.site.excluded && location.href === target.url &&
+      document.visibilityState === 'visible' && document.hasFocus() && writeFieldReply(target.field, turn.answer);
+    if (!inserted) this.toast('Черновик готов в FloatAI. Проверьте поле перед вставкой.', true);
   }
 
   // ——— автоотправка ———
@@ -264,15 +370,16 @@ export class Controller {
     }
   }
 
-  toast(message: string): void {
+  toast(message: string, toastInHiddenWindow = false): void {
     if (this.toastTimer) clearTimeout(this.toastTimer);
-    this.store.set({ toast: message });
-    this.toastTimer = setTimeout(() => this.store.set({ toast: null }), 3500);
+    this.store.set({ toast: message, toastInHiddenWindow });
+    this.toastTimer = setTimeout(() => this.store.set({ toast: null, toastInHiddenWindow: false }), 3500);
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.resetFieldReply();
     this.watcher.stop();
     this.scheduler.configure({ enabled: false, paused: true, delayMs: 2000 });
     this.port.disconnect();
@@ -335,7 +442,12 @@ export class Controller {
     if (this.disposed) return;
     if (e.type === 'STATE') this.applyState(e.state);
     else if (e.type === 'SETTLED') this.lastSettledSystemic = !e.ok && isSystemicError(e.category);
-    else if (e.type === 'NOTICE') this.toast(e.message);
+    else if (e.type === 'NOTICE') {
+      if (this.fieldRequest && e.clientId === this.fieldRequest.id) {
+        this.awaitingAck = false;
+        this.finishFieldReply(e.message);
+      } else this.toast(e.message);
+    }
   }
 
   private applyState(st: ClientState): void {
@@ -355,6 +467,7 @@ export class Controller {
       patch.button = null;
     }
     this.store.set(patch);
+    this.applyFieldReply(st);
     this.syncScheduler();
     if (wasBusy && !st.dialog.busy) {
       const systemic = this.lastSettledSystemic;
@@ -374,7 +487,7 @@ export class Controller {
 
   private onSnapshot(snap: SelectionSnapshot | null, cause: SnapCause): void {
     const s = this.store.get();
-    if (!s.visible) return;
+    if (!s.visible || s.fieldReply) return;
     this.store.set({ snapshot: snap, button: snap ? this.buttonPosition() : null });
     if (cause === 'initial') return; // уже существующее выделение не уходит автоматически
     this.scheduler.offer(
@@ -405,6 +518,7 @@ export class Controller {
   }
 
   private onPageHide(): void {
+    this.resetFieldReply();
     this.scheduler.cancel();
     if (this.port.connected) this.send({ type: 'LEAVING' });
     this.port.disconnect();

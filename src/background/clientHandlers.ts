@@ -76,7 +76,7 @@ async function handle(conn: Conn, raw: unknown): Promise<void> {
     await ensureReady();
     await dispatch(conn, parsed.data);
   } catch {
-    notice(conn, 'Внутренняя ошибка расширения — попробуйте ещё раз');
+    notice(conn, 'Внутренняя ошибка расширения — попробуйте ещё раз', 'clientId' in parsed.data ? parsed.data.clientId : undefined);
   }
 }
 

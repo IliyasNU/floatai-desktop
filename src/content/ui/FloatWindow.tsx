@@ -35,6 +35,18 @@ function WindowMenu({ s, onClose }: { s: ViewState; onClose: () => void }) {
           ))}
         </select>
       </label>
+      <button
+        type="button"
+        role="menuitem"
+        disabled={!srv?.api.ready || srv.site.excluded || srv.dialog.busy}
+        onClick={(e) => {
+          if (!e.nativeEvent.isTrusted) return;
+          ctl.startFieldReply();
+          onClose();
+        }}
+      >
+        Ответить в поле
+      </button>
       <button type="button" role="menuitem" onClick={() => (ctl.clear(), onClose())}>
         Очистить диалог
       </button>
@@ -131,6 +143,35 @@ function ResizeHandle({ s }: { s: ViewState }) {
   );
 }
 
+function FieldReplyPanel({ s }: { s: ViewState }) {
+  const ctl = useCtl();
+  const reply = s.fieldReply;
+  if (!reply) return null;
+  return (
+    <div className="fa-confirm" role="region" aria-label="Черновик для поля">
+      {reply.stage === 'pick' ? (
+        <p role="status">Нажмите на пустое текстовое поле на странице.</p>
+      ) : (
+        <>
+          <p>Этот текст будет отправлен на <b>{s.server?.api.host}</b>. FloatAI скроется и вставит черновик в поле.</p>
+          {reply.truncated && <p>Показана часть текста по действующему лимиту.</p>}
+          <textarea className="fa-input fa-field-preview" aria-label="Текст для отправки" readOnly rows={4} value={reply.text} />
+        </>
+      )}
+      <div className="fa-row">
+        {reply.stage === 'review' && (
+          <button type="button" className="fa-btn fa-btn--primary" disabled={s.server?.dialog.busy} onClick={(e) => {
+            if (e.nativeEvent.isTrusted) ctl.submitFieldReply();
+          }}>
+            Отправить и скрыть
+          </button>
+        )}
+        <button type="button" className="fa-btn" onClick={() => ctl.cancelFieldSetup()}>Отмена</button>
+      </div>
+    </div>
+  );
+}
+
 export function FloatWindow({ s, draft, onDraftChange }: { s: ViewState; draft: string; onDraftChange: (value: string) => void }) {
   const r = s.rect;
   const alpha = s.opacity / 100;
@@ -140,9 +181,13 @@ export function FloatWindow({ s, draft, onDraftChange }: { s: ViewState; draft: 
     <section className={cls} style={style} role="dialog" aria-label="FloatAI" onMouseDown={keepSelection}>
       <Header s={s} />
       <AutoBar s={s} />
-      {s.confirmAuto && <ConfirmAuto s={s} />}
-      <Messages s={s} />
-      <Composer s={s} draft={draft} onDraftChange={onDraftChange} />
+      {s.fieldReply ? <FieldReplyPanel s={s} /> : (
+        <>
+          {s.confirmAuto && <ConfirmAuto s={s} />}
+          <Messages s={s} />
+          <Composer s={s} draft={draft} onDraftChange={onDraftChange} />
+        </>
+      )}
       {!r.compact && <ResizeHandle s={s} />}
     </section>
   );
