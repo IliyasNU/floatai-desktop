@@ -6,6 +6,8 @@ import { Controller } from './controller';
 declare global {
   var __floatAI: { toggle(): void; highlightChoice(): void } | undefined;
   var __floatAIInitialChoice: Range | null | undefined;
+  /** Click mode loaded FloatAI again on the next page of a tab: keep the window hidden and say nothing. */
+  var __floatAIResume: boolean | undefined;
 }
 
 const HOST_STYLE: Record<string, string> = {
@@ -23,6 +25,8 @@ const HOST_STYLE: Record<string, string> = {
 function mount(): void {
   const initialChoice = globalThis.__floatAIInitialChoice;
   globalThis.__floatAIInitialChoice = undefined;
+  const resumed = globalThis.__floatAIResume === true;
+  globalThis.__floatAIResume = undefined;
   const host = document.createElement('floatai-root');
   // Через CSSOM, а не атрибут style: строгий CSP страницы это не блокирует.
   for (const [k, v] of Object.entries(HOST_STYLE)) host.style.setProperty(k, v, 'important');
@@ -38,7 +42,7 @@ function mount(): void {
   document.documentElement.appendChild(host);
 
   const root = createRoot(container);
-  const ctl = new Controller(host, container, initialChoice === undefined, () => {
+  const ctl = new Controller(host, container, initialChoice === undefined && !resumed, () => {
     root.unmount();
     host.remove();
     globalThis.__floatAI = undefined;

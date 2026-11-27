@@ -41,6 +41,29 @@ const PAGE = `<!doctype html>
 </body>
 </html>`;
 
+const quizPage = (body: string): string => `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Quiz</title></head>
+<body><form id="responseform" action="#">${body}</form></body></html>`;
+
+const QUIZ_PAGE_1 = quizPage(`
+<div class="que shortanswer" id="question-1">
+  <div class="info"><h3 class="no">Question <span class="qno">1</span></h3></div>
+  <div class="content"><div class="formulation">
+    <div class="qtext"><p>What is the capital of France? Write one word.</p></div>
+    <div class="ablock"><label for="q1-answer">Answer:</label> <input type="text" id="q1-answer" name="q1:1_answer"></div>
+  </div></div>
+</div>
+<a id="next-page" href="/quiz/page-2.html">Next page</a>`);
+
+const QUIZ_PAGE_2 = quizPage(`
+<div class="que numerical" id="question-2">
+  <div class="info"><h3 class="no">Question <span class="qno">2</span></h3></div>
+  <div class="content"><div class="formulation">
+    <div class="qtext"><p>Solve for x: 3x + 5 = 20.</p></div>
+    <div class="ablock"><label for="q2-answer">Answer:</label> <input type="text" id="q2-answer" name="q2:1_answer"></div>
+  </div></div>
+</div>`);
+
 export async function startMockProvider(): Promise<MockProvider> {
   const pems = selfsigned.generate([{ name: 'commonName', value: 'localhost' }], {
     days: 1,
@@ -54,6 +77,13 @@ export async function startMockProvider(): Promise<MockProvider> {
     if (req.method === 'GET' && image) {
       res.writeHead(200, { 'Content-Type': 'image/svg+xml' });
       res.end(`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="${image[1]}"/></svg>`);
+      return;
+    }
+    const quizMatch = /^\/quiz\/page-(1|2)\.html$/.exec(req.url ?? '');
+    if (req.method === 'GET' && quizMatch) {
+      // Two pages of a Moodle quiz with its questions in the HTML, as Moodle serves them.
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(quizMatch[1] === '1' ? QUIZ_PAGE_1 : QUIZ_PAGE_2);
       return;
     }
     if (req.method === 'GET' && req.url === '/fixture-glyph.svg') {

@@ -1749,3 +1749,51 @@ test('a transparent question picture reaches the model on the background it has 
     await page.close();
   }
 });
+
+test('in click mode FloatAI loads itself again on the next quiz page of the tab where the user loaded it', async () => {
+  const page = await context.newPage();
+  const other = await context.newPage();
+  const previousAnswer = provider.answer;
+  try {
+    await saveAnswerTrigger('click');
+    await page.goto(`${provider.origin}/quiz/page-1.html`);
+    await page.bringToFront();
+    // The user loads FloatAI once with the shortcut and answers the first page.
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => actionTitle(page.url())).toContain('нажмите на текст вопроса');
+    provider.answer = 'Paris';
+    await page.locator('#question-1 .qtext p').click();
+    await expect(page.locator('#q1-answer')).toHaveValue('Paris');
+
+    // Next page: no icon and no shortcut, a click on the question answers it, and the window stays hidden.
+    await page.locator('#next-page').click();
+    await page.waitForURL(/page-2/);
+    provider.answer = '5';
+    const before = chatRequests().length;
+    await page.locator('#question-2 .qtext p').click();
+    await expect(page.locator('#q2-answer')).toHaveValue('5');
+    expect(chatRequests()).toHaveLength(before + 1);
+    await expect(pageOverlays(page)).toHaveCount(0);
+
+    // A tab where the user never loaded FloatAI stays without it.
+    await other.goto(`${provider.origin}/quiz/page-2.html`);
+    await other.bringToFront();
+    await other.locator('#question-2 .qtext p').click();
+    await other.waitForTimeout(CLICK_SETTLE_WAIT);
+    await expect(other.locator('floatai-root')).toHaveCount(0);
+    await expect(other.locator('#q2-answer')).toHaveValue('');
+
+    // In selection mode the next page stays without FloatAI.
+    await saveAnswerTrigger('selection');
+    await page.bringToFront();
+    await page.goto(`${provider.origin}/quiz/page-1.html`);
+    await page.waitForTimeout(CLICK_SETTLE_WAIT);
+    await expect(page.locator('floatai-root')).toHaveCount(0);
+    expect(chatRequests()).toHaveLength(before + 1);
+  } finally {
+    provider.answer = previousAnswer;
+    await saveAnswerTrigger('selection');
+    await other.close();
+    await page.close();
+  }
+});

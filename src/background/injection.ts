@@ -1,3 +1,4 @@
+import { forgetTab, isRememberedTab, rememberTab } from './clickTabs';
 import { diag } from './diag';
 import { precheckUrl, type UnsupportedReason } from './policy';
 import { getSettings } from './settingsStore';
@@ -11,7 +12,10 @@ export const REASON_TEXT: Record<UnsupportedReason, string> = {
   blocked: 'Браузер или политика администратора не разрешают расширениям работать на этой странице.',
 };
 
-type Activation = 'toggle' | 'choice-hint';
+/** The user clicked the icon or pressed the shortcut. */
+type UserActivation = 'toggle' | 'choice-hint';
+/** `resume`: click mode loads FloatAI again on the next page of a tab, quietly. */
+type Activation = UserActivation | 'resume';
 
 /** Выполняется в изолированном мире страницы. */
 function probe(activation: Activation): { html: boolean; handled: boolean } {
@@ -20,8 +24,14 @@ function probe(activation: Activation): { html: boolean; handled: boolean } {
   if (!html) return { html, handled: false };
   if (globalThis.__floatAI) {
     if (activation === 'toggle') globalThis.__floatAI.toggle();
-    else globalThis.__floatAI.highlightChoice();
+    else if (activation === 'choice-hint') globalThis.__floatAI.highlightChoice();
     return { html, handled: true };
+  }
+  if (activation === 'resume') {
+    // Only a page with a Moodle question needs FloatAI for a click. Its window stays hidden.
+    if (!document.querySelector('.que .qtext')) return { html, handled: true };
+    globalThis.__floatAIResume = true;
+    return { html, handled: false };
   }
   // Фиксируем границы до загрузки content script. undefined — обычное открытие окна.
   if (activation === 'choice-hint') {
@@ -41,7 +51,7 @@ function classifyInjectionError(e: unknown): UnsupportedReason {
 }
 
 /** Клавиатурная команда сообщает об ошибке через подсказку значка. */
-async function explain(tabId: number, reason: UnsupportedReason, activation: Activation): Promise<void> {
+async function explain(tabId: number, reason: UnsupportedReason, activation: UserActivation): Promise<void> {
   const title = `FloatAI: ${REASON_TEXT[reason]}`;
   if (activation === 'choice-hint') {
     await chrome.action.setTitle({ tabId, title }).catch(() => undefined);
@@ -67,22 +77,31 @@ async function explain(tabId: number, reason: UnsupportedReason, activation: Act
   }
 }
 
-export async function injectInto(tabId: number, activation: Activation = 'toggle'): Promise<void> {
+/**
+ * Runs FloatAI in the tab. Returns false if the page could not be reached. A `resume` explains nothing to the user:
+ * they did not ask for it.
+ */
+export async function injectInto(tabId: number, activation: Activation = 'toggle'): Promise<boolean> {
+  const fail = async (reason: UnsupportedReason): Promise<false> => {
+    if (activation !== 'resume') await explain(tabId, reason, activation);
+    return false;
+  };
   try {
     const [res] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, func: probe, args: [activation] });
     const r = res?.result;
-    if (!r || !res.documentId) return explain(tabId, 'blocked', activation);
-    if (!r.html) return explain(tabId, 'doctype', activation);
-    if (r.handled) return;
+    if (!r || !res.documentId) return fail('blocked');
+    if (!r.html) return fail('doctype');
+    if (r.handled) return true;
     await chrome.scripting.executeScript({ target: { tabId, documentIds: [res.documentId] }, files: ['content.js'] });
+    return true;
   } catch (e) {
-    diag({ event: 'inject_error' });
-    return explain(tabId, classifyInjectionError(e), activation);
+    if (activation !== 'resume') diag({ event: 'inject_error' });
+    return fail(classifyInjectionError(e));
   }
 }
 
 /** Значок или команда Chrome предоставляют доступ к текущей вкладке через activeTab. */
-export async function activateTab(tab: chrome.tabs.Tab, activation: Activation): Promise<void> {
+export async function activateTab(tab: chrome.tabs.Tab, activation: UserActivation): Promise<void> {
   const tabId = tab.id;
   if (tabId === undefined) return;
   try {
@@ -95,4 +114,23 @@ export async function activateTab(tab: chrome.tabs.Tab, activation: Activation):
   const pre = precheckUrl(tab.url, settings.exclusions);
   if (pre) return explain(tabId, pre, activation);
   await injectInto(tabId, activation);
+  // In click mode FloatAI loads itself again on the next quiz pages of this tab: see `resumeClickMode`.
+  await rememberTab(tabId);
+}
+
+/**
+ * A tab finished loading a page. In click mode, if the user loaded FloatAI in this tab before, FloatAI loads again on a
+ * page with a Moodle question and keeps its window hidden, so a click on the next quiz page works right away.
+ * Chrome keeps the page access from the icon or shortcut while the tab stays on the same site. Once it is gone,
+ * the tab is forgotten, and the user loads FloatAI again.
+ */
+export async function resumeClickMode(tabId: number): Promise<void> {
+  if (!(await isRememberedTab(tabId))) return;
+  const settings = await getSettings();
+  if (settings.answerTrigger !== 'click') return;
+  // Chrome gives the address only to an extension that may access the page.
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (!tab?.url) return forgetTab(tabId);
+  if (precheckUrl(tab.url, settings.exclusions)) return;
+  if (!(await injectInto(tabId, 'resume'))) await forgetTab(tabId);
 }

@@ -1,6 +1,7 @@
 import { onConnect } from './clientHandlers';
 import { deleteDialogsForTab } from './dialogStore';
-import { activateTab, injectInto } from './injection';
+import { forgetTab } from './clickTabs';
+import { activateTab, injectInto, resumeClickMode } from './injection';
 import { onMessage } from './optionsHandlers';
 import { removeAutoForTab, setAuto } from './policy';
 import { abortDocument, abortHost, connections } from './runtime';
@@ -46,8 +47,14 @@ chrome.permissions.onAdded.addListener(() => {
   void broadcastAll();
 });
 
+// Click mode: the next quiz page of a tab where the user loaded FloatAI gets it again.
+chrome.tabs.onUpdated.addListener((tabId, info) => {
+  if (info.status === 'complete') void resumeClickMode(tabId);
+});
+
 chrome.tabs.onRemoved.addListener((tabId) => {
   void (async () => {
+    await forgetTab(tabId);
     for (const c of [...connections.values()]) {
       if (c.tabId === tabId) {
         abortDocument(c.documentId, 'left');
