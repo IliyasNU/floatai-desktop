@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { questionTarget, selectedQuestion } from '../../src/content/fieldReply';
+import { clickedQuestion, questionTarget, selectedQuestion } from '../../src/content/fieldReply';
+import { isInteractive } from '../../src/content/questionClick';
 
 // jsdom has no layout: every element outside a `hidden` subtree gets one box.
 beforeEach(() => {
@@ -134,5 +135,48 @@ describe('selectedQuestion', () => {
   it('returns none outside every question', () => {
     const text = textOf('#outside');
     expect(selectedQuestion(rangeOver(text, 0, text, 4))).toEqual({ kind: 'none' });
+  });
+});
+
+describe('clickedQuestion', () => {
+  it('names the question whose text was clicked', () => {
+    render(question('q1', '<input type="text">', 'What is the <b id="word">capital</b> of France?'), question('q2', '<input type="number">'));
+    expect(clickedQuestion(el('#word'))).toEqual({ kind: 'question', question: el('#q1') });
+    expect(clickedQuestion(el('#q2 .qtext p'))).toEqual({ kind: 'question', question: el('#q2') });
+  });
+
+  it('returns none outside the question text', () => {
+    render(question('q1', '<input type="text" id="a1">'));
+    for (const selector of ['#outside', '#q1 .info', '#q1 .answer', '#a1']) expect(clickedQuestion(el(selector))).toEqual({ kind: 'none' });
+    document.body.insertAdjacentHTML('beforeend', '<div class="qtext"><p id="loose">Not in a question</p></div>');
+    expect(clickedQuestion(el('#loose'))).toEqual({ kind: 'none' });
+  });
+
+  it('refuses a question with several texts or a nested question', () => {
+    render(
+      `<div class="que" id="q1"><div class="qtext"><p id="first">Part one</p></div><div class="qtext"><p>Part two</p></div></div>`,
+      `<div class="que" id="q2"><div class="qtext"><p id="outer">Outer text</p>${question('q3', '<input type="text">')}</div></div>`,
+    );
+    for (const selector of ['#first', '#outer', '#q3 .qtext p']) {
+      expect(clickedQuestion(el(selector))).toMatchObject({ kind: 'error', message: expect.stringContaining('структура неоднозначна') });
+    }
+  });
+});
+
+describe('isInteractive', () => {
+  it('treats links, buttons, controls, labels and widgets as the page’s own clicks', () => {
+    document.body.innerHTML = `<div class="qtext">
+      <p id="plain">Plain <b id="bold">text</b> <img id="picture" alt=""></p>
+      <a href="#x"><span id="in-link">link</span></a> <button><span id="in-button">button</span></button>
+      <label><span id="in-label">label</span></label> <input id="box"> <select id="list"><option>1</option></select>
+      <span role="button" id="widget">widget</span> <span tabindex="0" id="focusable">formula</span>
+      <span contenteditable="true" id="editable">edit</span> <details><summary id="summary">more</summary></details>
+      <span tabindex="-1" id="script-focus">script focus</span> <a id="anchor">anchor without href</a>
+      <span style="cursor: pointer" id="pointer">clickable</span>
+    </div>`;
+    for (const id of ['in-link', 'in-button', 'in-label', 'box', 'list', 'widget', 'focusable', 'editable', 'summary', 'pointer']) {
+      expect(isInteractive(el(`#${id}`)), id).toBe(true);
+    }
+    for (const id of ['plain', 'bold', 'picture', 'script-focus', 'anchor']) expect(isInteractive(el(`#${id}`)), id).toBe(false);
   });
 });

@@ -154,6 +154,21 @@ export function selectedQuestion(range: Range): SelectedQuestion {
   return { kind: 'question', question };
 }
 
+/**
+ * The Moodle question whose text was clicked. `none` means the click is outside the text of every question.
+ * FloatAI sends the first `.qtext` of a question, so several texts or a nested question make the target unclear.
+ */
+export function clickedQuestion(target: Element): SelectedQuestion {
+  const condition = target.closest(CONDITION);
+  const question = condition?.closest(QUESTION);
+  if (!condition || !question) return { kind: 'none' };
+  const nested = target.closest(QUESTION) !== question || !!question.querySelector(QUESTION) || !!question.parentElement?.closest(QUESTION);
+  if (nested || question.querySelectorAll(CONDITION).length !== 1) {
+    return { kind: 'error', message: 'Не удалось определить условие вопроса: структура неоднозначна. Выберите ответ вручную' };
+  }
+  return { kind: 'question', question };
+}
+
 export type QuestionTarget =
   | { kind: 'unsupported' }
   | { kind: 'field'; field: TextField }

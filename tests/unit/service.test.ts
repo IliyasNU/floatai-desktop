@@ -160,6 +160,30 @@ describe('worker: путь запроса', () => {
     expect(lastState(conn.events).prefs.answerTrigger).toBe('selection');
   });
 
+  it('refuses a click request when click mode is off and tells the page the current mode', async () => {
+    const conn = newConn();
+    const click = { ...quote('Which planet is red?'), template: 'custom' as const, choiceHint: 'question' as const, trigger: 'click' as const };
+    await submitQuote(conn, click);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(conn.events.at(-2)).toEqual({ type: 'NOTICE', message: 'Режим «По клику» выключен в настройках', clientId: click.clientId });
+    expect(lastState(conn.events).prefs.answerTrigger).toBe('selection');
+
+    await saveSettings({ answerTrigger: 'click' });
+    // A click answers a question. Text picked from a selection or a box without a question is not a click request.
+    await submitQuote(conn, { ...click, clientId: 'client-click-hint', choiceHint: true });
+    await submitQuote(conn, { ...quote('Draft a reply'), template: 'custom', fieldReply: true, trigger: 'click' });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(conn.events.slice(-2)).toEqual([
+      expect.objectContaining({ type: 'NOTICE', message: 'Некорректное действие для выделенного текста' }),
+      expect.objectContaining({ type: 'NOTICE', message: 'Некорректное действие для выделенного текста' }),
+    ]);
+
+    await submitQuote(conn, { ...click, clientId: 'client-click-ok' });
+    await vi.waitFor(() => expect(lastState(conn.events).dialog.busy).toBe(false));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(lastState(conn.events).dialog.branches[0]?.turns[0]).toMatchObject({ turnId: 'client-click-ok', quote: { choiceHint: 'question' } });
+  });
+
   it('без разрешения на хост API запрос не уходит, пользователь видит действие', async () => {
     const env = installFakeChrome({ permission: false });
     await saveApi({ baseUrl: 'https://api.example.com/v1', model: 'test-model', apiKey: 'sk-secret-key-123' });

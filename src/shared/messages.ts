@@ -39,6 +39,7 @@ export const ClientCommandSchema = z.discriminatedUnion('type', [
     fieldReply: z.union([z.literal(true), z.literal('mixed')]).optional(),
     fieldAnswer: z.enum(['text', 'number']).optional(),
     choiceHint: z.union([z.literal(true), z.literal('question'), z.literal('multiple')]).optional(),
+    trigger: z.literal('click').optional(),
   }),
   z.object({ type: z.literal('SUBMIT_FOLLOWUP'), clientId: id, text: z.string().min(1).max(QUESTION_MAX_CHARS * 2) }),
   z.object({ type: z.literal('RETRY'), clientId: id, turnId: id }),

@@ -45,6 +45,16 @@ In a Moodle quiz, select a question or just a few words from it and press **Ctrl
 
 FloatAI sends the question text, its choices, and their images. A picture choice stays linked to its own radio button. FloatAI leaves out the quiz navigation, the question number and status, buttons, other questions, and answers already given. Nothing is sent if the selection covers two questions, the question has more than one answer box or group of choices, or an answer is already chosen. If you pick an answer or type in the box before the reply arrives, even if you delete it again, FloatAI leaves the question alone. The same happens if Moodle replaces the question. The reply stays in the FloatAI chat, and anything you select while you wait stays selected. Hover over the FloatAI toolbar icon to check the result. Questions with several checkboxes are not supported yet.
 
+## Answer a Moodle question with a click
+
+In FloatAI settings, under **Режим ответа на вопрос** (answer mode), choose **По клику** (by click) and click **Сохранить**. The default mode is **По выделению** (by selection), which works as described above.
+
+Open the quiz page and click the FloatAI icon or press the shortcut once, so FloatAI runs on that page. Then click the text of a question. FloatAI finds that question and sends its text, choices, and images. It answers just like the shortcut: it checks the suggested radio button or checkboxes, or puts the answer into the only empty box. The window hides, and FloatAI never submits the form. Click the next question to answer it.
+
+Only a plain click on the question text counts. Links, buttons, answer choices, boxes, the FloatAI window, and other clickable parts of the page work as usual and send nothing. A double click or selecting text with the mouse sends nothing either. FloatAI waits half a second after a click to tell it from a double click. One click sends at most one request. While a reply is pending, more clicks only show **Дождитесь текущего ответа** (wait for the current reply) in the toolbar icon title.
+
+If FloatAI can't tell what to fill, the toolbar icon title says why and nothing is sent. This happens when the question has several boxes or groups of choices, is already answered, or has more than one question text. When the reply arrives, the same checks as for the shortcut apply. If you changed the answer, Moodle replaced the question, or the tab is inactive, FloatAI leaves the question alone and keeps the reply in the chat. The shortcut, the chat, and other sites work the same in both modes.
+
 ## Use images from the page
 
 Choose a model that accepts images. Select the text and images together, then click **Спросить FloatAI** or press **Ctrl+Shift+2** for multiple choice. FloatAI sends up to eight loaded images from your selection. When the answer is an image inside a radio label, FloatAI checks that option.
@@ -66,7 +76,7 @@ The indicator and pause button stay visible when the window is minimized. Leavin
 ## Data and permissions
 
 - A new selection sends the selected passage, the chosen template, and your system prompt. A follow-up also sends a limited amount of context from the current thread.
-- A field reply sends the text shown in the preview. A Moodle answer from the shortcut sends the text, choices, and images of the selected question.
+- A field reply sends the text shown in the preview. A Moodle answer from the shortcut or a click sends the text, choices, and images of that one question.
 - Requests use the provider you configured and exclude the page URL, title, cookies, and clipboard contents. Other page text goes only as described above.
 - Settings and window layout stay on your device. The API key and chat history are kept for the browser session. The key is available only to trusted extension code and is cleared when you change the API address.
 - FloatAI gets temporary page access when you click its icon or use the answer shortcut. The API host permission is requested separately when you configure the provider.

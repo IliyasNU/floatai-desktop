@@ -1204,3 +1204,455 @@ test('a late choice reply skips a question the user answered or the page replace
     await page.close();
   }
 });
+
+// ——— Click mode ———
+
+/** Longer than the wait click mode keeps for a possible double click. */
+const CLICK_SETTLE_WAIT = 900;
+
+async function savedAnswerTrigger(): Promise<string | undefined> {
+  return sw.evaluate(async () => ((await chrome.storage.local.get('settings')).settings as { answerTrigger?: string } | undefined)?.answerTrigger);
+}
+
+/** Chat requests only: the settings page also asks the mock for its model list. */
+const chatRequests = () => provider.requests.filter(({ path }) => path === '/v1/chat/completions');
+
+/**
+ * Saves the answer mode with the settings page message, so open windows get it at once.
+ * Sent from a small extension page, because the settings page itself loads the model list.
+ */
+async function saveAnswerTrigger(trigger: 'selection' | 'click'): Promise<void> {
+  const options = await context.newPage();
+  try {
+    await options.goto(`chrome-extension://${extensionId}/explain.html`);
+    const result = await options.evaluate(
+      (answerTrigger) => chrome.runtime.sendMessage({ type: 'OPT_SAVE_SETTINGS', settings: { answerTrigger } }),
+      trigger,
+    );
+    expect(result).toMatchObject({ ok: true, view: { settings: { answerTrigger: trigger } } });
+  } finally {
+    await options.close();
+  }
+}
+
+/** Loads FloatAI as the toolbar icon does, waits for the worker state, then hides the chat. */
+async function loadFloatAIHidden(page: Page): Promise<void> {
+  await page.bringToFront();
+  await toggleFloatWindow(page);
+  await expect(page.locator('.fa-hint')).toContainText('Выделите текст');
+  await toggleFloatWindow(page);
+  await expect(pageOverlays(page)).toHaveCount(0);
+}
+
+const conditionText = (page: Page, question: string) => page.locator(`#${question} .qtext p`).first();
+
+async function resetActionTitle(url: string): Promise<void> {
+  await sw.evaluate(async (pageUrl) => {
+    const tab = (await chrome.tabs.query({ active: true })).find((candidate) => candidate.url === pageUrl);
+    await chrome.action.setTitle({ tabId: tab?.id, title: 'FloatAI' });
+  }, url);
+}
+
+async function addPrimesQuestion(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.querySelector('#responseform')!.insertAdjacentHTML('beforeend', `
+      <div class="que multichoice" id="question-primes">
+        <div class="qtext"><p>Which numbers are prime?</p></div>
+        <div class="answer">
+          <div><input type="checkbox" id="prime-2" name="q4:1_choice0" aria-labelledby="label-2"><div id="label-2">a. 2</div></div>
+          <div><input type="checkbox" id="prime-4" name="q4:1_choice1" aria-labelledby="label-4"><div id="label-4">b. 4</div></div>
+          <div><input type="checkbox" id="prime-5" name="q4:1_choice2" aria-labelledby="label-5"><div id="label-5">c. 5</div></div>
+        </div>
+      </div>`);
+  });
+}
+
+test('the settings page switches the answer mode and an open quiz follows it', async () => {
+  const page = await context.newPage();
+  const options = await context.newPage();
+  const previousAnswer = provider.answer;
+  try {
+    expect(await savedAnswerTrigger()).not.toBe('click');
+    await openMoodleQuiz(page);
+    await loadFloatAIHidden(page);
+    const before = chatRequests().length;
+    // Selection mode leaves clicks on the page alone.
+    await conditionText(page, 'question-1').click();
+    await page.waitForTimeout(CLICK_SETTLE_WAIT);
+    expect(chatRequests()).toHaveLength(before);
+
+    await options.goto(`chrome-extension://${extensionId}/options.html`);
+    const bySelection = options.getByRole('radio', { name: /^По выделению/ });
+    const byClick = options.getByRole('radio', { name: /^По клику/ });
+    await expect(options.getByRole('group', { name: 'Режим ответа на вопрос' })).toBeVisible();
+    await expect(bySelection).toBeChecked();
+    await expect(byClick).not.toBeChecked();
+    await byClick.check();
+    await options.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    await expect(options.getByText('Настройки сохранены')).toBeVisible();
+    expect(await savedAnswerTrigger()).toBe('click');
+
+    // The open quiz gets the new mode without a reload.
+    await page.bringToFront();
+    provider.answer = 'Paris';
+    await conditionText(page, 'question-1').click();
+    await expect(page.locator('#q1-answer')).toHaveValue('Paris');
+    await expect.poll(() => actionTitle(page.url())).toContain('Ответ вставлен в поле');
+    expect(chatRequests()).toHaveLength(before + 1);
+    const content = chatRequests().at(-1)?.body.messages?.find(({ role }) => role === 'user')?.content;
+    expect(quotedText(content)).toBe('What is the capital of France? Write one word.');
+
+    await options.bringToFront();
+    await options.reload();
+    await expect(byClick).toBeChecked();
+    await bySelection.check();
+    await options.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    await expect(options.getByText('Настройки сохранены')).toBeVisible();
+    expect(await savedAnswerTrigger()).toBe('selection');
+
+    await page.bringToFront();
+    await conditionText(page, 'question-2').click();
+    await page.waitForTimeout(CLICK_SETTLE_WAIT);
+    expect(chatRequests()).toHaveLength(before + 1);
+    await expect(page.locator('#q2-answer')).toHaveValue('');
+  } finally {
+    provider.answer = previousAnswer;
+    await saveAnswerTrigger('selection');
+    await options.close();
+    await page.close();
+  }
+});
+
+test('a click on a question text answers that question: box, radio, checkboxes and pictures', async () => {
+  const page = await context.newPage();
+  const previousAnswer = provider.answer;
+  try {
+    await saveAnswerTrigger('click');
+    await openMoodleQuiz(page);
+    await addPrimesQuestion(page);
+    await page.evaluate(async () => {
+      document.querySelector('#responseform')!.insertAdjacentHTML('beforeend', `
+        <div class="que multichoice" id="question-squares">
+          <div class="info">Question 5 <img src="/fixture-yellow.svg" alt=""></div>
+          <div class="qtext"><p id="squares-prompt">Which square is blue?</p></div>
+          <div class="ablock"><div class="answer">
+            <div class="r0">
+              <input type="radio" name="q5:1_answer" value="0" id="square-red" aria-labelledby="square-red-label">
+              <div id="square-red-label"><span class="answernumber">a. </span><img src="/fixture-red.svg" alt=""></div>
+            </div>
+            <div class="r1">
+              <input type="radio" name="q5:1_answer" value="1" id="square-blue" aria-labelledby="square-blue-label">
+              <div id="square-blue-label"><span class="answernumber">b. </span><img src="/fixture-blue.svg" alt=""></div>
+            </div>
+          </div></div>
+        </div>`);
+      await Promise.all(Array.from(document.images, (image) => image.decode().catch(() => undefined)));
+    });
+    await loadFloatAIHidden(page);
+    const form = page.locator('#responseform');
+    const before = provider.requests.length;
+
+    provider.answer = '5';
+    await conditionText(page, 'question-2').click();
+    await expect(page.locator('#q2-answer')).toHaveValue('5');
+    await expect.poll(() => actionTitle(page.url())).toContain('Ответ вставлен в поле');
+
+    provider.answer = '{"answer":1}';
+    await conditionText(page, 'question-planet').click();
+    await expect(page.locator('#q3-mars')).toBeChecked();
+    await expect(page.locator('#q3-venus')).not.toBeChecked();
+    await expect.poll(() => actionTitle(page.url())).toContain('Вариант отмечен на странице');
+
+    provider.answer = '{"answers":[1,3]}';
+    await conditionText(page, 'question-primes').click();
+    await expect(page.locator('#prime-2')).toBeChecked();
+    await expect(page.locator('#prime-5')).toBeChecked();
+    await expect(page.locator('#prime-4')).not.toBeChecked();
+
+    provider.answer = '{"answer":"[Изображение 2]"}';
+    await conditionText(page, 'question-squares').click();
+    await expect(page.locator('#square-blue')).toBeChecked();
+    await expect(page.locator('#square-red')).not.toBeChecked();
+
+    provider.answer = 'Paris';
+    await conditionText(page, 'question-1').click();
+    await expect(page.locator('#q1-answer')).toHaveValue('Paris');
+
+    expect(provider.requests).toHaveLength(before + 5);
+    expect(quotedText(userContent(before))).toBe('Solve for x: 3x + 5 = 20.');
+    expect(userContent(before)).toContain('Поле принимает только число');
+    expect(quotedText(userContent(before + 1))).toBe('Which planet is known as the Red Planet?\n\nВарианты ответа:\nВариант 1: a. Mars\nВариант 2: b. Venus');
+    expect(quotedText(userContent(before + 2))).toContain('Вариант 3: c. 5');
+    const squares = userContent(before + 3);
+    expect(squares).toEqual([
+      { type: 'text', text: expect.stringContaining('номером выбранного варианта') },
+      { type: 'text', text: '[Изображение 1]' },
+      { type: 'image_url', image_url: { url: expect.stringMatching(/^data:image\/webp;base64,/) } },
+      { type: 'text', text: '[Изображение 2]' },
+      { type: 'image_url', image_url: { url: expect.stringMatching(/^data:image\/webp;base64,/) } },
+    ]);
+    expect(quotedText(squares)).toBe('Which square is blue?\n\nВарианты ответа:\nВариант 1: a. [Изображение 1]\nВариант 2: b. [Изображение 2]');
+    expect(quotedText(userContent(before + 4))).toBe('What is the capital of France? Write one word.');
+    expect(JSON.stringify(provider.requests.slice(before).map(({ body }) => body.messages)))
+      .not.toMatch(/Quiz navigation|Question \d|Not yet answered|Marked out|Select one|Clear my choice|ATTEMPT-4242|fixture-/);
+    await expect(form).toHaveAttribute('data-events', [
+      'input:q2-answer change:q2-answer', 'input:q3-mars change:q3-mars', 'input:prime-2 change:prime-2 input:prime-5 change:prime-5',
+      'input:square-blue change:square-blue', 'input:q1-answer change:q1-answer',
+    ].join(' '));
+    expect(await form.getAttribute('data-submitted')).toBeNull();
+    await expect(pageOverlays(page)).toHaveCount(0);
+  } finally {
+    provider.answer = previousAnswer;
+    await saveAnswerTrigger('selection');
+    await page.close();
+  }
+});
+
+test('in click mode links, buttons, choices, fields, double clicks and drags keep their own action', async () => {
+  const page = await context.newPage();
+  const previousAnswer = provider.answer;
+  try {
+    await saveAnswerTrigger('click');
+    await openMoodleQuiz(page);
+    await page.evaluate(() => {
+      document.querySelector('#question-2 .qtext')!.insertAdjacentHTML('beforeend', `
+        <p id="extras">See <a id="q-link" href="#hint">the hint</a>, <button type="button" id="q-button">Show more</button>
+          <span role="button" id="q-widget">Expand</span> <span id="q-script" style="cursor: pointer">Zoom</span></p>`);
+      for (const id of ['q-button', 'q-widget', 'q-script']) {
+        document.getElementById(id)!.addEventListener('click', (event) => { (event.currentTarget as HTMLElement).dataset.clicked = 'yes'; });
+      }
+    });
+    await loadFloatAIHidden(page);
+    await resetActionTitle(page.url());
+    const before = provider.requests.length;
+
+    await page.locator('#q-link').click();
+    await expect(page).toHaveURL(/#hint$/);
+    for (const id of ['#q-button', '#q-widget', '#q-script']) {
+      await page.locator(id).click();
+      await expect(page.locator(id)).toHaveAttribute('data-clicked', 'yes');
+    }
+    await page.locator('#q1-answer').click();
+    await expect(page.locator('#q1-answer')).toBeFocused();
+    await page.locator('#q3-venus').click();
+    await expect(page.locator('#q3-venus')).toBeChecked();
+    await page.locator('#question-1 .info .state').click();
+    await page.locator('#mod_quiz_navblock a').first().click();
+    await page.locator('#p1').click();
+
+    // A double click selects a word, a drag selects text, and the next click only clears that selection.
+    await conditionText(page, 'question-2').dblclick();
+    expect(await selectedText(page)).not.toBe('');
+    const box = (await conditionText(page, 'question-2').boundingBox())!;
+    await page.mouse.move(box.x + 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 60, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+    expect(await selectedText(page)).not.toBe('');
+    await conditionText(page, 'question-2').click();
+    expect(await selectedText(page)).toBe('');
+
+    // Clicks inside the FloatAI window are its own.
+    await toggleFloatWindow(page);
+    await page.locator('.fa-title').click();
+    await toggleFloatWindow(page);
+
+    await page.waitForTimeout(CLICK_SETTLE_WAIT);
+    expect(provider.requests).toHaveLength(before);
+    expect(await actionTitle(page.url())).toBe('FloatAI');
+    await expect(page.locator('#q2-answer')).toHaveValue('');
+
+    // A plain click on the same text still answers.
+    provider.answer = '5';
+    await conditionText(page, 'question-2').click();
+    await expect(page.locator('#q2-answer')).toHaveValue('5');
+    expect(provider.requests).toHaveLength(before + 1);
+    expect(await page.locator('#responseform').getAttribute('data-submitted')).toBeNull();
+  } finally {
+    provider.answer = previousAnswer;
+    await saveAnswerTrigger('selection');
+    await page.close();
+  }
+});
+
+test('in click mode repeated clicks wait for the reply, and a changed answer or question is left alone', async () => {
+  const page = await context.newPage();
+  const previousAnswer = provider.answer;
+  const previousDelay = provider.delayMs;
+  try {
+    await saveAnswerTrigger('click');
+    await openMoodleQuiz(page);
+    await loadFloatAIHidden(page);
+    let before = provider.requests.length;
+
+    // One request, however often the user clicks while it runs.
+    provider.answer = 'Paris';
+    provider.delayMs = 3000;
+    await conditionText(page, 'question-1').click();
+    await expect.poll(() => provider.requests.length).toBe(before + 1);
+    await conditionText(page, 'question-1').click();
+    await page.waitForTimeout(600);
+    await conditionText(page, 'question-2').click();
+    await expect.poll(() => actionTitle(page.url())).toContain('Дождитесь текущего ответа');
+    await expect(page.locator('#q1-answer')).toHaveValue('Paris', { timeout: 8000 });
+    await expect(page.locator('#q2-answer')).toHaveValue('');
+    expect(provider.requests).toHaveLength(before + 1);
+
+    // Typing in the box while waiting wins, even if the text is erased.
+    provider.answer = '5';
+    provider.delayMs = 1500;
+    before = provider.requests.length;
+    await conditionText(page, 'question-2').click();
+    await expect.poll(() => provider.requests.length).toBe(before + 1);
+    const number = page.locator('#q2-answer');
+    await number.pressSequentially('7');
+    await number.press('Backspace');
+    await expect.poll(() => actionTitle(page.url()), { timeout: 8000 }).toContain('Поле изменено вручную');
+    await expect(number).toHaveValue('');
+
+    // A choice the user picks while waiting wins.
+    provider.answer = '{"answer":1}';
+    before = provider.requests.length;
+    await conditionText(page, 'question-planet').click();
+    await expect.poll(() => provider.requests.length).toBe(before + 1);
+    await page.locator('#q3-venus').check();
+    await expect.poll(() => actionTitle(page.url()), { timeout: 8000 }).toContain('Ответ изменён вручную');
+    await expect(page.locator('#q3-venus')).toBeChecked();
+    await expect(page.locator('#q3-mars')).not.toBeChecked();
+
+    // A question Moodle re-renders while waiting is left alone, and the reply stays in the chat.
+    await openMoodleQuiz(page);
+    await loadFloatAIHidden(page);
+    before = provider.requests.length;
+    await conditionText(page, 'question-planet').click();
+    await expect.poll(() => provider.requests.length).toBe(before + 1);
+    await page.evaluate(() => {
+      const question = document.querySelector('#question-planet')!;
+      question.replaceWith(question.cloneNode(true));
+    });
+    await expect.poll(() => actionTitle(page.url()), { timeout: 8000 }).toContain('Вопрос на странице изменился');
+    await expect(page.locator('#q3-mars')).not.toBeChecked();
+    await expect(page.locator('#q3-venus')).not.toBeChecked();
+    expect(await page.locator('#responseform').getAttribute('data-submitted')).toBeNull();
+    await toggleFloatWindow(page);
+    await expect(page.locator('.fa-md').last()).toContainText('Вариант 1: a. Mars');
+  } finally {
+    provider.answer = previousAnswer;
+    provider.delayMs = previousDelay;
+    await saveAnswerTrigger('selection');
+    await page.close();
+  }
+});
+
+test('in click mode an unclear question is reported and nothing is sent', async () => {
+  const page = await context.newPage();
+  try {
+    await saveAnswerTrigger('click');
+    await openMoodleQuiz(page);
+    await page.evaluate(() => {
+      document.querySelector('#responseform')!.insertAdjacentHTML('beforeend', `
+        <div class="que multianswer" id="question-boxes">
+          <div class="qtext"><p>Name two primary colors.</p></div>
+          <div class="ablock"><input type="text" id="first-color"> <input type="text" id="second-color"></div>
+        </div>
+        <div class="que multianswer" id="question-groups">
+          <div class="qtext"><p>Pick a color and a shape.</p></div>
+          <div class="ablock">
+            <label><input type="radio" name="q6:color"> Red</label> <label><input type="radio" name="q6:color"> Blue</label>
+            <label><input type="radio" name="q6:shape"> Circle</label> <label><input type="radio" name="q6:shape"> Square</label>
+          </div>
+        </div>
+        <div class="que match" id="question-menu">
+          <div class="qtext"><p>Match the capital.</p></div>
+          <div class="ablock"><select id="capital-menu"><option>Paris</option><option>Rome</option></select></div>
+        </div>
+        <div class="que essay" id="question-parts">
+          <div class="qtext"><p>Part one of the task.</p></div>
+          <div class="qtext"><p>Part two of the task.</p></div>
+          <div class="ablock"><input type="text" id="parts-answer"></div>
+        </div>`);
+      document.querySelector<HTMLInputElement>('#q3-mars')!.checked = true;
+    });
+    await loadFloatAIHidden(page);
+    const before = provider.requests.length;
+    const cases: Array<[string, string]> = [
+      ['question-boxes', 'несколько полей'],
+      ['question-groups', 'несколько групп'],
+      ['question-menu', 'нет поля или вариантов'],
+      ['question-parts', 'структура неоднозначна'],
+      ['question-planet', 'Вариант уже выбран'],
+    ];
+    for (const [question, reason] of cases) {
+      await conditionText(page, question).click();
+      await expect.poll(() => actionTitle(page.url())).toContain(reason);
+    }
+    expect(provider.requests).toHaveLength(before);
+    for (const id of ['#first-color', '#second-color', '#parts-answer']) await expect(page.locator(id)).toHaveValue('');
+    await expect(pageOverlays(page)).toHaveCount(0);
+  } finally {
+    await saveAnswerTrigger('selection');
+    await page.close();
+  }
+});
+
+test('a page that still holds click mode after it was turned off sends nothing', async () => {
+  const page = await context.newPage();
+  try {
+    await saveAnswerTrigger('click');
+    await openMoodleQuiz(page);
+    await loadFloatAIHidden(page);
+    // Saved without a broadcast, as when the page's port slept through the change.
+    await sw.evaluate(async () => {
+      const { settings } = await chrome.storage.local.get('settings');
+      await chrome.storage.local.set({ settings: { ...(settings as object), answerTrigger: 'selection' } });
+    });
+    const before = provider.requests.length;
+    await conditionText(page, 'question-1').click();
+    await expect.poll(() => actionTitle(page.url())).toContain('Режим «По клику» выключен');
+    expect(provider.requests).toHaveLength(before);
+
+    // The refusal brought the current mode, so the next click stays the page's own.
+    await resetActionTitle(page.url());
+    await conditionText(page, 'question-2').click();
+    await page.waitForTimeout(CLICK_SETTLE_WAIT);
+    expect(await actionTitle(page.url())).toBe('FloatAI');
+    expect(provider.requests).toHaveLength(before);
+    await expect(page.locator('#q1-answer')).toHaveValue('');
+    await expect(page.locator('#q2-answer')).toHaveValue('');
+  } finally {
+    await saveAnswerTrigger('selection');
+    await page.close();
+  }
+});
+
+test('click mode keeps the shortcut, the chat and other sites working as before', async () => {
+  const page = await context.newPage();
+  const previousAnswer = provider.answer;
+  try {
+    await saveAnswerTrigger('click');
+    // A regular page: clicks do nothing, and the chat answers a selection.
+    await page.goto(provider.pageUrl);
+    await loadFloatAIHidden(page);
+    const before = provider.requests.length;
+    await page.locator('#p1').click();
+    await page.waitForTimeout(CLICK_SETTLE_WAIT);
+    expect(provider.requests).toHaveLength(before);
+    await toggleFloatWindow(page);
+    await selectContents(page, '#p2');
+    await page.getByRole('button', { name: 'Спросить FloatAI', exact: true }).click();
+    await expect(page.locator('.fa-md').last()).toContainText('Ответ мок-провайдера');
+    expect(provider.requests).toHaveLength(before + 1);
+
+    // On Moodle the shortcut still answers from a selection.
+    await openMoodleQuiz(page);
+    await selectWords(page, '#question-planet .qtext p', 'Red Planet');
+    provider.answer = '{"answer":2}';
+    await invokeAnswerShortcut(page.url());
+    await expect(page.locator('#q3-venus')).toBeChecked();
+    expect(provider.requests).toHaveLength(before + 2);
+  } finally {
+    provider.answer = previousAnswer;
+    await saveAnswerTrigger('selection');
+    await page.close();
+  }
+});

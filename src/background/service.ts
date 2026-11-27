@@ -218,6 +218,8 @@ export interface QuoteCommand {
   fieldReply?: FieldReplyKind;
   fieldAnswer?: FieldAnswerKind;
   choiceHint?: ChoiceHintKind;
+  /** Set when a click on a Moodle question started the request. */
+  trigger?: 'click';
 }
 
 export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> {
@@ -234,6 +236,15 @@ export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> 
   const pageAction = cmd.fieldReply || cmd.choiceHint;
   if ((pageAction && cmd.kind !== 'manual') || (cmd.fieldReply && cmd.choiceHint) || (cmd.fieldAnswer && !cmd.fieldReply)) {
     return reject('Некорректное действие для выделенного текста');
+  }
+  if (cmd.trigger === 'click') {
+    // A click answers one Moodle question: its box or its numbered choices.
+    if (cmd.choiceHint === true || (!cmd.choiceHint && !cmd.fieldAnswer)) return reject('Некорректное действие для выделенного текста');
+    // A page whose port slept may still hold the old mode. Refuse, then send it the current one.
+    if (settings.answerTrigger !== 'click') {
+      reject('Режим «По клику» выключен в настройках');
+      return pushState(conn);
+    }
   }
   // A field reply may carry images only for one question, where the client reads them from the question text.
   if (cmd.images && (cmd.kind !== 'manual' || (cmd.fieldReply && !cmd.fieldAnswer))) {

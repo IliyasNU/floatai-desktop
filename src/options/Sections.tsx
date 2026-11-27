@@ -11,12 +11,26 @@ import {
   TIMEOUT_MAX_SEC,
   TIMEOUT_MIN_SEC,
 } from '../shared/constants';
-import { TEMPLATE_IDS, type OptionsResponse, type Settings } from '../shared/types';
+import { TEMPLATE_IDS, type AnswerTrigger, type OptionsResponse, type Settings } from '../shared/types';
 import { buildQuoteMessage, DEFAULT_SYSTEM_PROMPT, LANGUAGES, TEMPLATE_LABELS, templateInstruction } from '../shared/templates';
 import { send } from './api';
 import styles from './Options.module.css';
 
 type Patch = Partial<Omit<Settings, 'baseUrl' | 'model'>>;
+
+const ANSWER_TRIGGER_OPTIONS: { value: AnswerTrigger; label: string; hint: string }[] = [
+  {
+    value: 'selection',
+    label: 'По выделению',
+    hint: 'Выделите вопрос вместе с вариантами и нажмите сочетание клавиш. В Moodle достаточно нескольких слов вопроса.',
+  },
+  {
+    value: 'click',
+    label: 'По клику',
+    hint: 'В тесте Moodle нажмите на текст условия вопроса. Ссылки, кнопки, варианты ответа и поля работают как обычно. ' +
+      'Двойной клик и выделение мышью запрос не отправляют. На каждой странице сначала откройте FloatAI значком или сочетанием клавиш.',
+  },
+];
 
 interface Props {
   settings: Settings;
@@ -51,6 +65,7 @@ export function BehaviorSection({ settings, onResult }: Props) {
       customInstruction: d.customInstruction,
       translateLang: d.translateLang,
       autoDelayMs: d.autoDelayMs,
+      answerTrigger: d.answerTrigger,
     };
     onResult(await send({ type: 'OPT_SAVE_SETTINGS', settings: patch }));
   };
@@ -58,10 +73,28 @@ export function BehaviorSection({ settings, onResult }: Props) {
     <section className={styles.card}>
       <h2>Поведение</h2>
       <p className={styles.hint}>
-        Выделите вопрос вместе со всеми вариантами. Команда отправит выделение модели и отметит предложенный вариант на странице.
-        В Moodle достаточно выделить несколько слов вопроса: команда сама найдёт условие и варианты этого вопроса, отметит вариант или впишет ответ в единственное пустое поле.
+        FloatAI отправляет модели один вопрос и отмечает предложенный вариант на странице.
+        В Moodle он сам находит условие, варианты и картинки вопроса, отмечает варианты или вписывает ответ в единственное пустое поле. Форму FloatAI не отправляет.
         Для вопросов с картинками выберите модель с поддержкой изображений.
       </p>
+      <fieldset className={styles.choices}>
+        <legend>Режим ответа на вопрос</legend>
+        {ANSWER_TRIGGER_OPTIONS.map(({ value, label, hint }) => (
+          <label key={value} className={styles.choice}>
+            <input
+              type="radio"
+              name="answerTrigger"
+              value={value}
+              checked={d.answerTrigger === value}
+              onChange={() => set({ answerTrigger: value })}
+            />
+            <span>
+              <strong>{label}</strong>
+              <span className={styles.hint}>{hint}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
       <div className={styles.row}>
         <span className={styles.hint} role="status">
           {shortcut ? <kbd>{shortcut}</kbd> : shortcut === '' ? 'Сочетание не назначено' : 'Проверяем сочетание…'}

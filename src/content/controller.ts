@@ -10,11 +10,12 @@ import {
 } from '../shared/types';
 import type { SelectedImage } from './extract';
 import {
-  checkOption, choicesUnchanged, chosenOption, fieldAnswerKind, isEmptyTextField, questionTarget, readFieldContext, readQuestionChoice,
-  readQuestionCondition, readSelectedRadios, sameQuestionChoice, sameQuestionCondition, selectedQuestion, selectMatchedRadio,
-  writeFieldReply, type ChoiceGroup, type FieldContext, type QuestionChoice, type QuestionCondition, type TextField,
+  checkOption, choicesUnchanged, chosenOption, clickedQuestion, fieldAnswerKind, isEmptyTextField, questionTarget, readFieldContext,
+  readQuestionChoice, readQuestionCondition, readSelectedRadios, sameQuestionChoice, sameQuestionCondition, selectedQuestion,
+  selectMatchedRadio, writeFieldReply, type ChoiceGroup, type FieldContext, type QuestionChoice, type QuestionCondition, type TextField,
 } from './fieldReply';
 import { PortClient } from './port';
+import { PlainClickWatcher } from './questionClick';
 import { SelectionWatcher, type SelectionSnapshot, type SnapCause } from './selection';
 import { encodeSelectedImages, sameSelectedImages } from './selectionImages';
 import { createStore, type Store } from './store';
@@ -84,6 +85,7 @@ export class Controller {
   readonly store: Store<ViewState>;
   private readonly port: PortClient;
   private readonly watcher: SelectionWatcher;
+  private readonly clicks: PlainClickWatcher;
   private readonly scheduler: AutoScheduler;
   private awaitingAck = false;
   private lastSettledSystemic = false;
@@ -152,6 +154,13 @@ export class Controller {
       onPageShow: (persisted) => {
         if (persisted) this.port.ensure();
       },
+    });
+
+    // Listens only while click mode is on: see `syncClickTrigger`.
+    this.clicks = new PlainClickWatcher({
+      isOwnEvent: (e) => e.composedPath().includes(this.host),
+      accepts: (target) => this.answerTrigger() === 'click' && !this.store.get().fieldReply && clickedQuestion(target).kind !== 'none',
+      onClick: (target, url) => this.answerClickedQuestion(target, url),
     });
   }
 
@@ -416,19 +425,44 @@ export class Controller {
   }
 
   /**
+   * Click mode: a plain click on the text of a Moodle question answers that question, as the shortcut does for a selection.
+   * `PlainClickWatcher` has already left out double clicks, drags, and clicks on links, buttons, choices and fields.
+   */
+  private answerClickedQuestion(target: Element, url: string): void {
+    if (this.answerTrigger() !== 'click') return;
+    const clicked = clickedQuestion(target);
+    if (clicked.kind === 'none') return;
+    const server = this.pageActionState(url);
+    if (!server) return;
+    if (this.store.get().visible) this.hide();
+    this.store.set({ toast: null, toastInHiddenWindow: false });
+    this.scheduler.cancel();
+    if (clicked.kind === 'error') return this.reportChoiceStatus(clicked.message);
+    if (!this.answerQuestion(clicked.question, server.prefs.maxSelectionChars, 'click')) {
+      this.reportChoiceStatus('В вопросе нет поля или вариантов, которые FloatAI умеет заполнять');
+    }
+  }
+
+  /** Click mode listens to page clicks only while it is on in settings. */
+  private syncClickTrigger(): void {
+    if (!this.disposed && this.answerTrigger() === 'click') this.clicks.start();
+    else this.clicks.stop();
+  }
+
+  /**
    * Answers one Moodle question, however the user named it: puts the reply into its only empty box or checks its choices.
    * Check `pageActionState` first. Returns false and does nothing if the question has no box or choices FloatAI fills.
    */
-  private answerQuestion(question: Element, limit: number): boolean {
+  private answerQuestion(question: Element, limit: number, trigger: AnswerTrigger = 'selection'): boolean {
     const target = questionTarget(question);
     if (target.kind === 'unsupported') return false;
     if (target.kind === 'error') this.reportChoiceStatus(target.message);
-    else if (target.kind === 'field') this.submitQuestionField(target.field, limit);
-    else this.submitQuestionChoice(question, limit);
+    else if (target.kind === 'field') this.submitQuestionField(target.field, limit, trigger);
+    else this.submitQuestionChoice(question, limit, trigger);
     return true;
   }
 
-  private submitQuestionField(field: TextField, limit: number): void {
+  private submitQuestionField(field: TextField, limit: number, trigger: AnswerTrigger): void {
     const excerpt = readFieldContext(field, this.host, limit);
     if (!excerpt.text) {
       return this.reportChoiceStatus(excerpt.optionsTooLong
@@ -440,10 +474,11 @@ export class Controller {
     if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
     const target = this.bindField(field, excerpt, 'command');
     this.clearSelection();
-    this.startPageRequest(target, excerpt.text, excerpt.condition?.hiddenExcluded ?? false, encoded.data.length ? encoded.data : undefined);
+    const images = encoded.data.length ? encoded.data : undefined;
+    this.startPageRequest(target, excerpt.text, excerpt.condition?.hiddenExcluded ?? false, images, trigger);
   }
 
-  private submitQuestionChoice(question: Element, limit: number): void {
+  private submitQuestionChoice(question: Element, limit: number, trigger: AnswerTrigger): void {
     const choice = readQuestionChoice(question, this.host);
     if ('error' in choice) return this.reportChoiceStatus(choice.error);
     if (Array.from(choice.text).length > limit) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
@@ -454,7 +489,7 @@ export class Controller {
     question.addEventListener('change', () => changed.abort(), { signal: changed.signal, once: true });
     this.clearSelection();
     const target: ChoiceTarget = { kind: 'choice', url: location.href, choice, changed };
-    this.startPageRequest(target, choice.text, choice.condition.hiddenExcluded, encoded.data.length ? encoded.data : undefined);
+    this.startPageRequest(target, choice.text, choice.condition.hiddenExcluded, encoded.data.length ? encoded.data : undefined, trigger);
   }
 
   /** The question and its target are saved, so the selection can go before the request. A new selection is the user's. */
@@ -462,7 +497,9 @@ export class Controller {
     document.getSelection()?.removeAllRanges();
   }
 
-  private startPageRequest(target: PageRequest['target'], text: string, hiddenExcluded: boolean, images?: string[]): void {
+  private startPageRequest(
+    target: PageRequest['target'], text: string, hiddenExcluded: boolean, images?: string[], trigger: AnswerTrigger = 'selection',
+  ): void {
     const id = randomId();
     const timer = setTimeout(() => this.finishPageRequest('Ответ не получен. Проверьте историю FloatAI.'), 190_000);
     this.pageRequest = { id, timer, accepted: false, target };
@@ -470,7 +507,9 @@ export class Controller {
     const action = target.kind === 'field'
       ? { fieldReply: target.groups.length ? 'mixed' as const : true as const, fieldAnswer: target.answer }
       : { choiceHint: target.kind === 'choice' ? (target.choice.multiple ? 'multiple' as const : 'question' as const) : true as const };
-    if (!this.send({ type: 'SUBMIT_QUOTE', kind: 'manual', clientId: id, text, images, template: 'custom', hiddenExcluded, ...action })) {
+    // The worker refuses a click request if click mode is off in settings by now.
+    const via = trigger === 'click' ? { trigger: 'click' as const } : {};
+    if (!this.send({ type: 'SUBMIT_QUOTE', kind: 'manual', clientId: id, text, images, template: 'custom', hiddenExcluded, ...action, ...via })) {
       this.awaitingAck = false;
       this.finishPageRequest('Не удалось отправить запрос. Откройте FloatAI и попробуйте снова.');
       return;
@@ -679,6 +718,7 @@ export class Controller {
     this.disposed = true;
     this.resetPageRequest();
     this.watcher.stop();
+    this.clicks.stop();
     this.scheduler.configure({ enabled: false, paused: true, delayMs: 2000 });
     this.port.disconnect();
     if (this.toastTimer) clearTimeout(this.toastTimer);
@@ -765,6 +805,7 @@ export class Controller {
       patch.button = null;
     }
     this.store.set(patch);
+    this.syncClickTrigger();
     this.applyPageReply(st);
     const pending = this.pendingHighlight;
     if (pending) {
@@ -816,6 +857,7 @@ export class Controller {
   private onVisibility(visible: boolean): void {
     if (!visible) {
       this.pendingHighlight = null;
+      this.clicks.cancel();
       this.scheduler.cancel(); // уход со вкладки сбрасывает кандидата
       return;
     }
@@ -825,6 +867,7 @@ export class Controller {
 
   private onPageHide(): void {
     this.resetPageRequest();
+    this.clicks.cancel();
     this.scheduler.cancel();
     if (this.port.connected) this.send({ type: 'LEAVING' });
     this.port.disconnect();
