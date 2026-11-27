@@ -361,6 +361,35 @@
 .fa-answer--aborted .fa-error-text {
   color: var(--fa-warn);
 }
+.fa-warn-text {
+  margin: 0 0 8px;
+  color: var(--fa-warn);
+}
+.fa-plain {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.fa-raw {
+  margin-top: 6px;
+}
+.fa-raw > summary {
+  cursor: pointer;
+  color: var(--fa-muted);
+  font-size: 12px;
+}
+.fa-raw__text {
+  margin: 6px 0;
+  padding: 6px 8px;
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--fa-border);
+  border-radius: 6px;
+}
 .fa-answer__foot {
   display: flex;
   justify-content: flex-end;

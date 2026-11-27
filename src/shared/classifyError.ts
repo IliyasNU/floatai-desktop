@@ -132,6 +132,8 @@ export function parseChatResponse(body: string): ParsedChat {
   } else if (m.content !== null && m.content !== undefined) return bad('content не строка');
 
   const truncated = first?.finish_reason === 'length';
+  // The provider's content filter stopped the reply: what came before the stop is not a complete answer.
+  const filtered = first?.finish_reason === 'content_filter';
   const refusal = typeof m.refusal === 'string' ? m.refusal : '';
   if (!content.trim() && refusal) return { ok: true, content: refusal, truncated, refusal: true };
   if (!content.trim()) {
@@ -139,8 +141,10 @@ export function parseChatResponse(body: string): ParsedChat {
       ok: false,
       error: truncated
         ? { category: 'model', message: 'Модель не вернула текст: исчерпан лимит длины (по данным провайдера)', retryable: true }
+        : filtered
+        ? { category: 'model', message: 'Провайдер остановил ответ фильтром содержимого (content_filter)', retryable: true }
         : { category: 'bad_response', message: 'Модель вернула пустой ответ', retryable: true },
     };
   }
-  return { ok: true, content, truncated, refusal: false };
+  return { ok: true, content, truncated, refusal: filtered };
 }

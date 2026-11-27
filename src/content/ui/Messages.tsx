@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { ApiView, Branch, Turn } from '../../shared/types';
 import { templateLabel } from '../../shared/templates';
 import { formatNumber } from '../../shared/hash';
-import { describeQuestionChoice, parseChoiceAnswer, parseMultipleChoice } from '../../shared/choiceHint';
+import { problemText, questionChoiceLine, readQuestionReply, type QuestionReply } from '../../shared/answerReply';
 import type { ViewState } from '../controller';
 import { parseMixedReply } from '../fieldReply';
 import { useCtl, useTick } from './context';
@@ -11,7 +11,7 @@ import { Markdown } from './Markdown';
 const API_TEXT: Record<NonNullable<ApiView['reason']>, string> = {
   no_config: 'API не настроен. Укажите адрес провайдера, модель и ключ.',
   no_model: 'Не указана модель.',
-  no_key: 'Введите ключ API — он хранится только до закрытия браузера.',
+  no_key: 'Введите ключ API.',
   no_permission: 'Нет разрешения на доступ к провайдеру.',
 };
 
@@ -36,7 +36,10 @@ function QuoteCard({ turn }: { turn: Turn }) {
   return (
     <div className="fa-quote">
       <div className="fa-quote__meta">
-        <span className="fa-chip">{q.choiceHint ? 'Подсказка' : q.fieldAnswer ? 'Ответ для поля' : q.fieldReply ? 'Черновик для поля' : templateLabel(q.template, q.translateLang)}</span>
+        <span className="fa-chip">
+          {q.choiceHint ? 'Подсказка' : q.fieldAnswer ? 'Ответ для поля'
+            : q.fieldReply ? 'Черновик для поля' : templateLabel(q.template, q.translateLang)}
+        </span>
         <span className={`fa-badge fa-badge--${turn.kind}`}>{turn.kind === 'auto' ? 'авто' : 'вручную'}</span>
         <span className="fa-muted">{formatNumber(q.length)} симв.</span>
         {!!q.imageCount && <span className="fa-muted">{q.imageCount} изобр.</span>}
@@ -76,7 +79,79 @@ function RetryButton({ turn, busy }: { turn: Turn; busy: boolean }) {
   );
 }
 
-function AnswerView({ turn, busy }: { turn: Turn; busy: boolean }) {
+/** A new paid request for a question that is still on the page. Its reply fills the question if it is still unanswered. */
+function QuestionRetryButton({ turn, busy }: { turn: Turn; busy: boolean }) {
+  const ctl = useCtl();
+  return (
+    <button
+      type="button"
+      className="fa-btn fa-btn--sm"
+      disabled={busy}
+      title="Новый платный запрос к модели. FloatAI снова прочитает вопрос на странице и заполнит его, если ответа ещё нет"
+      onClick={(e) => {
+        if (e.nativeEvent.isTrusted) ctl.retryQuestion(turn.turnId);
+      }}
+    >
+      Повторить запрос
+    </button>
+  );
+}
+
+/** The provider's text as it came, shown as plain text. It never holds the key or request headers. */
+function RawReply({ text }: { text: string }) {
+  const ctl = useCtl();
+  return (
+    <details className="fa-raw">
+      <summary>Исходный ответ модели</summary>
+      <pre className="fa-raw__text fa-selectable">{text}</pre>
+      <button type="button" className="fa-btn fa-btn--sm" onClick={() => void ctl.copy(text)}>
+        Копировать исходный ответ
+      </button>
+    </details>
+  );
+}
+
+function replyLines(reply: QuestionReply): string {
+  switch (reply.kind) {
+    case 'choice':
+      return questionChoiceLine(reply.number, reply.label);
+    case 'multiple':
+      return reply.options.map(({ number, label }) => questionChoiceLine(number, label)).join('\n');
+    case 'text':
+      return reply.text;
+  }
+}
+
+/** A reply to a question on the page: what the model chose, or why FloatAI could not use it, and the raw reply. */
+function QuestionAnswerView({ turn, busy, retry }: { turn: Turn; busy: boolean; retry: boolean }) {
+  const ctl = useCtl();
+  const reply = readQuestionReply(turn);
+  if (!reply) return null;
+  const raw = turn.answer ?? '';
+  if (!reply.ok) {
+    return (
+      <div className="fa-answer" role="status">
+        <p className="fa-warn-text">{problemText(reply)}</p>
+        {raw.trim() ? <RawReply text={raw} /> : <p className="fa-muted">Провайдер не вернул текст.</p>}
+        <div className="fa-answer__foot">{retry && <QuestionRetryButton turn={turn} busy={busy} />}</div>
+      </div>
+    );
+  }
+  const text = replyLines(reply.value);
+  return (
+    <div className="fa-answer">
+      <p className="fa-plain fa-selectable">{text}</p>
+      <RawReply text={raw} />
+      <div className="fa-answer__foot">
+        <button type="button" className="fa-btn fa-btn--sm" onClick={() => void ctl.copy(text)}>
+          Копировать
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function AnswerView({ turn, busy, retry }: { turn: Turn; busy: boolean; retry: boolean }) {
   const ctl = useCtl();
   useTick(turn.status === 'pending' ? 1000 : 0);
   if (turn.status === 'pending') {
@@ -91,16 +166,10 @@ function AnswerView({ turn, busy }: { turn: Turn; busy: boolean }) {
       </div>
     );
   }
+  if (turn.status === 'done' && turn.quote?.choiceHint) return <QuestionAnswerView turn={turn} busy={busy} retry={retry} />;
   if (turn.status === 'done') {
     const mixed = turn.quote?.fieldReply === 'mixed' ? parseMixedReply(turn.answer ?? '') : null;
-    const multiple = turn.quote?.choiceHint === 'multiple' ? parseMultipleChoice(turn.answer ?? '') : null;
-    const answer = turn.quote?.choiceHint === 'multiple'
-      ? multiple?.map((number) => describeQuestionChoice(turn.quote!.text, JSON.stringify({ answer: number }))).filter(Boolean).join('\n\n') || 'Модель не указала варианты.'
-      : turn.quote?.choiceHint === 'question'
-      ? describeQuestionChoice(turn.quote.text, turn.answer ?? '') ?? 'Модель не указала вариант.'
-      : turn.quote?.choiceHint
-      ? parseChoiceAnswer(turn.answer ?? '') ?? 'Модель не указала вариант.'
-      : mixed?.text ?? turn.answer ?? '';
+    const answer = mixed?.text ?? turn.answer ?? '';
     return (
       <div className="fa-answer">
         <div className="fa-md fa-selectable">
@@ -122,7 +191,7 @@ function AnswerView({ turn, busy }: { turn: Turn; busy: boolean }) {
     <div className={`fa-answer fa-answer--${turn.status}`} role="status">
       <p className="fa-error-text">{err?.message ?? 'Ошибка'}</p>
       <div className="fa-row">
-        {err?.retryable !== false && <RetryButton turn={turn} busy={busy} />}
+        {retry ? <QuestionRetryButton turn={turn} busy={busy} /> : err?.retryable !== false && <RetryButton turn={turn} busy={busy} />}
         {err?.openOptions && (
           <button type="button" className="fa-btn fa-btn--sm" onClick={() => ctl.openOptions()}>
             Открыть настройки
@@ -133,7 +202,7 @@ function AnswerView({ turn, busy }: { turn: Turn; busy: boolean }) {
   );
 }
 
-function BranchView({ branch, first, busy }: { branch: Branch; first: boolean; busy: boolean }) {
+function BranchView({ branch, first, busy, retryable }: { branch: Branch; first: boolean; busy: boolean; retryable: string[] }) {
   return (
     <section className="fa-branch">
       {!first && (
@@ -144,7 +213,7 @@ function BranchView({ branch, first, busy }: { branch: Branch; first: boolean; b
       {branch.turns.map((t) => (
         <article key={t.turnId} className="fa-turn">
           {t.quote ? <QuoteCard turn={t} /> : <div className="fa-question fa-selectable">{t.question}</div>}
-          <AnswerView turn={t} busy={busy} />
+          <AnswerView turn={t} busy={busy} retry={retryable.includes(t.turnId)} />
         </article>
       ))}
     </section>
@@ -204,7 +273,7 @@ export function Messages({ s }: { s: ViewState }) {
           <p className="fa-hint">Выделите текст на странице и нажмите «Спросить FloatAI» — или задайте вопрос ниже.</p>
         )}
         {branches.map((b, i) => (
-          <BranchView key={b.branchId} branch={b} first={i === 0} busy={busy} />
+          <BranchView key={b.branchId} branch={b} first={i === 0} busy={busy} retryable={s.retryable} />
         ))}
       </div>
       {showJump && branches.length > 0 && (

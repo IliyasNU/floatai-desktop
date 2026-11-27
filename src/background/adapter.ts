@@ -47,9 +47,13 @@ async function readBody(res: Response, max: number): Promise<string> {
   return new TextDecoder().decode(all);
 }
 
+/** The key never reaches the page, even if a provider or model echoes it back. */
+export function maskSecret(text: string, key: string): string {
+  return key.length < 6 ? text : text.split(key).join('•••');
+}
+
 function maskKey(err: ErrorInfo, key: string): ErrorInfo {
-  if (key.length < 6) return err;
-  return { ...err, message: err.message.split(key).join('•••') };
+  return { ...err, message: maskSecret(err.message, key) };
 }
 
 function transportError(user: AbortSignal, timeout: AbortSignal, cfg: AdapterConfig): ErrorInfo {
@@ -121,7 +125,7 @@ export async function chatCompletion(
     if (!parsed.ok) return fail(parsed.error);
     return {
       ok: true,
-      content: parsed.content,
+      content: maskSecret(parsed.content, cfg.apiKey),
       truncated: parsed.truncated,
       refusal: parsed.refusal,
       status: res.status,

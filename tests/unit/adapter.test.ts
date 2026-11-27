@@ -47,6 +47,12 @@ describe('chatCompletion', () => {
     }
   });
 
+  it('a model that echoes the key gets the key masked in its reply', async () => {
+    const echo = JSON.stringify({ choices: [{ message: { content: '{"answer":null,"reason":"key sk-test-1234567890"}' }, finish_reason: 'stop' }] });
+    const r = await chatCompletion(cfg, messages, new AbortController().signal, mockFetch(() => new Response(echo, { status: 200 })));
+    expect(r.ok && r.content).toBe('{"answer":null,"reason":"key •••"}');
+  });
+
   it('429 передаёт Retry-After', async () => {
     const f = mockFetch(() => new Response('{}', { status: 429, headers: { 'Retry-After': '7' } }));
     const r = await chatCompletion(cfg, messages, new AbortController().signal, f);

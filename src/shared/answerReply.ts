@@ -1,6 +1,240 @@
-import type { QuoteInfo } from './types';
+import type { QuoteInfo, Turn } from './types';
+
+/**
+ * Why a model reply cannot answer the question on the page. The chat and the page use the same checks, so both say the
+ * same thing about one reply.
+ * - `refusal`, `truncated`, `empty`: what the provider returned. Nothing was parsed.
+ * - `no_answer`: the model said it cannot answer, for example `{"answer":null}`.
+ * - `bad_format`: the reply is not the JSON the instruction asked for.
+ * - `invalid_option`: the JSON names an option, place, or item that the question does not have, or breaks its rules.
+ */
+export type ReplyProblem = 'refusal' | 'truncated' | 'empty' | 'no_answer' | 'bad_format' | 'invalid_option';
+
+export type Parsed<T> =
+  | { ok: true; value: T }
+  | { ok: false; problem: ReplyProblem; detail?: string; reason?: string };
+
+const fail = <T>(problem: ReplyProblem, detail?: string, reason?: string): Parsed<T> => ({ ok: false, problem, detail, reason });
+
+/** The heading before the numbered options of a Moodle question. */
+export const QUESTION_CHOICES_HEADER = 'Варианты ответа:';
+
+export function questionChoiceLine(number: number, label: string): string {
+  return `Вариант ${number}: ${label}`;
+}
+
+const REASON_MAX = 300;
+
+/**
+ * The JSON object of a reply. The whole reply must be one object. One ```json fence around it and a leading
+ * <think>…</think> block, which some reasoning models put into the content, are allowed. Prose around the JSON is not.
+ */
+export function readReplyObject(raw: string): Record<string, unknown> | null {
+  let text = raw.trim().replace(/^<think>[\s\S]*?<\/think>\s*/i, '');
+  const fence = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(text);
+  if (fence) text = fence[1] ?? '';
+  try {
+    const value: unknown = JSON.parse(text);
+    return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+function reasonOf(reply: Record<string, unknown>): string | undefined {
+  const reason = reply.reason;
+  if (typeof reason !== 'string') return undefined;
+  const text = reason.replace(/\s+/g, ' ').trim();
+  if (!text) return undefined;
+  return text.length > REASON_MAX ? `${text.slice(0, REASON_MAX - 1)}…` : text;
+}
+
+/** Problems that come from the provider, before any parsing. */
+export function providerProblem(turn: Pick<Turn, 'answer' | 'refusal' | 'truncated'>): ReplyProblem | null {
+  if (turn.refusal) return 'refusal';
+  if (turn.truncated) return 'truncated';
+  if (!turn.answer?.trim()) return 'empty';
+  return null;
+}
+
+const normalize = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowerCase();
+/** Moodle prints "a. ", "b) " or "1. " before an option. */
+const withoutNumbering = (label: string): string => label.replace(/^\s*(?:[a-zа-я]|\d{1,2})[.)]\s+/i, '');
+
+/** The option labels of a quote built by the Moodle question reader, in order. Empty if the quote has none. */
+export function quoteOptions(quote: string): string[] {
+  const lines = quote.split('\n');
+  const start = lines.lastIndexOf(QUESTION_CHOICES_HEADER);
+  if (start < 0) return [];
+  const options: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    const match = /^Вариант (\d+): (.*)$/.exec(line);
+    if (!match || Number(match[1]) !== options.length + 1) break;
+    options.push(match[2] ?? '');
+  }
+  return options;
+}
+
+/** The option a label names: the same text, with or without the printed letter or number. */
+function optionByLabel(options: string[], text: string): number | null {
+  const wanted = normalize(text);
+  if (!wanted) return null;
+  const same = (label: string): boolean => normalize(label) === wanted || normalize(withoutNumbering(label)) === wanted;
+  const found = options.flatMap((label, index) => (same(label) ? [index + 1] : []));
+  return found.length === 1 ? (found[0] ?? null) : null;
+}
+
+/** The option whose label holds the image marker. Condition images and shared markers do not count. */
+function optionByImage(options: string[], marker: string): number | null {
+  const found = options.flatMap((label, index) => (label.includes(marker) ? [index + 1] : []));
+  return found.length === 1 ? (found[0] ?? null) : null;
+}
+
+/**
+ * A reply to QUESTION_CHOICE_INSTRUCTION: the number of one of `options`, 1-based.
+ * The model may also name an option by its exact label or by the marker of an image inside it.
+ */
+export function parseQuestionChoice(raw: string, options: string[]): Parsed<number> {
+  const reply = readReplyObject(raw);
+  if (!reply) return fail('bad_format', 'ответ не является JSON-объектом');
+  if (!('answer' in reply)) return fail('bad_format', 'в JSON нет поля answer');
+  const { answer } = reply;
+  if (answer === null) return fail('no_answer', undefined, reasonOf(reply));
+  const count = options.length;
+  const inRange = (n: number): Parsed<number> => n >= 1 && n <= count
+    ? { ok: true, value: n }
+    : fail('invalid_option', `номер ${n}, а вариантов ${count}`);
+  if (typeof answer === 'number') {
+    return Number.isSafeInteger(answer) ? inRange(answer) : fail('bad_format', 'номер варианта не целый');
+  }
+  if (typeof answer !== 'string') return fail('bad_format', 'answer не число и не строка');
+  const text = answer.trim();
+  if (!text) return fail('bad_format', 'answer пустой');
+  const numbered = /^(?:Вариант\s+)?(\d{1,3})(?:\s*[.):]\s*(.*))?$/i.exec(text);
+  if (numbered) {
+    const number = Number(numbered[1]);
+    const label = numbered[2]?.trim();
+    const range = inRange(number);
+    // "3. Category B" must name option 3 itself, so a number and a label that disagree pick nothing.
+    if (!range.ok || !label) return range;
+    const option = options[number - 1] ?? '';
+    return optionByLabel([option], label) || normalize(option).includes(normalize(label))
+      ? range
+      : fail('invalid_option', `номер ${number} не совпадает с текстом варианта`);
+  }
+  if (/^\[[^\]\n]{1,40} \d{1,3}\]$/.test(text)) {
+    const number = optionByImage(options, text);
+    return number ? { ok: true, value: number } : fail('invalid_option', `изображение ${text} не относится к одному варианту`);
+  }
+  const number = optionByLabel(options, text);
+  return number ? { ok: true, value: number } : fail('invalid_option', `варианта «${text.slice(0, 60)}» нет среди предложенных`);
+}
+
+/** A reply to MULTIPLE_CHOICE_INSTRUCTION: distinct option numbers, 1-based, in the order the model gave them. */
+export function parseMultipleChoice(raw: string, count: number): Parsed<number[]> {
+  const reply = readReplyObject(raw);
+  if (!reply) return fail('bad_format', 'ответ не является JSON-объектом');
+  if (!('answers' in reply)) return fail('bad_format', 'в JSON нет поля answers');
+  const { answers } = reply;
+  if (answers === null || (Array.isArray(answers) && answers.length === 0)) return fail('no_answer', undefined, reasonOf(reply));
+  if (!Array.isArray(answers) || !answers.every((n: unknown) => Number.isSafeInteger(n))) {
+    return fail('bad_format', 'answers должен быть массивом целых номеров');
+  }
+  const numbers = answers as number[];
+  const outside = numbers.find((n) => n < 1 || n > count);
+  if (outside !== undefined) return fail('invalid_option', `номер ${outside}, а вариантов ${count}`);
+  if (new Set(numbers).size !== numbers.length) return fail('invalid_option', 'номер повторяется');
+  return { ok: true, value: numbers };
+}
+
+/** A reply to CHOICE_HINT_INSTRUCTION: the text of one option, which the page then looks for in the selection. */
+export function parseChoiceText(raw: string): Parsed<string> {
+  const reply = readReplyObject(raw);
+  if (!reply) return fail('bad_format', 'ответ не является JSON-объектом');
+  if (!('answer' in reply)) return fail('bad_format', 'в JSON нет поля answer');
+  const { answer } = reply;
+  if (answer === null) return fail('no_answer', undefined, reasonOf(reply));
+  if (typeof answer !== 'string') return fail('bad_format', 'answer не строка');
+  const text = answer.trim();
+  if (!text) return fail('bad_format', 'answer пустой');
+  if (text.length > 2000) return fail('bad_format', 'answer длиннее 2000 символов');
+  return { ok: true, value: text };
+}
+
+// ——— one reply, as the chat and the page read it ———
+
+export type QuestionReply =
+  | { kind: 'choice'; number: number; label: string }
+  | { kind: 'multiple'; options: { number: number; label: string }[] }
+  | { kind: 'text'; text: string };
 
 /** Whether the quote asked the model to answer a question on the page (and not to explain or translate a passage). */
 export function isQuestionQuote(quote: QuoteInfo | undefined): boolean {
   return !!quote && (!!quote.choiceHint || !!quote.fieldAnswer || quote.fieldReply === 'mixed');
+}
+
+/**
+ * Reads the reply of a finished turn that asked for a choice. `null` for other turns. The quote text is what the model
+ * saw, so it is also the list of options the reply is checked against.
+ */
+export function readQuestionReply(turn: Turn): Parsed<QuestionReply> | null {
+  const quote = turn.quote;
+  if (turn.status !== 'done' || !quote?.choiceHint) return null;
+  const problem = providerProblem(turn);
+  if (problem) return fail(problem);
+  const raw = turn.answer ?? '';
+  if (quote.choiceHint === 'question') {
+    const options = quoteOptions(quote.text);
+    if (!options.length) return fail('invalid_option', 'в вопросе не найдены варианты');
+    const parsed = parseQuestionChoice(raw, options);
+    return parsed.ok ? { ok: true, value: { kind: 'choice', number: parsed.value, label: options[parsed.value - 1] ?? '' } } : parsed;
+  }
+  if (quote.choiceHint === 'multiple') {
+    const options = quoteOptions(quote.text);
+    if (!options.length) return fail('invalid_option', 'в вопросе не найдены варианты');
+    const parsed = parseMultipleChoice(raw, options.length);
+    return parsed.ok
+      ? { ok: true, value: { kind: 'multiple', options: parsed.value.map((number) => ({ number, label: options[number - 1] ?? '' })) } }
+      : parsed;
+  }
+  const parsed = parseChoiceText(raw);
+  return parsed.ok ? { ok: true, value: { kind: 'text', text: parsed.value } } : parsed;
+}
+
+/** A short explanation for the chat. The raw reply is shown next to it, never replaced by it. */
+export function problemText(result: { problem: ReplyProblem; detail?: string; reason?: string }): string {
+  const detail = result.detail ? ` (${result.detail})` : '';
+  switch (result.problem) {
+    case 'refusal':
+      return 'Модель отказалась отвечать. Ответ не применён.';
+    case 'truncated':
+      return 'Провайдер обрезал ответ по лимиту длины. Ответ не применён.';
+    case 'empty':
+      return 'Модель вернула пустой ответ.';
+    case 'no_answer':
+      return `Модель сообщила, что данных недостаточно для ответа${result.reason ? `: ${result.reason}` : '.'} ` +
+        'Если вопрос опирается на правила или определения курса, добавьте их в настройках в поле «Контекст курса».';
+    case 'bad_format':
+      return `Ответ модели не в нужном формате${detail}. FloatAI ничего не выбрал.`;
+    case 'invalid_option':
+      return `Модель указала вариант, которого нет в вопросе${detail}. FloatAI ничего не выбрал.`;
+  }
+}
+
+/** The same explanation, short enough for the toolbar icon title. */
+export function problemTitle(problem: ReplyProblem): string {
+  switch (problem) {
+    case 'refusal':
+      return 'Модель отказалась отвечать';
+    case 'truncated':
+      return 'Ответ обрезан провайдером';
+    case 'empty':
+      return 'Модель вернула пустой ответ';
+    case 'no_answer':
+      return 'Модели не хватило данных';
+    case 'bad_format':
+      return 'Ответ модели не в нужном формате';
+    case 'invalid_option':
+      return 'Модель указала несуществующий вариант';
+  }
 }

@@ -1141,6 +1141,48 @@ test('a few selected words check the Moodle radio after the selection is gone', 
   }
 });
 
+test('a reply without a usable option checks nothing, says why in the chat, and shows the raw reply', async () => {
+  const page = await context.newPage();
+  const previousAnswer = provider.answer;
+  try {
+    await openMoodleQuiz(page);
+    const radios = page.locator('#question-planet input[type="radio"]:not(#q3-clear)');
+    const cases = [
+      { answer: '{"answer":null,"reason":"The course defines the planet groups"}', title: 'Модели не хватило данных',
+        chat: 'Модель сообщила, что данных недостаточно для ответа: The course defines the planet groups' },
+      { answer: 'I think it is Mars, so {"answer":1}', title: 'Ответ модели не в нужном формате', chat: 'Ответ модели не в нужном формате' },
+      { answer: '{"answer":7}', title: 'Модель указала несуществующий вариант', chat: '(номер 7, а вариантов 2)' },
+    ];
+    for (const { answer, title, chat } of cases) {
+      const before = provider.requests.length;
+      provider.answer = answer;
+      await selectWords(page, '#question-planet .qtext p', 'Red Planet');
+      await invokeAnswerShortcut(page.url());
+      await expect.poll(() => actionTitle(page.url())).toContain(title);
+      await expect(radios.and(page.locator(':checked'))).toHaveCount(0);
+      expect(provider.requests).toHaveLength(before + 1);
+
+      await toggleFloatWindow(page);
+      const reply = page.locator('.fa-answer').last();
+      await expect(reply).toContainText(chat);
+      await expect(reply).not.toContainText('Модель не указала вариант');
+      await reply.locator('summary', { hasText: 'Исходный ответ модели' }).click();
+      // The raw reply is plain text, exactly as the provider sent it.
+      await expect(reply.locator('.fa-raw__text')).toHaveText(answer);
+      await expect(reply.getByRole('button', { name: 'Повторить запрос' })).toBeVisible();
+      await toggleFloatWindow(page);
+      await expect(page.locator('.fa-window')).toHaveCount(0);
+    }
+    // No hidden retries: three replies, three requests.
+    await page.waitForTimeout(800);
+    const dom = await page.evaluate(() => document.documentElement.outerHTML);
+    expect(dom).not.toContain(API_KEY);
+  } finally {
+    provider.answer = previousAnswer;
+    await page.close();
+  }
+});
+
 test('a Moodle multiple-answer question selects all proposed checkboxes', async () => {
   const page = await context.newPage();
   const previousAnswer = provider.answer;
@@ -1579,7 +1621,8 @@ test('in click mode repeated clicks wait for the reply, and a changed answer or 
     await expect(page.locator('#q3-venus')).not.toBeChecked();
     expect(await page.locator('#responseform').getAttribute('data-submitted')).toBeNull();
     await toggleFloatWindow(page);
-    await expect(page.locator('.fa-md').last()).toContainText('Вариант 1: a. Mars');
+    // A chosen option is shown as plain text, not as Markdown.
+    await expect(page.locator('.fa-answer .fa-plain').last()).toHaveText('Вариант 1: a. Mars');
   } finally {
     provider.answer = previousAnswer;
     provider.delayMs = previousDelay;

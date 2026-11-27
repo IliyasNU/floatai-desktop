@@ -1,12 +1,12 @@
 import { AutoScheduler, describeNotice, type Candidate } from '../shared/autoScheduler';
 import { clampRect, clampResize, resolveGeometry, toStored, type Rect, type ResolvedRect } from '../shared/geometry';
 import { DEFAULT_ANSWER_TRIGGER, DEFAULT_OPACITY, OPACITY_MAX, OPACITY_MIN } from '../shared/constants';
-import { parseChoiceAnswer, parseMultipleChoice, parseQuestionChoice } from '../shared/choiceHint';
+import { parseChoiceText, problemTitle, providerProblem, readQuestionReply, type ReplyProblem } from '../shared/answerReply';
 import { randomId } from '../shared/hash';
 import type { ClientCommand } from '../shared/messages';
 import { imageMarker } from '../shared/selectionImage';
 import {
-  isSystemicError, type AnswerTrigger, type ClientState, type FieldAnswerKind, type ServerEvent, type TemplateId,
+  isSystemicError, type AnswerTrigger, type ClientState, type FieldAnswerKind, type ServerEvent, type TemplateId, type Turn,
 } from '../shared/types';
 import type { SelectedImage } from './extract';
 import {
@@ -37,6 +37,8 @@ export interface ViewState {
   unread: boolean;
   rect: ResolvedRect;
   opacity: number;
+  /** Turns whose question is still on the page, so «Повторить запрос» can ask again and fill it. */
+  retryable: string[];
 }
 
 const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
@@ -76,6 +78,9 @@ type PageRequest = {
   target: FieldTarget | HighlightTarget | ChoiceTarget;
 };
 
+/** How many failed questions keep a «Повторить запрос» button. */
+const RETRY_MAX = 10;
+
 function sameRange(current: Range | null, saved: Range): boolean {
   return !!current && current.startContainer === saved.startContainer && current.startOffset === saved.startOffset &&
     current.endContainer === saved.endContainer && current.endOffset === saved.endOffset;
@@ -98,6 +103,8 @@ export class Controller {
   private pendingHighlight: { range: Range; url: string } | null = null;
   /** The shortcut found no selection before the worker state arrived: report it with the state. */
   private noSelectionPending = false;
+  /** Questions whose reply could not be used, by turn. The user may ask again with an explicit button. */
+  private readonly retryQuestions = new Map<string, Element>();
 
   constructor(
     private readonly host: HTMLElement,
@@ -119,6 +126,7 @@ export class Controller {
       unread: false,
       rect: resolveGeometry(null, window.innerWidth, window.innerHeight),
       opacity: DEFAULT_OPACITY,
+      retryable: [],
     });
 
     this.port = new PortClient({
@@ -558,6 +566,47 @@ export class Controller {
     else this.toast(message, true);
   }
 
+  /** The Moodle question of a page action, if it has one. */
+  private static questionOf(target: PageRequest['target']): Element | null {
+    if (target.kind === 'choice') return target.choice.question;
+    if (target.kind === 'field') return target.question;
+    return null;
+  }
+
+  /** Keeps the question of a reply that could not be used, so the chat can offer to ask again. */
+  private offerRetry(turnId: string, question: Element | null): void {
+    if (!question) return;
+    for (const [id, element] of this.retryQuestions) if (!element.isConnected) this.retryQuestions.delete(id);
+    this.retryQuestions.set(turnId, question);
+    while (this.retryQuestions.size > RETRY_MAX) this.retryQuestions.delete(this.retryQuestions.keys().next().value as string);
+    this.store.set({ retryable: [...this.retryQuestions.keys()] });
+  }
+
+  /**
+   * «Повторить запрос» under a reply that could not be used: one new paid request for the same question. FloatAI reads the
+   * question again first, so an answer the user gave meanwhile or a replaced question stops it, as with the shortcut.
+   */
+  retryQuestion(turnId: string): void {
+    const question = this.retryQuestions.get(turnId);
+    this.retryQuestions.delete(turnId);
+    this.store.set({ retryable: [...this.retryQuestions.keys()] });
+    if (!question?.isConnected) {
+      this.toast('Вопрос на странице изменился. Запустите ответ заново сочетанием клавиш или кликом');
+      return;
+    }
+    const server = this.pageActionState(location.href);
+    if (!server) {
+      this.toast('Сейчас запрос отправить нельзя. Проверьте подключение и дождитесь текущего ответа');
+      return;
+    }
+    this.hide();
+    this.store.set({ toast: null, toastInHiddenWindow: false });
+    this.scheduler.cancel();
+    if (!this.answerQuestion(question, server.prefs.maxSelectionChars)) {
+      this.reportChoiceStatus('В вопросе нет поля или вариантов, которые FloatAI умеет заполнять');
+    }
+  }
+
   private applyPageReply(st: ClientState): void {
     const request = this.pageRequest;
     if (!request) return;
@@ -568,11 +617,14 @@ export class Controller {
     }
     request.accepted = true;
     if (turn.status === 'pending') return;
-    if (turn.status !== 'done' || turn.refusal || turn.truncated || !turn.answer) {
-      this.finishPageRequest(turn.error?.message ?? 'Провайдер не вернул полный ответ. Откройте FloatAI.');
+    const { target } = request;
+    // The provider's own verdict comes first: a refusal or a cut reply is never parsed or applied.
+    const provider = turn.status === 'done' ? providerProblem(turn) : null;
+    if (turn.status !== 'done' || provider || !turn.answer) {
+      this.finishPageRequest(provider ? `${problemTitle(provider)}. Ответ сохранён в чате FloatAI` : turn.error?.message ?? 'Ответ не получен');
+      this.offerRetry(turn.turnId, Controller.questionOf(target));
       return;
     }
-    const { target } = request;
     const canApply = !st.site.excluded && location.href === target.url &&
       document.visibilityState === 'visible' && document.hasFocus();
     if (target.kind === 'highlight') {
@@ -582,7 +634,7 @@ export class Controller {
       return;
     }
     if (target.kind === 'choice') {
-      this.applyQuestionChoice(target, turn.answer, canApply);
+      this.applyQuestionChoice(target, turn, canApply);
       return;
     }
     const wasEdited = target.edited.signal.aborted;
@@ -600,22 +652,30 @@ export class Controller {
     }
   }
 
-  /** Checks the chosen radio only if the saved question is still on the page and still unanswered. */
-  private applyQuestionChoice(target: ChoiceTarget, reply: string, canApply: boolean): void {
+  /**
+   * Checks the chosen radio only if the saved question is still on the page and still unanswered. The reply is read with
+   * the same checks as the chat, so an invalid reply checks nothing and the chat says why.
+   */
+  private applyQuestionChoice(target: ChoiceTarget, turn: Turn, canApply: boolean): void {
     const wasChanged = target.changed.signal.aborted;
     this.resetPageRequest();
     const { choice } = target;
     const current = choice.question.isConnected ? readQuestionChoice(choice.question, this.host) : null;
     const same = !!current && !('error' in current) && sameQuestionChoice(choice, current);
-    const answers = choice.multiple ? parseMultipleChoice(reply) : [parseQuestionChoice(reply)];
-    const options = answers?.map((answer) => chosenOption(choice, answer)) ?? [];
+    const reply = readQuestionReply(turn);
+    const numbers = !reply?.ok ? [] : reply.value.kind === 'choice' ? [reply.value.number]
+      : reply.value.kind === 'multiple' ? reply.value.options.map(({ number }) => number) : [];
+    const options = numbers.map((number) => chosenOption(choice, number));
+    const invalid: ReplyProblem | null = !reply ? 'bad_format' : !reply.ok ? reply.problem
+      : !options.length || options.some((option) => !option) ? 'invalid_option' : null;
     const problem = !canApply ? 'Вкладка неактивна'
       : wasChanged || (same && current.checked) ? 'Ответ изменён вручную'
       : !same ? 'Вопрос на странице изменился'
-      : !options.length || options.some((option) => !option) ? 'Модель не выбрала подходящие варианты'
+      : invalid ? problemTitle(invalid)
       : options.some((option) => !option?.input.isConnected || option.input.matches(':disabled')) ? 'Вариант недоступен'
       : !options.every((option) => option && checkOption(option)) ? 'Вариант недоступен'
       : null;
+    if (invalid && same && !wasChanged) this.offerRetry(turn.turnId, choice.question);
     this.reportChoiceStatus(problem ? `${problem}. Ответ сохранён в чате FloatAI` : 'Вариант отмечен на странице');
   }
 
@@ -627,9 +687,14 @@ export class Controller {
       this.reportChoiceStatus('Выделение изменилось. Подсказка сохранена в чате');
       return;
     }
-    const answer = parseChoiceAnswer(reply);
+    const parsed = parseChoiceText(reply);
+    if (!parsed.ok) {
+      this.reportChoiceStatus(`${problemTitle(parsed.problem)}. Подсказка сохранена в чате`);
+      return;
+    }
+    const answer = parsed.value;
     const image = target.images.find((_, index) => answer === imageMarker(index + 1))?.element;
-    const match = image ? document.createRange() : answer && this.watcher.findAnswer(target.range, answer);
+    const match = image ? document.createRange() : this.watcher.findAnswer(target.range, answer);
     if (!match) {
       this.reportChoiceStatus('Вариант не найден. Выделите один вопрос вместе со всеми вариантами');
       return;

@@ -84,4 +84,13 @@ describe('parseChatResponse', () => {
     const r = parseChatResponse(ok({ content: '' }, 'length'));
     expect(r.ok === false && r.error.category).toBe('model');
   });
+
+  it('tells an empty reply from a content filter stop', () => {
+    const empty = parseChatResponse(ok({ content: '' }));
+    expect(empty.ok === false && empty.error).toMatchObject({ category: 'bad_response', message: 'Модель вернула пустой ответ' });
+    const filtered = parseChatResponse(ok({ content: '' }, 'content_filter'));
+    expect(filtered.ok === false && filtered.error.message).toContain('content_filter');
+    // Text before a filter stop is kept but marked as a refusal, so it is never applied to the page.
+    expect(parseChatResponse(ok({ content: '{"answer":' }, 'content_filter'))).toMatchObject({ ok: true, refusal: true });
+  });
 });
