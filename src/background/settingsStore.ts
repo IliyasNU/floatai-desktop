@@ -33,6 +33,7 @@ export function defaultSettings(locale?: string): Settings {
     exclusions: [],
     answerTrigger: DEFAULT_ANSWER_TRIGGER,
     courseContext: '',
+    autoStart: false,
   };
 }
 
@@ -86,6 +87,7 @@ export function sanitizeSettings(raw: unknown, base: Settings): Settings {
     // Settings from earlier versions have no mode; `base` gives them the shortcut on a selection.
     answerTrigger: ANSWER_TRIGGERS.includes(r.answerTrigger as AnswerTrigger) ? (r.answerTrigger as AnswerTrigger) : base.answerTrigger,
     courseContext: typeof r.courseContext === 'string' ? r.courseContext.slice(0, COURSE_CONTEXT_MAX) : base.courseContext,
+    autoStart: typeof r.autoStart === 'boolean' ? r.autoStart : base.autoStart,
   };
 }
 

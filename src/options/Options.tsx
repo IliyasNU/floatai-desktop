@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { OptionsResponse, OptionsView } from '../shared/types';
 import { send } from './api';
 import { ApiSection } from './ApiSection';
-import { BehaviorSection, CompositionSection, CourseContextSection, DataSection, ExclusionsSection } from './Sections';
+import { AutoStartSection, BehaviorSection, CompositionSection, CourseContextSection, DataSection, ExclusionsSection } from './Sections';
 import styles from './Options.module.css';
 
 /**
@@ -10,7 +10,7 @@ import styles from './Options.module.css';
  * extension is reloaded. Its settings lack the fields of this version.
  */
 function fromCurrentWorker(view: OptionsView): boolean {
-  return typeof view.settings.courseContext === 'string';
+  return typeof view.settings.courseContext === 'string' && typeof view.settings.autoStart === 'boolean';
 }
 
 export function Options() {
@@ -49,6 +49,7 @@ export function Options() {
       {view ? (
         <>
           <ApiSection view={view} onResult={onResult} />
+          {!stale && <AutoStartSection settings={view.settings} onResult={onResult} />}
           <BehaviorSection settings={view.settings} onResult={onResult} />
           <CourseContextSection settings={view.settings} onResult={onResult} />
           <ExclusionsSection settings={view.settings} onResult={onResult} />

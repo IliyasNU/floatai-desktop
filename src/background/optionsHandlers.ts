@@ -19,6 +19,7 @@ import { clearAllAuto, isExcluded, setAuto } from './policy';
 import { abortAll, abortHost, connections, withKeepAlive } from './runtime';
 import { broadcastAll, ensureReady } from './service';
 import { getSettings, resetSettings, saveSettings } from './settingsStore';
+import { autoStartOpenTabs } from './injection';
 
 export async function optionsView(): Promise<OptionsView> {
   const [settings, session] = await Promise.all([getSettings(), getApiSession()]);
@@ -93,6 +94,7 @@ export async function handleOptions(cmd: OptionsCommand): Promise<OptionsRespons
       const next = await saveSettings(cmd.settings);
       await enforceExclusions(next);
       await broadcastAll();
+      await autoStartOpenTabs();
       return ok('Настройки сохранены');
     }
     case 'OPT_SAVE_API': {

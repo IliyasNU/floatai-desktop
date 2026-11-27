@@ -1,7 +1,7 @@
 import { onConnect } from './clientHandlers';
 import { deleteDialogsForTab } from './dialogStore';
 import { forgetTab } from './clickTabs';
-import { activateTab, injectInto, resumeClickMode } from './injection';
+import { activateTab, autoStartOpenTabs, autoStartTab, injectInto, resumeClickMode } from './injection';
 import { onMessage } from './optionsHandlers';
 import { removeAutoForTab, setAuto } from './policy';
 import { abortDocument, abortHost, connections } from './runtime';
@@ -45,12 +45,21 @@ chrome.permissions.onRemoved.addListener((removed) => {
 
 chrome.permissions.onAdded.addListener(() => {
   void broadcastAll();
+  void autoStartOpenTabs();
 });
 
 // Click mode: the next quiz page of a tab where the user loaded FloatAI gets it again.
 chrome.tabs.onUpdated.addListener((tabId, info) => {
-  if (info.status === 'complete') void resumeClickMode(tabId);
+  if (info.status === 'complete') {
+    void autoStartTab(tabId);
+    void resumeClickMode(tabId);
+  }
 });
+
+chrome.runtime.onStartup.addListener(() => { void autoStartOpenTabs(); });
+chrome.runtime.onInstalled.addListener(() => { void autoStartOpenTabs(); });
+// Covers restored tabs and already open pages when the unpacked extension is reloaded.
+void autoStartOpenTabs();
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   void (async () => {

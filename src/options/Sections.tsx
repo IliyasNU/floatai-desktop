@@ -32,14 +32,74 @@ const ANSWER_TRIGGER_OPTIONS: { value: AnswerTrigger; label: string; hint: strin
     value: 'click',
     label: 'По клику',
     hint: 'В тесте Moodle нажмите на текст условия вопроса. Ссылки, кнопки, варианты ответа и поля работают как обычно. ' +
-      'Двойной клик и выделение мышью запрос не отправляют. Сначала один раз запустите FloatAI во вкладке с тестом значком или сочетанием клавиш: ' +
-      'на следующих страницах теста того же сайта он запустится сам.',
+      'Двойной клик и выделение мышью запрос не отправляют. Включите автозапуск выше, чтобы сочетание клавиш не требовалось. ' +
+      'Без автозапуска сначала откройте FloatAI значком или сочетанием клавиш.',
   },
 ];
 
 interface Props {
   settings: Settings;
   onResult(r: OptionsResponse): void;
+}
+
+export function AutoStartSection({ settings, onResult }: Props) {
+  const [allowed, setAllowed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    const refresh = (): void => {
+      void chrome.permissions.contains({ origins: ['https://*/*'] }).then(
+        (value) => { if (active) setAllowed(value); },
+        () => { if (active) setAllowed(false); },
+      );
+    };
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => { active = false; window.removeEventListener('focus', refresh); };
+  }, [settings.autoStart]);
+  const enable = async (): Promise<void> => {
+    setBusy(true);
+    setError('');
+    try {
+      // Call directly from the button's user gesture: Chrome owns the permission prompt.
+      const granted = await chrome.permissions.request({ origins: ['https://*/*'] });
+      setAllowed(granted);
+      if (!granted) {
+        setError('Chrome не предоставил доступ. Автозапуск не включён.');
+        return;
+      }
+      onResult(await send({ type: 'OPT_SAVE_SETTINGS', settings: { autoStart: true, answerTrigger: 'click' } }));
+    } catch {
+      setError('Не удалось включить автозапуск. Проверьте разрешения FloatAI в Chrome.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const enabled = settings.autoStart && allowed && settings.answerTrigger === 'click';
+  return (
+    <section className={styles.card}>
+      <h2>Автозапуск</h2>
+      <p className={styles.hint}>
+        FloatAI загружается на HTTPS-страницах при открытии браузера и переходах между страницами.
+        Нажмите на текст вопроса Moodle — Ctrl+Shift+2 больше не нужен. Окно остаётся скрытым до открытия значком.
+        Сам запуск ничего не отправляет в API: вопрос отправляется после вашего клика.
+        Исключённые сайты и служебные страницы пропускаются. Для ответов нужен сохранённый ключ API.
+      </p>
+      <p role="status">{enabled ? 'Автозапуск включён · режим «По клику»' : 'Автозапуск выключен или нет доступа к сайтам'}</p>
+      {error && <p role="alert">{error}</p>}
+      <button type="button" className={`${styles.btn} ${styles.primary}`} disabled={busy || enabled} onClick={() => void enable()}>
+        Включить автозапуск и режим «По клику»
+      </button>{' '}
+      {settings.autoStart && <button type="button" className={styles.btn} onClick={() => void send({ type: 'OPT_SAVE_SETTINGS', settings: { autoStart: false } }).then(onResult)}>
+        Отключить автозапуск
+      </button>}
+      <p className={styles.hint}>
+        При включении Chrome один раз запросит доступ к HTTPS-сайтам. Можно ограничить доступ в настройках расширения Chrome.
+        После отключения обновите открытые страницы, чтобы выгрузить FloatAI из них.
+      </p>
+    </section>
+  );
 }
 
 export function BehaviorSection({ settings, onResult }: Props) {

@@ -24,6 +24,8 @@ export interface Settings {
   answerTrigger: AnswerTrigger;
   /** Course definitions and rules the user pasted. Sent only with requests that answer a question on the page. */
   courseContext: string;
+  /** Load quietly on permitted HTTPS pages, including after browser restarts. */
+  autoStart: boolean;
 }
 
 /** Позиция окна относительно ближайших краёв viewport. */

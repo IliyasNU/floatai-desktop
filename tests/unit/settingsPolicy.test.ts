@@ -54,7 +54,7 @@ describe('настройки', () => {
 
     it('reads settings from an earlier version as selection and keeps every saved value', async () => {
       const kv = createMemoryKV({ settings: saved });
-      expect(await getSettings(kv)).toEqual({ ...saved, answerTrigger: 'selection', courseContext: '' });
+      expect(await getSettings(kv)).toEqual({ ...saved, answerTrigger: 'selection', courseContext: '', autoStart: false });
     });
 
     it.each([['hover'], [42], [null], ['']])('reads an unknown trigger %j as selection', async (answerTrigger) => {
@@ -65,7 +65,7 @@ describe('настройки', () => {
     it('saves click without dropping the other settings', async () => {
       const kv = createMemoryKV({ settings: saved, ui: { opacity: 80, geometry: null } });
       await saveSettings({ answerTrigger: 'click' }, kv);
-      expect(await getSettings(kv)).toEqual({ ...saved, answerTrigger: 'click', courseContext: '' });
+      expect(await getSettings(kv)).toEqual({ ...saved, answerTrigger: 'click', courseContext: '', autoStart: false });
       expect(await getUiPrefs(kv)).toEqual({ opacity: 80, geometry: null });
     });
 

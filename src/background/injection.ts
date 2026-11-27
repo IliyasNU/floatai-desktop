@@ -2,6 +2,7 @@ import { forgetTab, isRememberedTab, rememberTab } from './clickTabs';
 import { diag } from './diag';
 import { precheckUrl, type UnsupportedReason } from './policy';
 import { getSettings } from './settingsStore';
+import { withLock } from './mutex';
 
 export const REASON_TEXT: Record<UnsupportedReason, string> = {
   internal: 'Это служебная страница браузера — расширения на ней не работают.',
@@ -14,8 +15,8 @@ export const REASON_TEXT: Record<UnsupportedReason, string> = {
 
 /** The user clicked the icon or pressed the shortcut. */
 type UserActivation = 'toggle' | 'choice-hint';
-/** `resume`: click mode loads FloatAI again on the next page of a tab, quietly. */
-type Activation = UserActivation | 'resume';
+/** `resume` reuses activeTab; `auto` uses the persistent site access granted in settings. */
+type Activation = UserActivation | 'resume' | 'auto';
 
 /** Выполняется в изолированном мире страницы. */
 function probe(activation: Activation): { html: boolean; handled: boolean } {
@@ -27,9 +28,9 @@ function probe(activation: Activation): { html: boolean; handled: boolean } {
     else if (activation === 'choice-hint') globalThis.__floatAI.highlightChoice();
     return { html, handled: true };
   }
-  if (activation === 'resume') {
-    // Only a page with a Moodle question needs FloatAI for a click. Its window stays hidden.
-    if (!document.querySelector('.que .qtext')) return { html, handled: true };
+  if (activation === 'resume' || activation === 'auto') {
+    // Manual continuation needs a Moodle question. Automatic launch also handles questions added later.
+    if (activation === 'resume' && !document.querySelector('.que .qtext')) return { html, handled: true };
     globalThis.__floatAIResume = true;
     return { html, handled: false };
   }
@@ -78,12 +79,15 @@ async function explain(tabId: number, reason: UnsupportedReason, activation: Use
 }
 
 /**
- * Runs FloatAI in the tab. Returns false if the page could not be reached. A `resume` explains nothing to the user:
- * they did not ask for it.
+ * Runs FloatAI in the tab. Returns false if the page could not be reached. Automatic activations stay quiet.
  */
 export async function injectInto(tabId: number, activation: Activation = 'toggle'): Promise<boolean> {
+  return withLock(`inject:${tabId}`, () => injectDocument(tabId, activation));
+}
+
+async function injectDocument(tabId: number, activation: Activation): Promise<boolean> {
   const fail = async (reason: UnsupportedReason): Promise<false> => {
-    if (activation !== 'resume') await explain(tabId, reason, activation);
+    if (activation === 'toggle' || activation === 'choice-hint') await explain(tabId, reason, activation);
     return false;
   };
   try {
@@ -95,7 +99,7 @@ export async function injectInto(tabId: number, activation: Activation = 'toggle
     await chrome.scripting.executeScript({ target: { tabId, documentIds: [res.documentId] }, files: ['content.js'] });
     return true;
   } catch (e) {
-    if (activation !== 'resume') diag({ event: 'inject_error' });
+    if (activation === 'toggle' || activation === 'choice-hint') diag({ event: 'inject_error' });
     return fail(classifyInjectionError(e));
   }
 }
@@ -133,4 +137,26 @@ export async function resumeClickMode(tabId: number): Promise<void> {
   if (!tab?.url) return forgetTab(tabId);
   if (precheckUrl(tab.url, settings.exclusions)) return;
   if (!(await injectInto(tabId, 'resume'))) await forgetTab(tabId);
+}
+
+/** Persistent permission replaces activeTab only for the user's enabled automatic launch. */
+export async function autoStartTab(tabId: number): Promise<void> {
+  try {
+    const settings = await getSettings();
+    if (!settings.autoStart || settings.answerTrigger !== 'click') return;
+    const tab = await chrome.tabs.get(tabId);
+    if (!tab.url?.startsWith('https://') || precheckUrl(tab.url, settings.exclusions)) return;
+    const origin = `${new URL(tab.url).origin}/*`;
+    if (!(await chrome.permissions.contains({ origins: [origin] }))) return;
+    await injectInto(tabId, 'auto');
+  } catch {
+    // A closed tab, withheld site access, or a protected document needs no popup.
+  }
+}
+
+export async function autoStartOpenTabs(): Promise<void> {
+  const settings = await getSettings();
+  if (!settings.autoStart || settings.answerTrigger !== 'click') return;
+  const tabs = await chrome.tabs.query({}).catch(() => []);
+  await Promise.all(tabs.map((tab) => tab.id === undefined ? undefined : autoStartTab(tab.id)));
 }

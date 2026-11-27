@@ -80,6 +80,7 @@ export const SettingsPatchSchema = z
     exclusions: z.array(z.string().max(255)).max(200),
     answerTrigger: z.enum(ANSWER_TRIGGERS),
     courseContext: z.string().max(COURSE_CONTEXT_MAX),
+      autoStart: z.boolean(),
   })
   .partial()
   .strict();
