@@ -132,6 +132,11 @@ function questionRadioGroups(question: Element): HTMLInputElement[][] {
   return [...groups.values()].filter((group) => group.length > 1);
 }
 
+function questionCheckboxes(question: Element): HTMLInputElement[] {
+  return Array.from(question.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))
+    .filter((input) => input.closest('.answer') && availableRadio(input, question));
+}
+
 export type QuestionPick =
   | { kind: 'none' }
   | { kind: 'selection' }
@@ -155,6 +160,12 @@ export function pickQuestion(range: Range): QuestionPick {
   const [field] = fields;
   if (!field) {
     const groups = questionRadioGroups(question);
+    const checkboxes = questionCheckboxes(question);
+    if (checkboxes.length && groups.length) return { kind: 'error', message: 'В вопросе несколько типов вариантов' };
+    if (checkboxes.length) {
+      if (checkboxes.some((input) => input.checked)) return { kind: 'error', message: 'Вариант уже выбран. Измените ответ вручную' };
+      return { kind: 'choice', question };
+    }
     if (groups.length > 1) return { kind: 'error', message: 'В вопросе несколько групп вариантов. Выберите ответ вручную' };
     if (!groups[0]) return { kind: 'selection' };
     if (groups[0].some((input) => input.checked)) return { kind: 'error', message: 'Вариант уже выбран. Измените ответ вручную' };
@@ -180,12 +191,16 @@ export interface QuestionChoice {
   images: SelectedImage[];
   /** An option the user has already picked. */
   checked: HTMLInputElement | undefined;
+  multiple: boolean;
 }
 
 /** The text, options and option images of a single-answer Moodle question. Each image stays with its radio. */
 export function readQuestionChoice(question: Element, host: HTMLElement): QuestionChoice | { error: string } {
   const groups = questionRadioGroups(question);
-  const [group] = groups;
+  const checkboxes = questionCheckboxes(question);
+  const multiple = checkboxes.length > 0;
+  if (multiple && groups.length) return { error: 'Вопрос изменился' };
+  const group = multiple ? checkboxes : groups[0];
   if (!group || groups.length > 1) return { error: 'Вопрос изменился' };
   const condition = readQuestionCondition(question, host);
   const images = [...condition.images];
@@ -207,11 +222,11 @@ export function readQuestionChoice(question: Element, host: HTMLElement): Questi
   }
   const lines = options.map(({ label }, index) => questionChoiceLine(index + 1, label)).join('\n');
   const text = `${condition.text}\n\n${QUESTION_CHOICES_HEADER}\n${lines}`;
-  return { question, condition, options, text, images, checked: group.find((input) => input.checked) };
+  return { question, condition, options, text, images, checked: group.find((input) => input.checked), multiple };
 }
 
 export function sameQuestionChoice(saved: QuestionChoice, current: QuestionChoice): boolean {
-  return saved.question === current.question && saved.text === current.text && sameSelectedImages(saved.images, current.images) &&
+  return saved.question === current.question && saved.multiple === current.multiple && saved.text === current.text && sameSelectedImages(saved.images, current.images) &&
     saved.options.length === current.options.length &&
     saved.options.every(({ input }, index) => input === current.options[index]?.input);
 }

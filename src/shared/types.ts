@@ -55,7 +55,7 @@ export interface ErrorInfo {
 export type RequestKind = 'manual' | 'auto' | 'followup';
 export type FieldReplyKind = true | 'mixed';
 /** `question`: numbered options read from one Moodle question. `true`: options copied from the selected text. */
-export type ChoiceHintKind = true | 'question';
+export type ChoiceHintKind = true | 'question' | 'multiple';
 /** Set when the box needs the exact answer to a question (for example in Moodle). `number` is for a numeric box. */
 export type FieldAnswerKind = 'text' | 'number';
 export type TurnStatus = 'pending' | 'done' | 'error' | 'aborted' | 'interrupted';

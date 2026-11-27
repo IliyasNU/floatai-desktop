@@ -1095,6 +1095,43 @@ test('a few selected words check the Moodle radio after the selection is gone', 
   }
 });
 
+test('a Moodle multiple-answer question selects all proposed checkboxes', async () => {
+  const page = await context.newPage();
+  const previousAnswer = provider.answer;
+  const previousDelay = provider.delayMs;
+  try {
+    await openMoodleQuiz(page);
+    await page.evaluate(() => {
+      document.querySelector('#responseform')!.insertAdjacentHTML('beforeend', `
+        <div class="que multichoice" id="question-primes">
+          <div class="qtext"><p>Which numbers are prime?</p></div>
+          <div class="answer">
+            <div><input type="checkbox" id="prime-2" name="q4:1_choice0" aria-labelledby="label-2"><div id="label-2">a. 2</div></div>
+            <div><input type="checkbox" id="prime-4" name="q4:1_choice1" aria-labelledby="label-4"><div id="label-4">b. 4</div></div>
+            <div><input type="checkbox" id="prime-5" name="q4:1_choice2" aria-labelledby="label-5"><div id="label-5">c. 5</div></div>
+          </div>
+        </div>`);
+    });
+    provider.answer = '{"answers":[1,3]}';
+    provider.delayMs = 800;
+    await selectWords(page, '#question-primes .qtext p', 'numbers');
+    const before = provider.requests.length;
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => provider.requests.length).toBe(before + 1);
+    expect(await page.evaluate(() => document.getSelection()?.rangeCount)).toBe(0);
+    await expect(page.locator('#prime-2')).toBeChecked();
+    await expect(page.locator('#prime-4')).not.toBeChecked();
+    await expect(page.locator('#prime-5')).toBeChecked();
+    await expect(page.locator('#responseform')).toHaveAttribute('data-events', 'input:prime-2 change:prime-2 input:prime-5 change:prime-5');
+    expect(quotedText(userContent(before))).toContain('Вариант 3: c. 5');
+    expect(await page.locator('#responseform').getAttribute('data-submitted')).toBeNull();
+  } finally {
+    provider.answer = previousAnswer;
+    provider.delayMs = previousDelay;
+    await page.close();
+  }
+});
+
 test('a few selected words fill the Moodle box after the selection is gone', async () => {
   const page = await context.newPage();
   const previousAnswer = provider.answer;

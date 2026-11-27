@@ -1,7 +1,7 @@
 import { AutoScheduler, describeNotice, type Candidate } from '../shared/autoScheduler';
 import { clampRect, clampResize, resolveGeometry, toStored, type Rect, type ResolvedRect } from '../shared/geometry';
 import { DEFAULT_OPACITY, OPACITY_MAX, OPACITY_MIN } from '../shared/constants';
-import { parseChoiceAnswer, parseQuestionChoice } from '../shared/choiceHint';
+import { parseChoiceAnswer, parseMultipleChoice, parseQuestionChoice } from '../shared/choiceHint';
 import { randomId } from '../shared/hash';
 import type { ClientCommand } from '../shared/messages';
 import { imageMarker } from '../shared/selectionImage';
@@ -436,7 +436,7 @@ export class Controller {
     this.awaitingAck = true;
     const action = target.kind === 'field'
       ? { fieldReply: target.groups.length ? 'mixed' as const : true as const, fieldAnswer: target.answer }
-      : { choiceHint: target.kind === 'choice' ? 'question' as const : true as const };
+      : { choiceHint: target.kind === 'choice' ? (target.choice.multiple ? 'multiple' as const : 'question' as const) : true as const };
     if (!this.send({ type: 'SUBMIT_QUOTE', kind: 'manual', clientId: id, text, images, template: 'custom', hiddenExcluded, ...action })) {
       this.awaitingAck = false;
       this.finishPageRequest('Не удалось отправить запрос. Откройте FloatAI и попробуйте снова.');
@@ -516,12 +516,14 @@ export class Controller {
     const { choice } = target;
     const current = choice.question.isConnected ? readQuestionChoice(choice.question, this.host) : null;
     const same = !!current && !('error' in current) && sameQuestionChoice(choice, current);
-    const option = chosenOption(choice, parseQuestionChoice(reply));
+    const answers = choice.multiple ? parseMultipleChoice(reply) : [parseQuestionChoice(reply)];
+    const options = answers?.map((answer) => chosenOption(choice, answer)) ?? [];
     const problem = !canApply ? 'Вкладка неактивна'
       : wasChanged || (same && current.checked) ? 'Ответ изменён вручную'
       : !same ? 'Вопрос на странице изменился'
-      : !option ? 'Модель не выбрала вариант'
-      : !checkOption(option) ? 'Вариант недоступен'
+      : !options.length || options.some((option) => !option) ? 'Модель не выбрала подходящие варианты'
+      : options.some((option) => !option?.input.isConnected || option.input.matches(':disabled')) ? 'Вариант недоступен'
+      : !options.every((option) => option && checkOption(option)) ? 'Вариант недоступен'
       : null;
     this.reportChoiceStatus(problem ? `${problem}. Ответ сохранён в чате FloatAI` : 'Вариант отмечен на странице');
   }
