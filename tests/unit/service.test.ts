@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveApi } from '../../src/background/apiConfig';
+import { handleOptions } from '../../src/background/optionsHandlers';
 import { connections } from '../../src/background/runtime';
-import { clearDialog, setAutoEnabled, submitFollowup, submitQuote } from '../../src/background/service';
+import { clearDialog, pushState, setAutoEnabled, submitFollowup, submitQuote } from '../../src/background/service';
+import { saveSettings, saveUiPrefs } from '../../src/background/settingsStore';
 import { fakeConn, installFakeChrome, lastState } from './fakeChrome';
 
 const okResponse = (content: string) =>
@@ -136,6 +138,26 @@ describe('worker: путь запроса', () => {
       { type: 'image_url', image_url: { url: image } },
     ]);
     expect(lastState(conn.events).dialog.branches[0]?.turns[0]?.quote?.fieldAnswer).toBe('text');
+  });
+
+  it('sends a changed answer trigger to open windows with the other preferences intact', async () => {
+    await saveSettings({ template: 'summary', maxSelectionChars: 3000 });
+    const geometry = { ax: 'l' as const, ay: 't' as const, dx: 24, dy: 24, width: 420, height: 500 };
+    await saveUiPrefs({ opacity: 80, geometry });
+    const conn = newConn();
+    await pushState(conn);
+    const before = lastState(conn.events).prefs;
+    expect(before.answerTrigger).toBe('selection');
+
+    const result = await handleOptions({ type: 'OPT_SAVE_SETTINGS', settings: { answerTrigger: 'click' } });
+    expect(result).toMatchObject({ ok: true, view: { settings: { answerTrigger: 'click', template: 'summary' } } });
+    expect(lastState(conn.events).prefs).toEqual({ ...before, answerTrigger: 'click' });
+    expect(before).toMatchObject({ template: 'summary', maxSelectionChars: 3000, opacity: 80, geometry });
+
+    await handleOptions({ type: 'OPT_SAVE_SETTINGS', settings: { autoDelayMs: 500 } });
+    expect(lastState(conn.events).prefs.answerTrigger).toBe('click');
+    await handleOptions({ type: 'OPT_RESET' });
+    expect(lastState(conn.events).prefs.answerTrigger).toBe('selection');
   });
 
   it('без разрешения на хост API запрос не уходит, пользователь видит действие', async () => {

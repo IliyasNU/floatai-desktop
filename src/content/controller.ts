@@ -1,16 +1,18 @@
 import { AutoScheduler, describeNotice, type Candidate } from '../shared/autoScheduler';
 import { clampRect, clampResize, resolveGeometry, toStored, type Rect, type ResolvedRect } from '../shared/geometry';
-import { DEFAULT_OPACITY, OPACITY_MAX, OPACITY_MIN } from '../shared/constants';
+import { DEFAULT_ANSWER_TRIGGER, DEFAULT_OPACITY, OPACITY_MAX, OPACITY_MIN } from '../shared/constants';
 import { parseChoiceAnswer, parseMultipleChoice, parseQuestionChoice } from '../shared/choiceHint';
 import { randomId } from '../shared/hash';
 import type { ClientCommand } from '../shared/messages';
 import { imageMarker } from '../shared/selectionImage';
-import { isSystemicError, type ClientState, type FieldAnswerKind, type ServerEvent, type TemplateId } from '../shared/types';
+import {
+  isSystemicError, type AnswerTrigger, type ClientState, type FieldAnswerKind, type ServerEvent, type TemplateId,
+} from '../shared/types';
 import type { SelectedImage } from './extract';
 import {
-  checkOption, choicesUnchanged, chosenOption, fieldAnswerKind, isEmptyTextField, pickQuestion, readFieldContext, readQuestionChoice,
-  readQuestionCondition, readSelectedRadios, sameQuestionChoice, sameQuestionCondition, selectMatchedRadio, writeFieldReply,
-  type ChoiceGroup, type FieldContext, type QuestionChoice, type QuestionCondition, type TextField,
+  checkOption, choicesUnchanged, chosenOption, fieldAnswerKind, isEmptyTextField, questionTarget, readFieldContext, readQuestionChoice,
+  readQuestionCondition, readSelectedRadios, sameQuestionChoice, sameQuestionCondition, selectedQuestion, selectMatchedRadio,
+  writeFieldReply, type ChoiceGroup, type FieldContext, type QuestionChoice, type QuestionCondition, type TextField,
 } from './fieldReply';
 import { PortClient } from './port';
 import { SelectionWatcher, type SelectionSnapshot, type SnapCause } from './selection';
@@ -358,6 +360,14 @@ export class Controller {
     if (this.store.get().fieldReply) this.store.set({ fieldReply: null });
   }
 
+  /**
+   * How the user starts an answer on this page. Every worker state carries the saved setting, so a change in settings
+   * arrives here with the next state: at once over an open port, or when the tab is shown again.
+   */
+  answerTrigger(): AnswerTrigger {
+    return this.store.get().server?.prefs.answerTrigger ?? DEFAULT_ANSWER_TRIGGER;
+  }
+
   highlightChoice(range = this.watcher.currentRange()): void {
     if (this.store.get().visible) this.hide();
     this.store.set({ toast: null, toastInHiddenWindow: false });
@@ -374,17 +384,27 @@ export class Controller {
     }
   }
 
+  /**
+   * The worker state, if a page action started on `url` can be sent now. Otherwise reports why through the toolbar icon.
+   * Says nothing if the user has already left the page or the window.
+   */
+  private pageActionState(url: string): ClientState | null {
+    if (location.href !== url || document.visibilityState !== 'visible' || !document.hasFocus()) return null;
+    const { server } = this.store.get();
+    if (this.isBusy()) this.reportChoiceStatus('Дождитесь текущего ответа');
+    else if (!server?.api.ready || server.site.excluded) this.reportChoiceStatus('Проверьте подключение и исключения в настройках');
+    else return server;
+    return null;
+  }
+
   private submitHighlight(selection: { range: Range; url: string }): void {
-    const s = this.store.get();
-    if (location.href !== selection.url || document.visibilityState !== 'visible' || !document.hasFocus()) return;
-    if (this.isBusy()) return this.reportChoiceStatus('Дождитесь текущего ответа');
-    if (!s.server?.api.ready || s.server.site.excluded) return this.reportChoiceStatus('Проверьте подключение и исключения в настройках');
+    const server = this.pageActionState(selection.url);
+    if (!server) return;
     if (!sameRange(this.watcher.currentRange(), selection.range)) return this.reportChoiceStatus('Выделите текст одного вопроса');
-    // In Moodle the selection names one question. Its only empty text box gets the answer.
-    const question = pickQuestion(selection.range);
-    if (question.kind === 'error') return this.reportChoiceStatus(question.message);
-    if (question.kind === 'field') return this.submitQuestionField(question.field, s.server.prefs.maxSelectionChars);
-    if (question.kind === 'choice') return this.submitQuestionChoice(question.question, s.server.prefs.maxSelectionChars);
+    // In Moodle the selection names one question, and FloatAI answers that question.
+    const selected = selectedQuestion(selection.range);
+    if (selected.kind === 'error') return this.reportChoiceStatus(selected.message);
+    if (selected.kind === 'question' && this.answerQuestion(selected.question, server.prefs.maxSelectionChars)) return;
     const snapshot = this.watcher.currentSnapshot();
     if (!snapshot) return this.reportChoiceStatus('Выделите вопрос вместе с вариантами ответа');
     if (snapshot.tooLong) return this.reportChoiceStatus('Сократите выделение до одного вопроса с вариантами');
@@ -393,6 +413,19 @@ export class Controller {
     const radios = readSelectedRadios(selection.range);
     const target: HighlightTarget = { kind: 'highlight', ...selection, text: snapshot.text, images: snapshot.images, radios };
     this.startPageRequest(target, snapshot.text, snapshot.hiddenExcluded, encoded.data.length ? encoded.data : undefined);
+  }
+
+  /**
+   * Answers one Moodle question, however the user named it: puts the reply into its only empty box or checks its choices.
+   * Check `pageActionState` first. Returns false and does nothing if the question has no box or choices FloatAI fills.
+   */
+  private answerQuestion(question: Element, limit: number): boolean {
+    const target = questionTarget(question);
+    if (target.kind === 'unsupported') return false;
+    if (target.kind === 'error') this.reportChoiceStatus(target.message);
+    else if (target.kind === 'field') this.submitQuestionField(target.field, limit);
+    else this.submitQuestionChoice(question, limit);
+    return true;
   }
 
   private submitQuestionField(field: TextField, limit: number): void {

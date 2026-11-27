@@ -1,6 +1,13 @@
 export const TEMPLATE_IDS = ['explain', 'summary', 'translate', 'analyze', 'custom'] as const;
 export type TemplateId = (typeof TEMPLATE_IDS)[number];
 
+/**
+ * How the user starts an answer to a question on the page.
+ * `selection`: select the question text and press the answer shortcut. `click`: click the question text.
+ */
+export const ANSWER_TRIGGERS = ['selection', 'click'] as const;
+export type AnswerTrigger = (typeof ANSWER_TRIGGERS)[number];
+
 /** Обычные настройки (storage.local). Base URL и модель здесь — только для предзаполнения формы. */
 export interface Settings {
   baseUrl: string;
@@ -13,6 +20,8 @@ export interface Settings {
   translateLang: string;
   autoDelayMs: number;
   exclusions: string[];
+  /** Settings saved before this option existed read as `selection`. */
+  answerTrigger: AnswerTrigger;
 }
 
 /** Позиция окна относительно ближайших краёв viewport. */
@@ -155,6 +164,7 @@ export interface ClientState {
     translateLang: string;
     customInstruction: string;
     maxSelectionChars: number;
+    answerTrigger: AnswerTrigger;
     opacity: number;
     geometry: StoredGeometry | null;
   };

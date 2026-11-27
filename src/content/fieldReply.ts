@@ -137,18 +137,13 @@ function questionCheckboxes(question: Element): HTMLInputElement[] {
     .filter((input) => input.closest('.answer') && availableRadio(input, question));
 }
 
-export type QuestionPick =
+export type SelectedQuestion =
   | { kind: 'none' }
-  | { kind: 'selection' }
-  | { kind: 'field'; field: TextField }
-  | { kind: 'choice'; question: Element }
+  | { kind: 'question'; question: Element }
   | { kind: 'error'; message: string };
 
-/**
- * Finds the Moodle question under the selection. `none` means the selection is outside any question.
- * `selection` means the question has no text box or single-answer group, so the selected text is used as before.
- */
-export function pickQuestion(range: Range): QuestionPick {
+/** The Moodle question under the selection. `none` means the selection is outside any question. */
+export function selectedQuestion(range: Range): SelectedQuestion {
   const touched = Array.from(document.querySelectorAll(QUESTION)).filter((question) => selectsPartOf(range, question));
   const [question] = touched;
   if (!question) return { kind: 'none' };
@@ -156,6 +151,20 @@ export function pickQuestion(range: Range): QuestionPick {
   if (compactText(range) !== compactText(clipRange(range, question))) {
     return { kind: 'error', message: 'Выделение выходит за пределы вопроса. Выделите только текст вопроса' };
   }
+  return { kind: 'question', question };
+}
+
+export type QuestionTarget =
+  | { kind: 'unsupported' }
+  | { kind: 'field'; field: TextField }
+  | { kind: 'choice' }
+  | { kind: 'error'; message: string };
+
+/**
+ * What FloatAI answers in one Moodle question: its only empty text box, its one unanswered radio group, or its checkboxes.
+ * `unsupported` means the question has none of these.
+ */
+export function questionTarget(question: Element): QuestionTarget {
   const fields = questionFields(question);
   const [field] = fields;
   if (!field) {
@@ -164,12 +173,12 @@ export function pickQuestion(range: Range): QuestionPick {
     if (checkboxes.length && groups.length) return { kind: 'error', message: 'В вопросе несколько типов вариантов' };
     if (checkboxes.length) {
       if (checkboxes.some((input) => input.checked)) return { kind: 'error', message: 'Вариант уже выбран. Измените ответ вручную' };
-      return { kind: 'choice', question };
+      return { kind: 'choice' };
     }
     if (groups.length > 1) return { kind: 'error', message: 'В вопросе несколько групп вариантов. Выберите ответ вручную' };
-    if (!groups[0]) return { kind: 'selection' };
+    if (!groups[0]) return { kind: 'unsupported' };
     if (groups[0].some((input) => input.checked)) return { kind: 'error', message: 'Вариант уже выбран. Измените ответ вручную' };
-    return { kind: 'choice', question };
+    return { kind: 'choice' };
   }
   if (fields.length > 1) {
     return { kind: 'error', message: 'В вопросе несколько полей ответа. Выберите поле через «Ответить в поле»' };

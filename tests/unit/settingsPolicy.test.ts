@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultSettings, getSettings, normalizeHost, sanitizeSettings, saveSettings, saveUiPrefs, getUiPrefs } from '../../src/background/settingsStore';
 import { isExcluded, precheckUrl, RateLimiter, getAuto, setAuto, removeAutoForTab } from '../../src/background/policy';
 import { createMemoryKV } from '../../src/background/storage';
+import { SettingsPatchSchema } from '../../src/shared/messages';
 
 describe('настройки', () => {
   it('значения по умолчанию', () => {
@@ -28,6 +29,57 @@ describe('настройки', () => {
     const kv = createMemoryKV();
     await saveSettings({ autoDelayMs: 500, template: 'summary' }, kv);
     expect(await getSettings(kv)).toMatchObject({ autoDelayMs: 500, template: 'summary' });
+  });
+
+  describe('answer trigger', () => {
+    // Settings as an earlier version saved them, before the answer trigger existed.
+    const saved = {
+      baseUrl: 'https://api.example.com/v1',
+      model: 'gpt-test',
+      systemPrompt: 'Answer briefly',
+      timeoutSec: 90,
+      maxSelectionChars: 4000,
+      template: 'translate',
+      customInstruction: 'Find mistakes',
+      translateLang: 'немецкий',
+      autoDelayMs: 5000,
+      exclusions: ['bank.example.com'],
+    };
+
+    it('defaults to the shortcut on a selection', () => {
+      expect(defaultSettings('ru').answerTrigger).toBe('selection');
+    });
+
+    it('reads settings from an earlier version as selection and keeps every saved value', async () => {
+      const kv = createMemoryKV({ settings: saved });
+      expect(await getSettings(kv)).toEqual({ ...saved, answerTrigger: 'selection' });
+    });
+
+    it.each([['hover'], [42], [null], ['']])('reads an unknown trigger %j as selection', async (answerTrigger) => {
+      const kv = createMemoryKV({ settings: { ...saved, answerTrigger } });
+      expect((await getSettings(kv)).answerTrigger).toBe('selection');
+    });
+
+    it('saves click without dropping the other settings', async () => {
+      const kv = createMemoryKV({ settings: saved, ui: { opacity: 80, geometry: null } });
+      await saveSettings({ answerTrigger: 'click' }, kv);
+      expect(await getSettings(kv)).toEqual({ ...saved, answerTrigger: 'click' });
+      expect(await getUiPrefs(kv)).toEqual({ opacity: 80, geometry: null });
+    });
+
+    it('keeps the trigger when other settings are saved or the patch is invalid', async () => {
+      const kv = createMemoryKV({ settings: { ...saved, answerTrigger: 'click' } });
+      await saveSettings({ autoDelayMs: 500, template: 'summary' }, kv);
+      expect(await getSettings(kv)).toMatchObject({ answerTrigger: 'click', autoDelayMs: 500, template: 'summary' });
+      await saveSettings({ answerTrigger: 'hover' as never }, kv);
+      expect((await getSettings(kv)).answerTrigger).toBe('click');
+    });
+
+    it('accepts only the known triggers from the settings page', () => {
+      expect(SettingsPatchSchema.safeParse({ answerTrigger: 'selection' }).success).toBe(true);
+      expect(SettingsPatchSchema.safeParse({ answerTrigger: 'click' }).success).toBe(true);
+      expect(SettingsPatchSchema.safeParse({ answerTrigger: 'hover' }).success).toBe(false);
+    });
   });
 
   it('геометрия и прозрачность переживают перезапуск и проверяются', async () => {

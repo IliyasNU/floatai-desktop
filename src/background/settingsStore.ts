@@ -1,6 +1,7 @@
 import {
   AUTO_DELAYS_MS,
   CUSTOM_INSTRUCTION_MAX,
+  DEFAULT_ANSWER_TRIGGER,
   DEFAULT_AUTO_DELAY_MS,
   DEFAULT_BASE_URL,
   DEFAULT_OPACITY,
@@ -12,7 +13,7 @@ import {
   TIMEOUT_MAX_SEC,
   TIMEOUT_MIN_SEC,
 } from '../shared/constants';
-import { TEMPLATE_IDS, type Settings, type TemplateId, type UiPrefs } from '../shared/types';
+import { ANSWER_TRIGGERS, TEMPLATE_IDS, type AnswerTrigger, type Settings, type TemplateId, type UiPrefs } from '../shared/types';
 import { DEFAULT_SYSTEM_PROMPT, isKnownLanguage, languageFromLocale } from '../shared/templates';
 import { clampOpacity, sanitizeGeometry } from '../shared/geometry';
 import { localKV, type KV } from './storage';
@@ -29,6 +30,7 @@ export function defaultSettings(locale?: string): Settings {
     translateLang: languageFromLocale(locale),
     autoDelayMs: DEFAULT_AUTO_DELAY_MS,
     exclusions: [],
+    answerTrigger: DEFAULT_ANSWER_TRIGGER,
   };
 }
 
@@ -78,6 +80,8 @@ export function sanitizeSettings(raw: unknown, base: Settings): Settings {
     translateLang: typeof r.translateLang === 'string' && isKnownLanguage(r.translateLang) ? r.translateLang : base.translateLang,
     autoDelayMs: (AUTO_DELAYS_MS as readonly number[]).includes(r.autoDelayMs as number) ? (r.autoDelayMs as number) : base.autoDelayMs,
     exclusions: Array.isArray(r.exclusions) ? normalizeExclusions(r.exclusions) : base.exclusions,
+    // Settings from earlier versions have no mode; `base` gives them the shortcut on a selection.
+    answerTrigger: ANSWER_TRIGGERS.includes(r.answerTrigger as AnswerTrigger) ? (r.answerTrigger as AnswerTrigger) : base.answerTrigger,
   };
 }
 

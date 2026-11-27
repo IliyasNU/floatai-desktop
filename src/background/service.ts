@@ -72,6 +72,7 @@ export async function buildClientState(conn: Conn): Promise<ClientState> {
       translateLang: settings.translateLang,
       customInstruction: settings.customInstruction,
       maxSelectionChars: settings.maxSelectionChars,
+      answerTrigger: settings.answerTrigger,
       opacity: ui.opacity,
       geometry: ui.geometry,
     },

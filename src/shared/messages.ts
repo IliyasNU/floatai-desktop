@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TEMPLATE_IDS } from './types';
+import { ANSWER_TRIGGERS, TEMPLATE_IDS } from './types';
 import {
   CUSTOM_INSTRUCTION_MAX,
   MAX_SELECTION_IMAGE_CHARS,
@@ -76,6 +76,7 @@ export const SettingsPatchSchema = z
     translateLang: z.string().max(40),
     autoDelayMs: z.number().finite(),
     exclusions: z.array(z.string().max(255)).max(200),
+    answerTrigger: z.enum(ANSWER_TRIGGERS),
   })
   .partial()
   .strict();
