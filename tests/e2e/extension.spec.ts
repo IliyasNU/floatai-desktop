@@ -422,12 +422,13 @@ test('models can be loaded before saving and the selected ID is used for chat', 
   const options = await context.newPage();
   try {
     await options.goto(`chrome-extension://${extensionId}/options.html`);
-    await options.getByLabel('Идентификатор модели').fill('');
-    await options.getByRole('button', { name: 'Загрузить список моделей' }).click();
     const select = options.getByRole('combobox', { name: 'Модель', exact: true });
     await expect(select.locator('option')).toHaveText(['Ввести вручную', 'mock-model', 'mock-second']);
     expect(provider.requests.at(-1)).toMatchObject({ path: '/v1/models', headers: { authorization: `Bearer ${API_KEY}` } });
     expect(provider.requests.at(-1)?.headers.cookie).toBeUndefined();
+    await expect(select).toHaveValue('mock-model');
+    await options.getByRole('button', { name: 'Обновить список моделей' }).click();
+    await expect(options.getByText('Моделей найдено: 2. Выберите модель и сохраните настройки.')).toBeVisible();
     await select.selectOption('mock-second');
     await options.getByRole('button', { name: 'Сохранить и разрешить доступ' }).click();
     await expect(options.getByText('Сохранено', { exact: true })).toBeVisible();
@@ -470,6 +471,7 @@ test('the OpenAI dropdown is usable before an API key is entered', async () => {
   const page = await context.newPage();
   try {
     await page.goto(`chrome-extension://${extensionId}/options.html`);
+    await expect(page.getByRole('option', { name: 'mock-second' })).toBeAttached();
     const before = provider.requests.length;
     await page.getByPlaceholder('https://api.openai.com/v1').fill('https://api.openai.com/v1');
     const model = page.getByRole('combobox', { name: 'Модель', exact: true });

@@ -154,7 +154,7 @@ export async function listModels(baseUrl: string, apiKey: string): Promise<{ mod
       typeof id === 'string' && id.length > 0 && id.length <= 200 && !/\s/.test(id) &&
       id !== apiKey && (apiKey.length < 6 || !id.includes(apiKey)),
     );
-    return { models: [...new Set(ids)].sort((a, b) => a.localeCompare(b)).slice(0, 1000) };
+    return { models: [...new Set(ids)].sort((a, b) => a.localeCompare(b)) };
   } catch {
     return { error: 'Не удалось загрузить модели. Проверьте адрес и соединение или введите модель вручную.' };
   }

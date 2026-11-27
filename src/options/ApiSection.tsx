@@ -22,6 +22,10 @@ export function ApiSection({ view, onResult }: Props) {
   const [models, setModels] = useState<string[]>([]);
   const [manualModel, setManualModel] = useState(() => view.api.baseUrl !== DEFAULT_BASE_URL || !OPENAI_EXAMPLES.includes(view.api.model));
   const [modelStatus, setModelStatus] = useState('');
+  const modelRequest = useRef(0);
+  const currentModel = useRef(model);
+  const modelEdited = useRef(false);
+  currentModel.current = model;
   const keyInput = useRef<HTMLInputElement>(null);
   const addressInput = useRef<HTMLInputElement>(null);
 
@@ -39,9 +43,29 @@ export function ApiSection({ view, onResult }: Props) {
   const showManualInput = manualModel || !modelOptions.includes(model);
 
   function clearModels(): void {
+    modelRequest.current += 1;
     setModels([]);
     setModelStatus('');
   }
+
+  useEffect(() => {
+    const address = normalizeBaseUrl(baseUrl);
+    if (!address.ok || address.baseUrl !== view.api.baseUrl || !view.api.hasKey || !view.api.permission || apiKey.trim()) return;
+
+    const request = ++modelRequest.current;
+    setModelStatus('Загружаем модели вашего аккаунта…');
+    void send({ type: 'OPT_LIST_MODELS', baseUrl: address.baseUrl }).then((result) => {
+      if (request !== modelRequest.current) return;
+      if (result.ok && result.models?.length) {
+        setModels(result.models);
+        if (!modelEdited.current && result.models.includes(currentModel.current)) setManualModel(false);
+        setModelStatus(`Моделей найдено: ${result.models.length}. Выберите модель и сохраните настройки.`);
+      } else {
+        setModelStatus(result.ok ? 'Провайдер вернул пустой список. Введите модель вручную.' : result.error);
+      }
+    });
+    return () => { modelRequest.current += 1; };
+  }, [baseUrl, apiKey, view.api.baseUrl, view.api.hasKey, view.api.permission]);
 
   async function loadModels(): Promise<void> {
     if (!norm.ok) {
@@ -144,6 +168,7 @@ export function ApiSection({ view, onResult }: Props) {
           <label htmlFor="model-select">Модель</label>
           <select id="model-select" value={showManualInput ? '' : model} disabled={busy !== null} onChange={(e) => {
             const id = e.target.value;
+            modelEdited.current = true;
             setManualModel(!id);
             if (id) setModel(id);
           }}>
@@ -156,7 +181,7 @@ export function ApiSection({ view, onResult }: Props) {
           </select>
           {showManualInput && (
             <input aria-label="Идентификатор модели" value={model} maxLength={200} disabled={busy !== null}
-              onChange={(e) => setModel(e.target.value)} placeholder="Идентификатор модели" spellCheck={false} />
+              onChange={(e) => { modelEdited.current = true; setModel(e.target.value); }} placeholder="Идентификатор модели" spellCheck={false} />
           )}
           <button type="button" className={styles.btn} disabled={busy !== null} onClick={() => void loadModels()}>
             {busy === 'models' ? 'Загрузка…' : models.length ? 'Обновить список моделей' : 'Загрузить список моделей'}
@@ -164,6 +189,7 @@ export function ApiSection({ view, onResult }: Props) {
           <span className={styles.hint} role="status">{modelStatus || (showExamples
             ? 'Примеры доступны сразу. Для списка вашего аккаунта введите ключ API.'
             : 'Введите ID вручную или загрузите список у провайдера.')}</span>
+          {models.length > 0 && <span className={styles.hint}>Для работы FloatAI выберите модель с поддержкой Chat Completions. Для картинок нужна поддержка изображений.</span>}
         </div>
       </div>
       {norm.ok && (
