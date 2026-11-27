@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  parseChoiceText, parseMultipleChoice, parseQuestionChoice, problemText, problemTitle, quoteOptions, readQuestionReply,
+  MATCH_SPEC_HEADER, parseChoiceText, parseMatch, parseMultipleChoice, parseQuestionChoice, problemText, problemTitle, quoteMatchSpec,
+  quoteOptions, readQuestionReply, type MatchSpec,
 } from '../../src/shared/answerReply';
 import type { ChoiceHintKind, Turn } from '../../src/shared/types';
 
@@ -128,5 +129,79 @@ describe('a finished turn', () => {
     for (const problem of ['refusal', 'truncated', 'empty', 'no_answer', 'bad_format', 'invalid_option'] as const) {
       expect(problemTitle(problem).length).toBeLessThan(60);
     }
+  });
+});
+
+describe('drag and drop matches', () => {
+  const spec: MatchSpec = {
+    slots: [{ id: 'S1', group: 1 }, { id: 'S2', group: 1 }, { id: 'S3', group: 2 }, { id: 'S4', group: 2 }],
+    items: [
+      { id: 'I1', group: 1, text: 'Red', reusable: false },
+      { id: 'I2', group: 1, text: 'Red', reusable: false },
+      { id: 'I3', group: 1, text: 'Blue', reusable: false },
+      { id: 'I4', group: 2, text: 'shape', reusable: true },
+      { id: 'I5', group: 2, text: 'colours', reusable: false },
+    ],
+  };
+
+  it('accepts one compatible item for every place, in place order', () => {
+    expect(parseMatch('{"matches":{"S2":"I3","S1":"I1","S3":"I4","S4":"I5"}}', spec)).toEqual({
+      ok: true,
+      value: [{ slot: 'S1', item: 'I1' }, { slot: 'S2', item: 'I3' }, { slot: 'S3', item: 'I4' }, { slot: 'S4', item: 'I5' }],
+    });
+  });
+
+  it('keeps items with the same label apart by their IDs', () => {
+    expect(parseMatch('{"matches":{"S1":"I1","S2":"I2","S3":"I5","S4":"I4"}}', spec)).toMatchObject({ ok: true });
+  });
+
+  it('lets a reusable item fill several places and refuses a second use of the others', () => {
+    expect(parseMatch('{"matches":{"S1":"I1","S2":"I3","S3":"I4","S4":"I4"}}', spec)).toMatchObject({ ok: true });
+    expect(parseMatch('{"matches":{"S1":"I3","S2":"I3","S3":"I4","S4":"I5"}}', spec))
+      .toMatchObject({ ok: false, problem: 'invalid_option', detail: 'элемент I3 можно использовать только один раз' });
+  });
+
+  it('refuses unknown places and items, the wrong group, and missing places', () => {
+    const full = { S1: 'I1', S2: 'I3', S3: 'I4', S4: 'I5' };
+    const reply = (matches: Record<string, unknown>) => JSON.stringify({ matches });
+    expect(parseMatch(reply({ ...full, S9: 'I1' }), spec)).toMatchObject({ ok: false, problem: 'invalid_option' });
+    expect(parseMatch(reply({ ...full, S1: 'I9' }), spec)).toMatchObject({ ok: false, problem: 'invalid_option' });
+    expect(parseMatch(reply({ ...full, S1: 'I5' }), spec)).toMatchObject({ ok: false, problem: 'invalid_option', detail: 'элемент I5 не подходит к месту S1' });
+    expect(parseMatch(reply({ S1: 'I1', S2: 'I3' }), spec)).toMatchObject({ ok: false, problem: 'invalid_option', detail: 'не заполнены места S3, S4' });
+    expect(parseMatch(reply({ ...full, S1: 1 }), spec)).toMatchObject({ ok: false, problem: 'bad_format' });
+  });
+
+  it('tells "not enough data" and a wrong shape apart', () => {
+    expect(parseMatch('{"matches":null,"reason":"нет правил оформления"}', spec)).toMatchObject({ ok: false, problem: 'no_answer', reason: 'нет правил оформления' });
+    expect(parseMatch('{"matches":[["S1","I1"]]}', spec)).toMatchObject({ ok: false, problem: 'bad_format' });
+    expect(parseMatch('{"S1":"I1"}', spec)).toMatchObject({ ok: false, problem: 'bad_format' });
+    expect(parseMatch('S1 → I1', spec)).toMatchObject({ ok: false, problem: 'bad_format' });
+  });
+
+  it('leaves filled places alone and counts their items as used', () => {
+    const partly: MatchSpec = { ...spec, slots: [{ id: 'S1', group: 1, filled: 'I3' }, ...spec.slots.slice(1)] };
+    expect(parseMatch('{"matches":{"S2":"I1","S3":"I4","S4":"I5"}}', partly)).toMatchObject({ ok: true });
+    // Repeating what is already there is harmless; anything else in a filled place is refused.
+    expect(parseMatch('{"matches":{"S1":"I3","S2":"I1","S3":"I4","S4":"I5"}}', partly)).toMatchObject({ ok: true });
+    expect(parseMatch('{"matches":{"S1":"I2","S2":"I1","S3":"I4","S4":"I5"}}', partly)).toMatchObject({ ok: false, problem: 'invalid_option' });
+    expect(parseMatch('{"matches":{"S2":"I3","S3":"I4","S4":"I5"}}', partly)).toMatchObject({ ok: false, problem: 'invalid_option' });
+  });
+
+  it('reads the description back from the quote that FloatAI sent', () => {
+    const text = `Complete: [S1] and [S2] are [S3].\n\n${MATCH_SPEC_HEADER}\n${JSON.stringify(spec)}`;
+    expect(quoteMatchSpec(text)).toEqual(spec);
+    expect(quoteMatchSpec('no description')).toBeNull();
+    expect(quoteMatchSpec(`x\n\n${MATCH_SPEC_HEADER}\n{"slots":[{"id":"bad"}],"items":[]}`)).toBeNull();
+    const reply = readQuestionReply(turn('match', text, '{"matches":{"S1":"I2","S2":"I3","S3":"I4","S4":"I4"}}'));
+    expect(reply).toEqual({
+      ok: true,
+      value: {
+        kind: 'match',
+        matches: [
+          { slot: 'S1', item: 'I2', label: 'Red' }, { slot: 'S2', item: 'I3', label: 'Blue' },
+          { slot: 'S3', item: 'I4', label: 'shape' }, { slot: 'S4', item: 'I4', label: 'shape' },
+        ],
+      },
+    });
   });
 });

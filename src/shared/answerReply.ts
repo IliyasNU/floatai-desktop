@@ -18,6 +18,8 @@ const fail = <T>(problem: ReplyProblem, detail?: string, reason?: string): Parse
 
 /** The heading before the numbered options of a Moodle question. */
 export const QUESTION_CHOICES_HEADER = 'Варианты ответа:';
+/** The heading before the JSON description of a drag-and-drop question. */
+export const MATCH_SPEC_HEADER = 'Места и элементы (JSON):';
 
 export function questionChoiceLine(number: number, label: string): string {
   return `Вариант ${number}: ${label}`;
@@ -161,12 +163,99 @@ export function parseChoiceText(raw: string): Parsed<string> {
   return { ok: true, value: text };
 }
 
+// ——— drag and drop ———
+
+export interface MatchSlot {
+  id: string;
+  group: number;
+  /** The item already in this place, which stays there. */
+  filled?: string;
+}
+
+export interface MatchItem {
+  id: string;
+  group: number;
+  text: string;
+  /** Moodle "unlimited": the item can go into several places. */
+  reusable: boolean;
+}
+
+export interface MatchSpec {
+  slots: MatchSlot[];
+  items: MatchItem[];
+}
+
+export type Match = { slot: string; item: string };
+
+const ID = /^[A-Z]\d{1,3}$/;
+
+/** The description of a drag-and-drop question inside a quote built by FloatAI, or null if the quote has none. */
+export function quoteMatchSpec(quote: string): MatchSpec | null {
+  const lines = quote.split('\n');
+  const start = lines.lastIndexOf(MATCH_SPEC_HEADER);
+  if (start < 0) return null;
+  try {
+    const value = JSON.parse(lines[start + 1] ?? '') as Partial<MatchSpec> | null;
+    if (!value || !Array.isArray(value.slots) || !Array.isArray(value.items)) return null;
+    const slots = value.slots.filter((slot): slot is MatchSlot =>
+      !!slot && typeof slot.id === 'string' && ID.test(slot.id) && Number.isSafeInteger(slot.group) &&
+      (slot.filled === undefined || (typeof slot.filled === 'string' && ID.test(slot.filled))));
+    const items = value.items.filter((item): item is MatchItem =>
+      !!item && typeof item.id === 'string' && ID.test(item.id) && Number.isSafeInteger(item.group) &&
+      typeof item.text === 'string' && typeof item.reusable === 'boolean');
+    if (slots.length !== value.slots.length || items.length !== value.items.length || !slots.length || !items.length) return null;
+    return { slots, items };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A reply to MATCH_INSTRUCTION: one item for every empty place. Checks every pair before anything on the page changes:
+ * known places and items, the item's group, reuse of items that Moodle allows only once, and places already filled.
+ */
+export function parseMatch(raw: string, spec: MatchSpec): Parsed<Match[]> {
+  const reply = readReplyObject(raw);
+  if (!reply) return fail('bad_format', 'ответ не является JSON-объектом');
+  if (!('matches' in reply)) return fail('bad_format', 'в JSON нет поля matches');
+  const { matches } = reply;
+  if (matches === null) return fail('no_answer', undefined, reasonOf(reply));
+  if (!matches || typeof matches !== 'object' || Array.isArray(matches)) {
+    return fail('bad_format', 'matches должен быть объектом {"место": "элемент"}');
+  }
+  const slots = new Map(spec.slots.map((slot) => [slot.id, slot]));
+  const items = new Map(spec.items.map((item) => [item.id, item]));
+  const used = new Map<string, number>();
+  for (const slot of spec.slots) if (slot.filled) used.set(slot.filled, (used.get(slot.filled) ?? 0) + 1);
+  const result: Match[] = [];
+  for (const [slotId, itemId] of Object.entries(matches as Record<string, unknown>)) {
+    const slot = slots.get(slotId);
+    if (!slot) return fail('invalid_option', `места ${slotId.slice(0, 20)} нет в вопросе`);
+    if (typeof itemId !== 'string') return fail('bad_format', `для места ${slotId} указан не идентификатор элемента`);
+    const item = items.get(itemId);
+    if (!item) return fail('invalid_option', `элемента ${itemId.slice(0, 20)} нет в вопросе`);
+    if (slot.filled) {
+      if (slot.filled === itemId) continue;
+      return fail('invalid_option', `место ${slotId} уже заполнено`);
+    }
+    if (item.group !== slot.group) return fail('invalid_option', `элемент ${itemId} не подходит к месту ${slotId}`);
+    used.set(itemId, (used.get(itemId) ?? 0) + 1);
+    if (!item.reusable && (used.get(itemId) ?? 0) > 1) return fail('invalid_option', `элемент ${itemId} можно использовать только один раз`);
+    result.push({ slot: slotId, item: itemId });
+  }
+  const missing = spec.slots.filter((slot) => !slot.filled && !result.some((match) => match.slot === slot.id)).map(({ id }) => id);
+  if (missing.length) return fail('invalid_option', `не заполнены места ${missing.join(', ')}`);
+  const order = spec.slots.map(({ id }) => id);
+  return { ok: true, value: result.sort((a, b) => order.indexOf(a.slot) - order.indexOf(b.slot)) };
+}
+
 // ——— one reply, as the chat and the page read it ———
 
 export type QuestionReply =
   | { kind: 'choice'; number: number; label: string }
   | { kind: 'multiple'; options: { number: number; label: string }[] }
-  | { kind: 'text'; text: string };
+  | { kind: 'text'; text: string }
+  | { kind: 'match'; matches: (Match & { label: string })[] };
 
 /** Whether the quote asked the model to answer a question on the page (and not to explain or translate a passage). */
 export function isQuestionQuote(quote: QuoteInfo | undefined): boolean {
@@ -196,6 +285,14 @@ export function readQuestionReply(turn: Turn): Parsed<QuestionReply> | null {
     return parsed.ok
       ? { ok: true, value: { kind: 'multiple', options: parsed.value.map((number) => ({ number, label: options[number - 1] ?? '' })) } }
       : parsed;
+  }
+  if (quote.choiceHint === 'match') {
+    const spec = quoteMatchSpec(quote.text);
+    if (!spec) return fail('invalid_option', 'в вопросе не найдено описание мест и элементов');
+    const parsed = parseMatch(raw, spec);
+    if (!parsed.ok) return parsed;
+    const labels = new Map(spec.items.map((item) => [item.id, item.text]));
+    return { ok: true, value: { kind: 'match', matches: parsed.value.map((match) => ({ ...match, label: labels.get(match.item) ?? '' })) } };
   }
   const parsed = parseChoiceText(raw);
   return parsed.ok ? { ok: true, value: { kind: 'text', text: parsed.value } } : parsed;

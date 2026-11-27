@@ -78,13 +78,17 @@ export function domProbe(): VisibilityProbe {
 }
 
 type TextPart = { node: Text; start: number; end: number };
-type VisiblePart = TextPart | SelectedImage | '\n';
+type VisiblePart = TextPart | SelectedImage | { literal: string } | '\n';
+
+/** Text to put in place of an element and its subtree, or `null` to read the element as usual. Checked before visibility. */
+export type ElementMarker = (el: Element) => string | null;
 
 function collectVisibleParts(
   range: Range,
   isOwnOrEditable: (el: Element) => boolean,
   probe: VisibilityProbe,
   includeImages = false,
+  marker?: ElementMarker,
 ): { parts: VisiblePart[]; hiddenExcluded: boolean } {
   const root = range.commonAncestorContainer;
   const rootEl = root.nodeType === Node.ELEMENT_NODE ? (root as Element) : root.parentElement;
@@ -97,21 +101,6 @@ function collectVisibleParts(
 
   let hidden = false;
   let imageCount = 0;
-  const doc = rootEl.ownerDocument;
-  const walker = doc.createTreeWalker(rootEl, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
-    acceptNode(node) {
-      if (!range.intersectsNode(node)) return NodeFilter.FILTER_REJECT;
-      if (node.nodeType === Node.ELEMENT_NODE) {
-        const el = node as Element;
-        if (SKIP_TAGS.has(el.tagName) || isOwnOrEditable(el) || probe.isHiddenSubtree(el)) {
-          if ((el.textContent ?? '').trim() && !SKIP_TAGS.has(el.tagName)) hidden = true;
-          return NodeFilter.FILTER_REJECT;
-        }
-      }
-      return NodeFilter.FILTER_ACCEPT;
-    },
-  });
-
   const blockOf = new Map<Element, Element>();
   const nearestBlock = (el: Element): Element => {
     const cached = blockOf.get(el);
@@ -124,6 +113,32 @@ function collectVisibleParts(
 
   const parts: VisiblePart[] = [];
   let lastBlock: Element | null = null;
+  const doc = rootEl.ownerDocument;
+  const walker = doc.createTreeWalker(rootEl, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (!range.intersectsNode(node)) return NodeFilter.FILTER_REJECT;
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        const el = node as Element;
+        // The walker asks in document order, so a marker lands between the text before and after its element.
+        const literal = marker?.(el);
+        if (literal !== null && literal !== undefined) {
+          if (literal) {
+            const block = nearestBlock(el);
+            if (lastBlock && block !== lastBlock) parts.push('\n');
+            lastBlock = block;
+            parts.push({ literal });
+          }
+          return NodeFilter.FILTER_REJECT;
+        }
+        if (SKIP_TAGS.has(el.tagName) || isOwnOrEditable(el) || probe.isHiddenSubtree(el)) {
+          if ((el.textContent ?? '').trim() && !SKIP_TAGS.has(el.tagName)) hidden = true;
+          return NodeFilter.FILTER_REJECT;
+        }
+      }
+      return NodeFilter.FILTER_ACCEPT;
+    },
+  });
+
   const visit = (node: Node): void => {
     if (node.nodeType === Node.TEXT_NODE) {
       const t = node as Text;
@@ -162,6 +177,7 @@ function collectVisibleParts(
 
 function textOfPart(part: VisiblePart): string {
   if (typeof part === 'string') return part;
+  if ('literal' in part) return part.literal;
   return 'node' in part ? part.node.data.slice(part.start, part.end).replace(/[ \t\r\n\f]+/g, ' ') : '';
 }
 
@@ -175,16 +191,20 @@ export function extractVisibleText(
   return { text: parts.map(textOfPart).join(''), hiddenExcluded };
 }
 
-/** `firstImage` continues image numbering when several parts of a page go into one request. */
+/**
+ * `firstImage` continues image numbering when several parts of a page go into one request.
+ * `marker` replaces chosen elements with text, for example a blank of a question with its label.
+ */
 export function extractSelectedContent(
   range: Range,
   isOwnOrEditable: (el: Element) => boolean,
   firstImage = 1,
+  marker?: ElementMarker,
 ): ExtractResult & { images: SelectedImage[] } {
-  const { parts, hiddenExcluded } = collectVisibleParts(range, isOwnOrEditable, domProbe(), true);
+  const { parts, hiddenExcluded } = collectVisibleParts(range, isOwnOrEditable, domProbe(), true, marker);
   const images: SelectedImage[] = [];
   const text = parts.map((part) => {
-    if (typeof part === 'string' || 'node' in part) return textOfPart(part);
+    if (typeof part === 'string' || !('element' in part)) return textOfPart(part);
     images.push(part);
     return ` ${imageMarker(firstImage + images.length - 1)} `;
   }).join('');

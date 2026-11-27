@@ -1,6 +1,7 @@
-import { QUESTION_CHOICES_HEADER, questionChoiceLine } from '../shared/choiceHint';
+import { QUESTION_CHOICES_HEADER, questionChoiceLine } from '../shared/answerReply';
 import { imageMarker } from '../shared/selectionImage';
 import type { FieldAnswerKind } from '../shared/types';
+import { dragDropType, unsupportedDragDrop } from './dragDrop';
 import { domProbe, extractSelectedContent, extractVisibleText, normalizeExtracted, type SelectedImage } from './extract';
 import { sameSelectedImages } from './selectionImages';
 
@@ -173,13 +174,18 @@ export type QuestionTarget =
   | { kind: 'unsupported' }
   | { kind: 'field'; field: TextField }
   | { kind: 'choice' }
+  | { kind: 'match' }
   | { kind: 'error'; message: string };
 
 /**
- * What FloatAI answers in one Moodle question: its only empty text box, its one unanswered radio group, or its checkboxes.
- * `unsupported` means the question has none of these.
+ * What FloatAI answers in one Moodle question: its only empty text box, its one unanswered radio group, its checkboxes,
+ * or the places of a "Drag and drop into text" question. `unsupported` means the question has none of these.
+ * Other drag-and-drop types are named, so the user knows why nothing was sent.
  */
 export function questionTarget(question: Element): QuestionTarget {
+  const dragDrop = dragDropType(question);
+  if (dragDrop === 'ddwtos') return { kind: 'match' };
+  if (dragDrop) return { kind: 'error', message: unsupportedDragDrop(dragDrop) };
   const fields = questionFields(question);
   const [field] = fields;
   if (!field) {

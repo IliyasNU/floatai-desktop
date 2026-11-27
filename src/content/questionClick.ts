@@ -4,6 +4,8 @@ const INTERACTIVE = [
   'audio[controls]', 'video[controls]', 'iframe', 'embed', 'object',
   '[contenteditable]:not([contenteditable="false"])', '[draggable="true"]', '[tabindex]:not([tabindex="-1"])', '[onclick]',
   '[aria-haspopup]:not([aria-haspopup="false"])',
+  // Items and blanks of Moodle drag-and-drop questions: a press on them starts a drag.
+  '.que .draghome', '.que .drop', '.que .dropzone', '.que .dragitem',
   ...['button', 'link', 'checkbox', 'radio', 'switch', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'tab',
     'combobox', 'textbox', 'searchbox', 'slider', 'spinbutton', 'treeitem'].map((role) => `[role="${role}"]`),
 ].join(', ');

@@ -37,7 +37,7 @@ function QuoteCard({ turn }: { turn: Turn }) {
     <div className="fa-quote">
       <div className="fa-quote__meta">
         <span className="fa-chip">
-          {q.choiceHint ? 'Подсказка' : q.fieldAnswer ? 'Ответ для поля'
+          {q.choiceHint === 'match' ? 'Перетаскивание' : q.choiceHint ? 'Подсказка' : q.fieldAnswer ? 'Ответ для поля'
             : q.fieldReply ? 'Черновик для поля' : templateLabel(q.template, q.translateLang)}
         </span>
         <span className={`fa-badge fa-badge--${turn.kind}`}>{turn.kind === 'auto' ? 'авто' : 'вручную'}</span>
@@ -119,6 +119,8 @@ function replyLines(reply: QuestionReply): string {
       return reply.options.map(({ number, label }) => questionChoiceLine(number, label)).join('\n');
     case 'text':
       return reply.text;
+    case 'match':
+      return reply.matches.map(({ slot, label }) => `${slot} → ${label}`).join('\n');
   }
 }
 
@@ -140,6 +142,7 @@ function QuestionAnswerView({ turn, busy, retry }: { turn: Turn; busy: boolean; 
   const text = replyLines(reply.value);
   return (
     <div className="fa-answer">
+      {reply.value.kind === 'match' && <p className="fa-muted">Место → элемент. Метки мест показаны в тексте вопроса выше.</p>}
       <p className="fa-plain fa-selectable">{text}</p>
       <RawReply text={raw} />
       <div className="fa-answer__foot">

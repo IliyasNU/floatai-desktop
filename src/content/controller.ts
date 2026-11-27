@@ -8,6 +8,7 @@ import { imageMarker } from '../shared/selectionImage';
 import {
   isSystemicError, type AnswerTrigger, type ClientState, type FieldAnswerKind, type ServerEvent, type TemplateId, type Turn,
 } from '../shared/types';
+import { applyDdwtos, readDdwtos, type DdwtosQuestion } from './dragDrop';
 import type { SelectedImage } from './extract';
 import {
   checkOption, choicesUnchanged, chosenOption, clickedQuestion, fieldAnswerKind, isEmptyTextField, questionTarget, readFieldContext,
@@ -71,11 +72,19 @@ type ChoiceTarget = {
   choice: QuestionChoice;
   changed: AbortController;
 };
+/** A Moodle "Drag and drop into text" question, read before the request. */
+type MatchTarget = {
+  kind: 'match';
+  url: string;
+  dd: DdwtosQuestion;
+  /** Aborts when the user drags an item or uses the keyboard in the question. */
+  changed: AbortController;
+};
 type PageRequest = {
   id: string;
   timer: ReturnType<typeof setTimeout>;
   accepted: boolean;
-  target: FieldTarget | HighlightTarget | ChoiceTarget;
+  target: FieldTarget | HighlightTarget | ChoiceTarget | MatchTarget;
 };
 
 /** How many failed questions keep a «Повторить запрос» button. */
@@ -103,6 +112,8 @@ export class Controller {
   private pendingHighlight: { range: Range; url: string } | null = null;
   /** The shortcut found no selection before the worker state arrived: report it with the state. */
   private noSelectionPending = false;
+  /** FloatAI is moving drag-and-drop items on the page. Nothing else starts meanwhile. */
+  private applying = false;
   /** Questions whose reply could not be used, by turn. The user may ask again with an explicit button. */
   private readonly retryQuestions = new Map<string, Element>();
 
@@ -485,8 +496,28 @@ export class Controller {
     if (target.kind === 'unsupported') return false;
     if (target.kind === 'error') this.reportChoiceStatus(target.message);
     else if (target.kind === 'field') this.submitQuestionField(target.field, limit, trigger);
+    else if (target.kind === 'match') this.submitQuestionMatch(question, limit, trigger);
     else this.submitQuestionChoice(question, limit, trigger);
     return true;
+  }
+
+  private submitQuestionMatch(question: Element, limit: number, trigger: AnswerTrigger): void {
+    const dd = readDdwtos(question, this.host);
+    if ('error' in dd) return this.reportChoiceStatus(dd.error);
+    if (Array.from(dd.text).length > limit) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
+    const encoded = encodeSelectedImages(dd.images, 'question');
+    if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
+    const changed = new AbortController();
+    // Hidden inputs fire no events when the widget moves an item, so a trusted drag or key in the question counts as a change.
+    const touched = (e: Event): void => {
+      if (e.isTrusted && e.target instanceof Element && e.target.closest('span.draghome, span.drop')) changed.abort();
+    };
+    for (const type of ['pointerdown', 'keydown', 'touchstart']) {
+      question.addEventListener(type, touched, { capture: true, passive: true, signal: changed.signal });
+    }
+    this.clearSelection();
+    const target: MatchTarget = { kind: 'match', url: location.href, dd, changed };
+    this.startPageRequest(target, dd.text, dd.hiddenExcluded, encoded.data.length ? encoded.data : undefined, trigger);
   }
 
   private submitQuestionField(field: TextField, limit: number, trigger: AnswerTrigger): void {
@@ -533,6 +564,7 @@ export class Controller {
     this.awaitingAck = true;
     const action = target.kind === 'field'
       ? { fieldReply: target.groups.length ? 'mixed' as const : true as const, fieldAnswer: target.answer }
+      : target.kind === 'match' ? { choiceHint: 'match' as const }
       : { choiceHint: target.kind === 'choice' ? (target.choice.multiple ? 'multiple' as const : 'question' as const) : true as const };
     // The worker refuses a click request if click mode is off in settings by now.
     const via = trigger === 'click' ? { trigger: 'click' as const } : {};
@@ -550,7 +582,7 @@ export class Controller {
       clearTimeout(this.pageRequest.timer);
       const { target } = this.pageRequest;
       if (target.kind === 'field') target.edited.abort();
-      else if (target.kind === 'choice') target.changed.abort();
+      else if (target.kind === 'choice' || target.kind === 'match') target.changed.abort();
     }
     this.pageRequest = null;
     this.pendingHighlight = null;
@@ -562,6 +594,7 @@ export class Controller {
     this.resetPageRequest();
     if (target?.kind === 'highlight') this.reportChoiceStatus('Не удалось обработать вариант. Проверьте историю FloatAI');
     else if (target?.kind === 'choice') this.reportChoiceStatus(`Вариант не отмечен: ${message}`.slice(0, 160));
+    else if (target?.kind === 'match') this.reportChoiceStatus(`Элементы не расставлены: ${message}`.slice(0, 160));
     else if (target?.source === 'command') this.reportChoiceStatus(`Ответ не вставлен: ${message}`.slice(0, 160));
     else this.toast(message, true);
   }
@@ -569,6 +602,7 @@ export class Controller {
   /** The Moodle question of a page action, if it has one. */
   private static questionOf(target: PageRequest['target']): Element | null {
     if (target.kind === 'choice') return target.choice.question;
+    if (target.kind === 'match') return target.dd.question;
     if (target.kind === 'field') return target.question;
     return null;
   }
@@ -637,6 +671,10 @@ export class Controller {
       this.applyQuestionChoice(target, turn, canApply);
       return;
     }
+    if (target.kind === 'match') {
+      this.applyQuestionMatch(target, turn, canApply);
+      return;
+    }
     const wasEdited = target.edited.signal.aborted;
     this.resetPageRequest();
     const problem = !canApply ? 'Вкладка неактивна'
@@ -677,6 +715,43 @@ export class Controller {
       : null;
     if (invalid && same && !wasChanged) this.offerRetry(turn.turnId, choice.question);
     this.reportChoiceStatus(problem ? `${problem}. Ответ сохранён в чате FloatAI` : 'Вариант отмечен на странице');
+  }
+
+  /**
+   * Fills the places of a drag-and-drop question through the Moodle widget. Every pair was checked against the question
+   * before this point. Reports success only when the hidden answers Moodle saves hold the proposed items.
+   */
+  private applyQuestionMatch(target: MatchTarget, turn: Turn, canApply: boolean): void {
+    const wasChanged = target.changed.signal.aborted;
+    this.resetPageRequest();
+    const { dd } = target;
+    const reply = readQuestionReply(turn);
+    if (!reply?.ok || reply.value.kind !== 'match') {
+      if (canApply && !wasChanged) this.offerRetry(turn.turnId, dd.question);
+      this.reportChoiceStatus(`${problemTitle(reply && !reply.ok ? reply.problem : 'bad_format')}. Ответ сохранён в чате FloatAI`);
+      return;
+    }
+    if (!canApply || wasChanged) {
+      this.reportChoiceStatus(`${!canApply ? 'Вкладка неактивна' : 'Ответ изменён вручную'}. Соответствие — в чате FloatAI`);
+      return;
+    }
+    const touched = new AbortController();
+    const listening = new AbortController();
+    const onTouch = (e: Event): void => {
+      if (e.isTrusted) touched.abort();
+    };
+    for (const type of ['pointerdown', 'keydown', 'touchstart']) {
+      dd.question.addEventListener(type, onTouch, { capture: true, passive: true, signal: listening.signal });
+    }
+    this.applying = true;
+    void applyDdwtos(dd, reply.value.matches, this.host, touched.signal).then(
+      (result) => result,
+      () => ({ ok: false as const, message: 'Не удалось расставить элементы' }),
+    ).then((result) => {
+      listening.abort();
+      this.applying = false;
+      this.reportChoiceStatus(result.ok ? 'Элементы расставлены на странице' : `${result.message}. Соответствие — в чате FloatAI`);
+    });
   }
 
   private applyHighlight(target: HighlightTarget, reply: string): void {
@@ -818,7 +893,7 @@ export class Controller {
   }
 
   private isBusy(): boolean {
-    return this.awaitingAck || !!this.pageRequest || !!this.store.get().server?.dialog.busy;
+    return this.awaitingAck || this.applying || !!this.pageRequest || !!this.store.get().server?.dialog.busy;
   }
 
   private reportWindow(): void {
