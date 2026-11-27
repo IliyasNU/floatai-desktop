@@ -1,10 +1,34 @@
 import { normalizeBaseUrl } from '../shared/baseUrl';
 import { hashText } from '../shared/hash';
 import type { ApiView } from '../shared/types';
-import { sessionKV, type KV } from './storage';
+import { localKV, sessionKV, type KV } from './storage';
+import { withLock } from './mutex';
+
+const stores = new WeakMap<KV, Promise<KV>>();
+
+/** Protect persistent credentials before writing them; migrate surviving legacy sessions once. */
+function apiStore(): Promise<KV> {
+  const local = localKV();
+  const pending = stores.get(local);
+  if (pending) return pending;
+  const ready = withLock('api-storage', async () => {
+    // Do not persist credentials if the browser cannot restrict content-script access.
+    await chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+    const { api } = await local.get('api');
+    const session = sessionKV();
+    const { api: legacy } = await session.get('api');
+    if (!isApiSession(api) && isApiSession(legacy)) await local.set({ api: legacy });
+    // Local configuration wins, including an explicitly deleted key.
+    await session.remove('api');
+    return local;
+  });
+  stores.set(local, ready);
+  void ready.catch(() => stores.delete(local));
+  return ready;
+}
 
 /**
- * Доверенная конфигурация API (storage.session, только доверенные контексты).
+ * Доверенная конфигурация API (storage.local, только доверенные контексты).
  * Endpoint и ключ для запросов берутся только отсюда; ключ привязан к Base URL.
  */
 export interface ApiSession {
@@ -24,7 +48,8 @@ function isApiSession(v: unknown): v is ApiSession {
   return ['baseUrl', 'origin', 'host', 'endpoint', 'permissionPattern', 'model', 'apiKey'].every((k) => typeof o[k] === 'string');
 }
 
-export async function getApiSession(kv: KV = sessionKV()): Promise<ApiSession | null> {
+export async function getApiSession(kv?: KV): Promise<ApiSession | null> {
+  kv ??= await apiStore();
   const { api } = await kv.get('api');
   return isApiSession(api) ? api : null;
 }
@@ -43,7 +68,8 @@ export type SaveApiResult =
   | { ok: true; session: ApiSession; keyDropped: boolean; oldPattern: string | null; changed: boolean }
   | { ok: false; error: string };
 
-export async function saveApi(input: SaveApiInput, kv: KV = sessionKV()): Promise<SaveApiResult> {
+export async function saveApi(input: SaveApiInput, kv?: KV): Promise<SaveApiResult> {
+  kv ??= await apiStore();
   const norm = normalizeBaseUrl(input.baseUrl);
   if (!norm.ok) return { ok: false, error: norm.error };
   const model = input.model.trim();
@@ -71,7 +97,8 @@ export async function saveApi(input: SaveApiInput, kv: KV = sessionKV()): Promis
   return { ok: true, session: next, keyDropped, oldPattern, changed };
 }
 
-export async function deleteKey(kv: KV = sessionKV()): Promise<void> {
+export async function deleteKey(kv?: KV): Promise<void> {
+  kv ??= await apiStore();
   const cur = await getApiSession(kv);
   if (cur) await kv.set({ api: { ...cur, apiKey: '', verified: null } });
 }
@@ -79,8 +106,9 @@ export async function deleteKey(kv: KV = sessionKV()): Promise<void> {
 export async function setVerified(
   forHash: string,
   verified: { ok: boolean; message: string; at: number },
-  kv: KV = sessionKV(),
+  kv?: KV,
 ): Promise<void> {
+  kv ??= await apiStore();
   const cur = await getApiSession(kv);
   if (!cur || configHash(cur) !== forHash) return; // конфигурация успела измениться — статус устарел
   await kv.set({ api: { ...cur, verified: { ...verified, configHash: forHash } } });
@@ -108,7 +136,7 @@ export function notReadyText(view: ApiView): string {
     case 'no_model':
       return 'Не указана модель — откройте настройки';
     case 'no_key':
-      return 'Введите ключ API в настройках: он хранится только до закрытия браузера';
+      return 'Введите ключ API в настройках: он сохранится в этом профиле браузера';
     case 'no_permission':
       return `Нет разрешения на доступ к ${view.host ?? 'провайдеру'} — откройте настройки`;
     default:

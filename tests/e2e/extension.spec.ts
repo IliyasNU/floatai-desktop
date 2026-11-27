@@ -41,11 +41,12 @@ test.beforeAll(async () => {
   });
   sw = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
   extensionId = new URL(sw.url()).host;
-  // Доверенная конфигурация пишется в storage.session так же, как это делает страница настроек.
+  // Доверенная конфигурация пишется в защищённое локальное хранилище, как в настройках.
   await sw.evaluate(
     async ({ endpoint, key }) => {
       const u = new URL(endpoint);
-      await chrome.storage.session.set({
+      await chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+      await chrome.storage.local.set({
         api: {
           baseUrl: endpoint.replace(/\/chat\/completions$/, ''),
           origin: u.origin,
@@ -65,6 +66,49 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await context?.close();
   await provider?.close();
+});
+
+test('API key survives a browser restart and stays deleted after another restart', async () => {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'floatai-persistence-'));
+  const launch = () => chromium.launchPersistentContext(profile, {
+    channel: 'chromium', executablePath: localChromium(), headless: true,
+    args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`],
+  });
+  let browser = await launch();
+  try {
+    let worker = browser.serviceWorkers()[0] ?? await browser.waitForEvent('serviceworker');
+    const id = new URL(worker.url()).host;
+    let options = await browser.newPage();
+    await options.goto(`chrome-extension://${id}/options.html`);
+    const saved = await options.evaluate(async (key) => chrome.runtime.sendMessage({
+      type: 'OPT_SAVE_API', baseUrl: 'https://api.openai.com/v1', model: 'test-model', apiKey: key,
+    }), API_KEY);
+    expect(saved.ok).toBe(true);
+    expect(saved.view.api.hasKey).toBe(true);
+    await browser.close();
+
+    browser = await launch();
+    worker = browser.serviceWorkers()[0] ?? await browser.waitForEvent('serviceworker');
+    options = await browser.newPage();
+    await options.goto(`chrome-extension://${id}/options.html`);
+    await expect(options.getByPlaceholder('Ключ сохранён — введите новый, чтобы заменить')).toBeVisible();
+    expect(await worker.evaluate(async () => ({
+      saved: (await chrome.storage.local.get('api')).api?.apiKey === 'sk-e2e-secret-key-0042',
+      sessionEmpty: !(await chrome.storage.session.get('api')).api,
+    }))).toEqual({ saved: true, sessionEmpty: true });
+    const deleted = await options.evaluate(async () => chrome.runtime.sendMessage({ type: 'OPT_DELETE_KEY' }));
+    expect(deleted.view.api.hasKey).toBe(false);
+    await browser.close();
+
+    browser = await launch();
+    options = await browser.newPage();
+    await options.goto(`chrome-extension://${id}/options.html`);
+    await expect(options.getByPlaceholder('sk-…')).toBeVisible();
+    const view = await options.evaluate(async () => chrome.runtime.sendMessage({ type: 'OPT_GET' }));
+    expect(view.view.api.hasKey).toBe(false);
+  } finally {
+    await browser.close();
+  }
 });
 
 /** Клик по значку на панели не автоматизируется — используем тот же код внедрения. */

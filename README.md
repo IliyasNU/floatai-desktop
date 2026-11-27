@@ -18,7 +18,7 @@ npm run build
 3. Click **Load unpacked** and select the `dist/` folder.
 4. Pin FloatAI to the toolbar so it is easy to open.
 
-To update a local build, run `npm run build` again and click **Reload** on the extension card. Enter your API key again and reopen FloatAI on the page. The public key in `extension-key.pub` keeps the unpacked extension ID stable across build paths.
+To update a local build, run `npm run build` again and click **Reload** on the extension card. Your saved API key stays in this browser profile. Reopen FloatAI on the page. When upgrading from 0.1.8 or earlier, you may need to enter the key once because those versions only kept it for the browser session. The public key in `extension-key.pub` keeps the unpacked extension ID stable across build paths.
 
 ## Get started
 
@@ -78,7 +78,7 @@ The indicator and pause button stay visible when the window is minimized. Leavin
 - A new selection sends the selected passage, the chosen template, and your system prompt. A follow-up also sends a limited amount of context from the current thread.
 - A field reply sends the text shown in the preview. A Moodle answer from the shortcut or a click sends the text, choices, and images of that one question.
 - Requests use the provider you configured and exclude the page URL, title, cookies, and clipboard contents. Other page text goes only as described above.
-- Settings and window layout stay on your device. The API key and chat history are kept for the browser session. The key is available only to trusted extension code and is cleared when you change the API address.
+- Settings, window layout, and the API configuration stay in this browser profile. The API key survives browser restarts and extension reloads. It uses local extension storage, is not synced to your browser account, and is available only to trusted extension code. This is not an encrypted password vault. Use **Delete key** to remove it; changing the API address also clears the old key. Removing the extension or clearing its storage removes the saved configuration. Chat history still lasts only for the browser session.
 - FloatAI gets temporary page access when you click its icon or use the answer shortcut. The browser keeps this access while the tab stays on the same site. In click mode, FloatAI uses it to start again on the next pages with a Moodle question in that tab. Other tabs and other sites get nothing. The API host permission is requested separately when you configure the provider.
 
 ## Development

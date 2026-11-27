@@ -1,9 +1,57 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { apiView, configHash, deleteKey, getApiSession, saveApi, setVerified } from '../../src/background/apiConfig';
 import { createMemoryKV } from '../../src/background/storage';
+import { installFakeChrome } from './fakeChrome';
 
 const granted = async () => true;
 const denied = async () => false;
+
+describe('persistent API credentials', () => {
+  const input = { baseUrl: 'https://api.openai.com/v1', model: 'm1', apiKey: 'test-persistent-key' };
+
+  it('keeps the key after session storage is cleared and the worker is restarted', async () => {
+    const { local, session } = installFakeChrome();
+    const protect = vi.spyOn(chrome.storage.local, 'setAccessLevel');
+    await saveApi(input);
+    expect(protect).toHaveBeenCalledWith({ accessLevel: 'TRUSTED_CONTEXTS' });
+    expect((await session.get('api')).api).toBeUndefined();
+    expect((await local.get('api')).api).toMatchObject({ apiKey: input.apiKey });
+    session.data.clear();
+    vi.resetModules();
+    const restarted = await import('../../src/background/apiConfig');
+    expect(await apiView(await restarted.getApiSession(), granted)).toEqual({ ready: true, host: 'api.openai.com' });
+    expect((await restarted.getApiSession())?.apiKey).toBe(input.apiKey);
+    await restarted.deleteKey();
+    vi.resetModules();
+    expect((await (await import('../../src/background/apiConfig')).getApiSession())?.apiKey).toBe('');
+  });
+
+  it('migrates a surviving old session and removes its copy', async () => {
+    const { local, session } = installFakeChrome();
+    await saveApi(input, session);
+    expect((await getApiSession())?.apiKey).toBe(input.apiKey);
+    expect((await local.get('api')).api).toMatchObject({ apiKey: input.apiKey });
+    expect((await session.get('api')).api).toBeUndefined();
+  });
+
+  it('does not restore an old session key over a deleted persistent key', async () => {
+    const { local, session } = installFakeChrome();
+    await saveApi(input, session);
+    await saveApi(input, local);
+    await deleteKey(local);
+    expect((await getApiSession())?.apiKey).toBe('');
+    expect((await session.get('api')).api).toBeUndefined();
+  });
+
+  it('does not persist a key when storage access cannot be restricted', async () => {
+    const { local } = installFakeChrome();
+    vi.spyOn(chrome.storage.local, 'setAccessLevel').mockRejectedValueOnce(new Error('denied'));
+    await expect(saveApi(input)).rejects.toThrow('denied');
+    expect((await local.get('api')).api).toBeUndefined();
+    await saveApi(input); // A transient failure can be retried.
+    expect((await getApiSession())?.apiKey).toBe(input.apiKey);
+  });
+});
 
 describe('доверенная конфигурация API', () => {
   it('ключ привязан к Base URL: смена адреса без нового ключа удаляет ключ', async () => {

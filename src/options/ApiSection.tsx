@@ -210,10 +210,10 @@ export function ApiSection({ view, onResult }: Props) {
           }}
           autoComplete="off"
           spellCheck={false}
-          placeholder={view.api.hasKey ? 'Ключ сохранён на эту сессию — введите новый, чтобы заменить' : 'sk-…'}
+          placeholder={view.api.hasKey ? 'Ключ сохранён — введите новый, чтобы заменить' : 'sk-…'}
         />
         <span className={styles.hint}>
-          Хранится только до закрытия браузера (storage.session, недоступен веб-страницам). При смене адреса ключ удаляется.
+          Сохраняется в этом профиле браузера между перезапусками, без синхронизации. Недоступен веб-страницам. Удаляется кнопкой «Удалить ключ» или при смене адреса API.
         </span>
       </label>
       <div className={styles.row}>

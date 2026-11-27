@@ -9,7 +9,7 @@ export function installFakeChrome(opts: { permission?: boolean; tabActive?: bool
   const state = { permission: opts.permission ?? true, tabActive: opts.tabActive ?? true };
   const chromeFake = {
     runtime: { id: 'test-extension', getPlatformInfo: async () => ({}), getURL: (p: string) => `chrome-extension://test-extension/${p}` },
-    storage: { session, local },
+    storage: { session, local: Object.assign(local, { setAccessLevel: async () => undefined }) },
     permissions: { contains: async () => state.permission },
     tabs: { get: async (tabId: number) => ({ id: tabId, active: state.tabActive }) },
     i18n: { getUILanguage: () => 'ru' },
