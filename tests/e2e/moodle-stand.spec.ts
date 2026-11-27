@@ -1,0 +1,325 @@
+import { chromium, expect, test, type BrowserContext, type Page, type Worker } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { startMockProvider, type MockProvider } from './mockProvider';
+
+/**
+ * FloatAI against a real Moodle 4.5 with its own question JavaScript, on self-made questions.
+ * Start the stand first: `node tests/moodle-stand/stand.mjs up --moodle <Moodle source>`. Without it these tests skip.
+ */
+const DIST = path.resolve('dist-test');
+const stand = JSON.parse(fs.readFileSync(path.resolve('tests/moodle-stand/stand.json'), 'utf8')) as {
+  url: string; student: string; password: string;
+};
+
+let context: BrowserContext;
+let sw: Worker;
+let provider: MockProvider;
+let page: Page;
+let extensionId = '';
+
+async function standUp(): Promise<boolean> {
+  try {
+    return (await fetch(`${stand.url}/login/index.php`, { signal: AbortSignal.timeout(5000) })).ok;
+  } catch {
+    return false;
+  }
+}
+
+test.describe.configure({ mode: 'serial' });
+
+test.beforeAll(async () => {
+  test.skip(!(await standUp()), 'The local Moodle stand is not running');
+  // A fresh attempt every run.
+  execFileSync('node', [path.resolve('tests/moodle-stand/stand.mjs'), 'reset'], { stdio: 'pipe' });
+  provider = await startMockProvider();
+  context = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), 'floatai-moodle-')), {
+    channel: 'chromium',
+    executablePath: process.env.FLOATAI_CHROMIUM,
+    headless: true,
+    ignoreHTTPSErrors: true,
+    args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--ignore-certificate-errors'],
+  });
+  sw = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+  extensionId = new URL(sw.url()).host;
+  await sw.evaluate(async ({ endpoint }) => {
+    const u = new URL(endpoint);
+    await chrome.storage.local.set({
+      api: {
+        baseUrl: endpoint.replace(/\/chat\/completions$/, ''), origin: u.origin, host: u.host, endpoint,
+        permissionPattern: 'https://localhost/*', model: 'mock-model', apiKey: 'sk-stand-test-key-0042', verified: null,
+      },
+    });
+  }, { endpoint: provider.endpoint });
+
+  page = await context.newPage();
+  await page.goto(`${stand.url}/login/index.php`);
+  // Moodle 4.5 replaces the password box with a show/hide control after load, which would drop text typed earlier.
+  await page.waitForLoadState('networkidle');
+  await page.fill('#username', stand.student);
+  await page.fill('#password', stand.password);
+  await expect(page.locator('#password')).toHaveValue(stand.password);
+  await Promise.all([page.waitForURL((url) => !url.pathname.startsWith('/login/')), page.click('#loginbtn')]);
+  await page.goto(`${stand.url}/mod/quiz/view.php?id=1`);
+  await page.locator('button:has-text("Attempt quiz"), button:has-text("Continue your attempt"), button:has-text("Re-attempt quiz")').first().click();
+  const confirm = page.locator('#id_submitbutton');
+  if (await confirm.isVisible().catch(() => false)) await confirm.click();
+  await widgetReady();
+});
+
+test.afterAll(async () => {
+  await context?.close();
+  await provider?.close();
+});
+
+async function widgetReady(): Promise<void> {
+  await page.waitForSelector('.que.ddwtos .draghome.dragplaceholder', { state: 'attached' });
+  await page.waitForSelector('.que.ddwtos .draghome.unplaced, .que.ddwtos .draghome.placed', { state: 'attached' });
+}
+
+async function saveSettings(settings: Record<string, unknown>): Promise<void> {
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${extensionId}/options.html`);
+  const result = await options.evaluate(async (patch) => chrome.runtime.sendMessage({ type: 'OPT_SAVE_SETTINGS', settings: patch }), settings);
+  expect(result.ok).toBe(true);
+  await options.close();
+  await page.bringToFront();
+}
+
+async function pressShortcut(): Promise<void> {
+  await page.bringToFront();
+  await sw.evaluate(async (pageUrl) => {
+    const tab = (await chrome.tabs.query({ active: true })).find((candidate) => candidate.url === pageUrl);
+    if (!tab) throw new Error('Active quiz tab not found');
+    (self as unknown as { __floataiTest: { onCommand(name: string, tab?: chrome.tabs.Tab): void } }).__floataiTest.onCommand('highlight-answer', tab);
+  }, page.url());
+}
+
+function actionTitle(): Promise<string> {
+  return sw.evaluate(async (pageUrl) => {
+    const tab = (await chrome.tabs.query({ active: true })).find((candidate) => candidate.url === pageUrl);
+    return chrome.action.getTitle({ tabId: tab?.id });
+  }, page.url());
+}
+
+async function openChat(): Promise<void> {
+  await sw.evaluate(async (pageUrl) => {
+    const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === pageUrl);
+    if (tab?.id === undefined) throw new Error('tab not found');
+    await (self as unknown as { __floataiTest: { injectInto(id: number): Promise<void> } }).__floataiTest.injectInto(tab.id);
+  }, page.url());
+  await expect(page.locator('.fa-window')).toBeVisible();
+}
+
+/** Selects a few words of the question text, as a user does in selection mode. */
+async function selectWords(question: string, words: string): Promise<void> {
+  await page.evaluate(({ question, words }) => {
+    const qtext = document.querySelector(`${question} .qtext`)!;
+    const walker = document.createTreeWalker(qtext, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+      const start = node.data.indexOf(words);
+      if (start < 0) continue;
+      const range = document.createRange();
+      range.setStart(node, start);
+      range.setEnd(node, start + words.length);
+      document.getSelection()!.removeAllRanges();
+      document.getSelection()!.addRange(range);
+      return;
+    }
+    throw new Error(`Text not found: ${words}`);
+  }, { question, words });
+}
+
+const placeValues = (question: string): Promise<string[]> =>
+  page.locator(`${question} input.placeinput`).evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
+
+const placedChoices = (question: string): Promise<Array<string | null>> => page.evaluate((question) => {
+  const root = document.querySelector(question)!;
+  return Array.from(root.querySelectorAll('input.placeinput')).map((_, index) => {
+    const drag = root.querySelector(`span.draghome.inplace${index + 1}`);
+    return drag ? /choice(\d+)/.exec(drag.className)?.[1] ?? null : null;
+  });
+}, question);
+
+function lastUserContent(): string {
+  const content = provider.requests.at(-1)?.body.messages?.find(({ role }) => role === 'user')?.content;
+  return typeof content === 'string' ? content : JSON.stringify(content);
+}
+
+// Moodle names each question "question-<usage>-<slot>". The stand quiz has five slots.
+const REFERENCE = '.que.ddwtos[id$="-1"]';
+const GROUPS = '.que.ddwtos[id$="-2"]';
+const SINGLE = '.que.multichoice[id$="-3"]';
+const MULTIPLE = '.que.multichoice[id$="-4"]';
+const SHORT = '.que.shortanswer[id$="-5"]';
+
+/** The quiz page shown, 1-based. Moodle puts `page=N` (0-based) into the URL from the second page on. */
+const currentPage = (): number => Number(new URL(page.url()).searchParams.get('page') ?? '0') + 1;
+
+/**
+ * Moves with Moodle's own "Next page" and "Previous page" buttons, as a student does. Each move submits the attempt form,
+ * so Moodle saves the answers of the page it leaves. FloatAI itself never navigates. The stand quiz has three pages,
+ * so "Next page" never becomes "Finish attempt" here.
+ */
+async function goToPage(number: number): Promise<void> {
+  while (currentPage() !== number) {
+    const name = currentPage() < number ? 'next' : 'previous';
+    await Promise.all([page.waitForURL((url) => url.pathname.endsWith('/attempt.php')), page.locator(`#responseform input[name="${name}"]`).click()]);
+    await page.waitForLoadState('load');
+  }
+}
+
+test('a reference question in two rows is filled through the Moodle widget and Moodle keeps it after leaving the page', async () => {
+  await saveSettings({ courseContext: 'Reference style: Author, A. (Year). Title. Journal, volume(issue), pages. DOI' });
+  provider.answer = '{"matches":{"S1":"I1","S2":"I2","S3":"I3","S4":"I4","S5":"I5","S6":"I6"}}';
+  const before = provider.requests.length;
+  await selectWords(REFERENCE, 'correct reference');
+  await pressShortcut();
+  await expect.poll(actionTitle, { timeout: 15_000 }).toContain('Элементы расставлены на странице');
+  expect(provider.requests).toHaveLength(before + 1);
+
+  const user = lastUserContent();
+  expect(user).toContain('Build a correct reference by dragging and dropping the given elements.\n[S1] ([S2] ). [S3] .\n[S4] , [S5] . [S6]');
+  expect(user).toContain('"id":"I6","group":1,"text":"https://doi.org/10.5555/stand.2021.014","reusable":false');
+  expect(user).toContain('{"matches":{"S1":"I3","S2":"I1"}}');
+  expect(user).toContain('Reference style: Author, A.');
+  expect(user).not.toMatch(/sesskey|Flag question|Marked out of|Blank 1 Question|attempt=/);
+  expect(provider.requests.at(-1)?.body.messages?.[0]?.content).toContain('общие знания');
+
+  expect(await placeValues(REFERENCE)).toEqual(['1', '2', '3', '4', '5', '6']);
+  expect(await placedChoices(REFERENCE)).toEqual(['1', '2', '3', '4', '5', '6']);
+  expect(page.url()).toContain('attempt.php');
+  await expect(page.locator('.fa-window, .fa-mini')).toHaveCount(0);
+
+  // Leave the page and come back: Moodle renders the saved answer on the server.
+  await goToPage(2);
+  await widgetReady();
+  await goToPage(1);
+  await widgetReady();
+  expect(await placeValues(REFERENCE)).toEqual(['1', '2', '3', '4', '5', '6']);
+  expect(await placedChoices(REFERENCE)).toEqual(['1', '2', '3', '4', '5', '6']);
+});
+
+test('a reply that arrives after the user moved an item is not applied', async () => {
+  await goToPage(2);
+  await widgetReady();
+  provider.answer = '{"matches":{"S1":"I1","S2":"I2","S3":"I5","S4":"I3","S5":"I6"}}';
+  provider.delayMs = 2000;
+  try {
+    await selectWords(GROUPS, 'Complete the sentence');
+    await pressShortcut();
+    await expect.poll(() => provider.requests.at(-1)?.body.messages?.length ?? 0).toBeGreaterThan(0);
+    // The user puts an item into the first place with the keyboard, as Moodle allows.
+    await page.locator(`${GROUPS} span.drop.place1`).focus();
+    await page.keyboard.press('Space');
+    await expect.poll(() => placeValues(GROUPS)).toEqual(['1', '0', '0', '0', '0']);
+    await expect.poll(actionTitle, { timeout: 15_000 }).toContain('Ответ изменён вручную');
+    await page.waitForTimeout(500);
+    expect(await placeValues(GROUPS)).toEqual(['1', '0', '0', '0', '0']);
+    // The user takes the item back out.
+    await page.locator(`${GROUPS} span.draghome.inplace1`).focus();
+    await page.keyboard.press('Escape');
+    await expect.poll(() => placeValues(GROUPS)).toEqual(['0', '0', '0', '0', '0']);
+  } finally {
+    provider.delayMs = 0;
+  }
+});
+
+test('in click mode places and items keep their own action, and a click on the question text asks once', async () => {
+  await saveSettings({ answerTrigger: 'click' });
+  try {
+    // Saving settings sends the new mode to the open quiz.
+    await page.waitForTimeout(300);
+    const before = provider.requests.length;
+    await page.locator(`${GROUPS} span.drop.place1`).click();
+    await page.locator(`${GROUPS} .answercontainer span.draghome.unplaced`).first().click();
+    await page.waitForTimeout(1200);
+    expect(provider.requests).toHaveLength(before);
+    expect(await placeValues(GROUPS)).toEqual(['0', '0', '0', '0', '0']);
+
+    provider.answer = '{"matches":null,"reason":"No course rules for this sentence"}';
+    await page.locator(`${GROUPS} .qtext p`).click({ position: { x: 8, y: 6 } });
+    await expect.poll(actionTitle, { timeout: 15_000 }).toContain('Модели не хватило данных');
+    expect(provider.requests).toHaveLength(before + 1);
+    expect(await placeValues(GROUPS)).toEqual(['0', '0', '0', '0', '0']);
+  } finally {
+    await saveSettings({ answerTrigger: 'selection' });
+  }
+});
+
+test('an invalid match changes nothing, the chat explains it, and an explicit retry fills the question', async () => {
+  // I1 is "Red" of group 1; S3 takes only group 2.
+  provider.answer = '{"matches":{"S1":"I1","S2":"I2","S3":"I1","S4":"I3","S5":"I6"}}';
+  const before = provider.requests.length;
+  await selectWords(GROUPS, 'Complete the sentence');
+  await pressShortcut();
+  await expect.poll(actionTitle, { timeout: 15_000 }).toContain('Модель указала несуществующий вариант');
+  expect(provider.requests).toHaveLength(before + 1);
+  expect(await placeValues(GROUPS)).toEqual(['0', '0', '0', '0', '0']);
+  const user = lastUserContent();
+  expect(user).toContain('Complete the sentence: [S1] and [S2] are [S3] , and [S4] is a [S5] .');
+  expect(user).toContain('{"id":"I1","group":1,"text":"Red","reusable":false}');
+  expect(user).toContain('{"id":"I4","group":1,"text":"Red","reusable":false}');
+  expect(user).toContain('{"id":"I6","group":2,"text":"shape","reusable":true}');
+
+  await openChat();
+  const answer = page.locator('.fa-answer').last();
+  await expect(answer).toContainText('Модель указала вариант, которого нет в вопросе (элемент I1 не подходит к месту S3)');
+  await answer.locator('summary', { hasText: 'Исходный ответ модели' }).click();
+  await expect(answer.locator('.fa-raw__text')).toHaveText(provider.answer);
+  // Nothing is asked again by itself.
+  await page.waitForTimeout(1000);
+  expect(provider.requests).toHaveLength(before + 1);
+
+  provider.answer = '{"matches":{"S1":"I4","S2":"I2","S3":"I5","S4":"I3","S5":"I6"}}';
+  await answer.getByRole('button', { name: 'Повторить запрос' }).click();
+  await expect.poll(actionTitle, { timeout: 15_000 }).toContain('Элементы расставлены на странице');
+  expect(provider.requests).toHaveLength(before + 2);
+  expect(await placeValues(GROUPS)).toEqual(['4', '2', '1', '3', '2']);
+  expect(await placedChoices(GROUPS)).toEqual(['4', '2', '1', '3', '2']);
+
+  await goToPage(3);
+  await goToPage(2);
+  await widgetReady();
+  expect(await placeValues(GROUPS)).toEqual(['4', '2', '1', '3', '2']);
+  expect(await placedChoices(GROUPS)).toEqual(['4', '2', '1', '3', '2']);
+});
+
+test('single choice, multiple choice and a text box still work on real Moodle markup', async () => {
+  await goToPage(3);
+  const single = page.locator(SINGLE);
+  const multiple = page.locator(MULTIPLE);
+  const short = page.locator(SHORT);
+
+  // A reply without an answer checks nothing and says why.
+  provider.answer = '{"answer":null,"reason":"no data"}';
+  await selectWords(SINGLE, 'Red Planet');
+  await pressShortcut();
+  await expect.poll(actionTitle, { timeout: 15_000 }).toContain('Модели не хватило данных');
+  await expect(single.locator('input[type="radio"]:checked:not([value="-1"])')).toHaveCount(0);
+
+  provider.answer = '{"answer":1}';
+  await selectWords(SINGLE, 'Red Planet');
+  await pressShortcut();
+  await expect(single.locator('input[type="radio"]').first()).toBeChecked();
+
+  provider.answer = '{"answers":[1,3]}';
+  await selectWords(MULTIPLE, 'numbers are prime');
+  await pressShortcut();
+  await expect(multiple.locator('input[type="checkbox"]').nth(0)).toBeChecked();
+  await expect(multiple.locator('input[type="checkbox"]').nth(2)).toBeChecked();
+  await expect(multiple.locator('input[type="checkbox"]').nth(1)).not.toBeChecked();
+
+  provider.answer = 'Paris';
+  await selectWords(SHORT, 'capital of France');
+  await pressShortcut();
+  await expect(short.locator('input[type="text"]')).toHaveValue('Paris');
+
+  await goToPage(1);
+  await goToPage(3);
+  await expect(single.locator('input[type="radio"]').first()).toBeChecked();
+  await expect(multiple.locator('input[type="checkbox"]').nth(2)).toBeChecked();
+  await expect(short.locator('input[type="text"]')).toHaveValue('Paris');
+});

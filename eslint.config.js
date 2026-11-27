@@ -39,7 +39,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['tests/**/*.{ts,tsx}', 'build/**/*.ts', 'scripts/**/*.mjs', '*.config.{ts,js}', 'vite.*.ts'],
+    files: ['tests/**/*.{ts,tsx,mjs}', 'build/**/*.ts', 'scripts/**/*.mjs', '*.config.{ts,js}', 'vite.*.ts'],
     languageOptions: { globals: { ...globals.node } },
   },
 );
