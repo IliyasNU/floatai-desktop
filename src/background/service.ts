@@ -1,9 +1,11 @@
 import type {
-  ActiveRequest, ApiView, Branch, ChoiceHintKind, ClientState, ErrorCategory, ErrorInfo, FieldAnswerKind, FieldReplyKind, TemplateId, Turn,
+  ActiveRequest, ApiView, Branch, ChoiceHintKind, ClientState, ErrorCategory, ErrorInfo, FieldAnswerKind, FieldReplyKind, Settings, TemplateId,
+  Turn,
 } from '../shared/types';
 import { isSystemicError } from '../shared/types';
 import { ANSWER_MAX_CHARS, ANY_MAX_PER_MINUTE, AUTO_MAX_PER_MINUTE, QUESTION_MAX_CHARS } from '../shared/constants';
-import { buildFollowupMessages, buildQuoteMessages, type ChatMessage } from '../shared/contextBuilder';
+import { isQuestionQuote } from '../shared/answerReply';
+import { buildFollowupMessages, buildQuoteRequest, type ChatMessage } from '../shared/contextBuilder';
 import { charLength, hashText, randomId } from '../shared/hash';
 import { chatCompletion, type AdapterResult } from './adapter';
 import { apiView, getApiSession, notReadyText, type ApiSession } from './apiConfig';
@@ -99,6 +101,15 @@ function notReadyError(view: ApiView): ErrorInfo {
     openOptions: true,
     retryable: true,
   };
+}
+
+/** The request for the first turn of a branch. Notes on the quote how much course context it carries. */
+function quoteRequest(settings: Settings, turn: Turn): ChatMessage[] {
+  if (turn.quote) {
+    const chars = isQuestionQuote(turn.quote) ? charLength(settings.courseContext.trim()) : 0;
+    turn.quote.courseContextChars = chars || undefined;
+  }
+  return buildQuoteRequest(settings, turn);
 }
 
 function failTurn(turn: Turn, error: ErrorInfo): void {
@@ -308,8 +319,9 @@ export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> 
     };
     d.activeRequest = req;
     if (req.quoteHash && !d.processed.includes(req.quoteHash)) d.processed.push(req.quoteHash);
+    const messages = quoteRequest(settings, turn);
     await saveDialog(d); // журнал фиксируется до сетевой отправки
-    return { req, messages: buildQuoteMessages(settings.systemPrompt, turn), session, timeoutSec: settings.timeoutSec };
+    return { req, messages, session, timeoutSec: settings.timeoutSec };
   });
   await pushState(conn);
   if (!job && cmd.kind === 'auto' && !view.ready) await pauseAuto(conn, 'API не готов');
@@ -393,7 +405,7 @@ export async function retryTurn(conn: Conn, cmd: { clientId: string; turnId: str
     turn.finishedAt = undefined;
     const messages =
       index === 0 && turn.quote
-        ? buildQuoteMessages(settings.systemPrompt, turn)
+        ? quoteRequest(settings, turn)
         : buildFollowupMessages(settings.systemPrompt, branch, turn.turnId);
     const quoteHash = turn.quote?.fieldReply || turn.quote?.choiceHint || turn.images ? undefined : turn.quote?.hash;
     const req: ActiveRequest = {

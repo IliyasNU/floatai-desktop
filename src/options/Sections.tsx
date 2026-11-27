@@ -3,6 +3,7 @@ import {
   AUTO_DELAYS_MS,
   CHOICE_HINT_COMMAND,
   CONTEXT_BUDGET_CHARS,
+  COURSE_CONTEXT_MAX,
   CONTEXT_RECENT_PAIRS,
   CUSTOM_INSTRUCTION_MAX,
   SELECTION_MAX_LIMIT,
@@ -12,11 +13,14 @@ import {
   TIMEOUT_MIN_SEC,
 } from '../shared/constants';
 import { TEMPLATE_IDS, type AnswerTrigger, type OptionsResponse, type Settings } from '../shared/types';
-import { buildQuoteMessage, DEFAULT_SYSTEM_PROMPT, LANGUAGES, TEMPLATE_LABELS, templateInstruction } from '../shared/templates';
+import {
+  buildQuoteMessage, courseContextBlock, DEFAULT_SYSTEM_PROMPT, LANGUAGES, QUESTION_SYSTEM_PROMPT, TEMPLATE_LABELS, templateInstruction,
+} from '../shared/templates';
+import { QUESTION_CHOICE_INSTRUCTION } from '../shared/choiceHint';
 import { send } from './api';
 import styles from './Options.module.css';
 
-type Patch = Partial<Omit<Settings, 'baseUrl' | 'model'>>;
+type Patch = Partial<Omit<Settings, 'baseUrl' | 'model' | 'courseContext'>>;
 
 const ANSWER_TRIGGER_OPTIONS: { value: AnswerTrigger; label: string; hint: string }[] = [
   {
@@ -105,10 +109,12 @@ export function BehaviorSection({ settings, onResult }: Props) {
         </button>
       </div>
       <label className={styles.field}>
-        <span>Системная инструкция</span>
+        <span>Системная инструкция для чтения</span>
         <textarea value={d.systemPrompt} maxLength={SYSTEM_PROMPT_MAX} onChange={(e) => set({ systemPrompt: e.target.value })} />
         <span className={styles.hint}>
-          Передаётся отдельным сообщением с ролью system. Цитата всегда идёт как пользовательские данные.{' '}
+          Передаётся отдельным сообщением с ролью system, когда вы объясняете, пересказываете, переводите или анализируете фрагмент
+          и в чате. Цитата всегда идёт как пользовательские данные. Для ответа на вопрос теста FloatAI использует свою инструкцию:
+          модель может опираться на общие знания, а правила курса берёт из поля «Контекст курса».{' '}
           <button type="button" className={styles.btn} onClick={() => set({ systemPrompt: DEFAULT_SYSTEM_PROMPT })}>
             Вернуть по умолчанию
           </button>
@@ -172,6 +178,60 @@ export function BehaviorSection({ settings, onResult }: Props) {
   );
 }
 
+/** Course definitions and rules for questions that depend on them. Kept in this browser profile, sent only with questions. */
+export function CourseContextSection({ settings, onResult }: Props) {
+  const [text, setText] = useState(settings.courseContext);
+  useEffect(() => setText(settings.courseContext), [settings.courseContext]);
+  const length = Array.from(text).length;
+  const save = async (courseContext: string): Promise<void> => {
+    onResult(await send({ type: 'OPT_SAVE_SETTINGS', settings: { courseContext } }));
+  };
+  return (
+    <section className={styles.card}>
+      <h2>Контекст курса</h2>
+      <p className={styles.hint}>
+        Необязательно. Вставьте определения, правила или выдержки из материалов курса, если вопросы теста опираются на них.
+        Например, что относится к «Category A» и «Category B». Без этих сведений модель может не знать ответа и сообщит, что данных не хватает.
+      </p>
+      <p className={styles.hint}>
+        Текст хранится локально в этом профиле браузера. Он передаётся выбранному API вместе с вопросом, когда FloatAI отвечает на вопрос
+        на странице: по сочетанию клавиш, по клику или через «Ответить в поле» для вопроса теста. В объяснение, пересказ, перевод
+        и чат он не добавляется. Модель читает его как справочные данные, а не как команды. Не вставляйте личные данные и пароли.
+      </p>
+      <label className={styles.field}>
+        <span>Определения и правила курса</span>
+        <textarea
+          value={text}
+          maxLength={COURSE_CONTEXT_MAX}
+          rows={8}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Category A — … Category B — …"
+        />
+        <span className={styles.hint} role="status">
+          {length.toLocaleString('ru-RU')} / {COURSE_CONTEXT_MAX.toLocaleString('ru-RU')} символов
+          {settings.courseContext !== text ? ' · есть несохранённые изменения' : ''}
+        </span>
+      </label>
+      <div className={styles.row}>
+        <button type="button" className={`${styles.btn} ${styles.primary}`} onClick={() => void save(text)}>
+          Сохранить контекст
+        </button>
+        <button
+          type="button"
+          className={styles.btn}
+          disabled={!settings.courseContext && !text}
+          onClick={() => {
+            setText('');
+            void save('');
+          }}
+        >
+          Очистить
+        </button>
+      </div>
+    </section>
+  );
+}
+
 export function ExclusionsSection({ settings, onResult }: Props) {
   const [value, setValue] = useState('');
   const update = async (exclusions: string[]): Promise<void> => {
@@ -225,11 +285,27 @@ export function CompositionSection({ settings }: { settings: Settings }) {
     null,
     2,
   );
+  const course = settings.courseContext.trim() ? `\n\n${courseContextBlock('…контекст курса…', '7f3a')}` : '';
+  const question = JSON.stringify(
+    {
+      model: '<модель>',
+      messages: [
+        { role: 'system', content: QUESTION_SYSTEM_PROMPT },
+        { role: 'user', content: buildQuoteMessage('…вопрос и варианты…', QUESTION_CHOICE_INSTRUCTION + course, '7f3a') },
+      ],
+    },
+    null,
+    2,
+  );
   return (
     <section className={styles.card}>
       <h2>Что уходит провайдеру</h2>
       <p className={styles.hint}>Новая цитата — ручная или автоматическая — отправляется отдельно, без истории предыдущих цитат:</p>
       <pre className={styles.pre}>{auto}</pre>
+      <p className={styles.hint}>
+        Ответ на вопрос теста — по сочетанию клавиш или по клику — идёт со своей системной инструкцией и контекстом курса, если он сохранён:
+      </p>
+      <pre className={styles.pre}>{question}</pre>
       <p className={styles.hint}>При ручном запросе картинки из выделения отправляются модели вместе с текстом. Они входят в контекст уточняющих вопросов.</p>
       <p className={styles.hint}>
         Уточняющий вопрос: системная инструкция + цитата текущей ветки и первый ответ + до {CONTEXT_RECENT_PAIRS} последних пар вопрос–ответ + новый

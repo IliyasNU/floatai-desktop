@@ -1,5 +1,6 @@
 import {
   AUTO_DELAYS_MS,
+  COURSE_CONTEXT_MAX,
   CUSTOM_INSTRUCTION_MAX,
   DEFAULT_ANSWER_TRIGGER,
   DEFAULT_AUTO_DELAY_MS,
@@ -14,7 +15,7 @@ import {
   TIMEOUT_MIN_SEC,
 } from '../shared/constants';
 import { ANSWER_TRIGGERS, TEMPLATE_IDS, type AnswerTrigger, type Settings, type TemplateId, type UiPrefs } from '../shared/types';
-import { DEFAULT_SYSTEM_PROMPT, isKnownLanguage, languageFromLocale } from '../shared/templates';
+import { currentSystemPrompt, DEFAULT_SYSTEM_PROMPT, isKnownLanguage, languageFromLocale } from '../shared/templates';
 import { clampOpacity, sanitizeGeometry } from '../shared/geometry';
 import { localKV, type KV } from './storage';
 
@@ -31,6 +32,7 @@ export function defaultSettings(locale?: string): Settings {
     autoDelayMs: DEFAULT_AUTO_DELAY_MS,
     exclusions: [],
     answerTrigger: DEFAULT_ANSWER_TRIGGER,
+    courseContext: '',
   };
 }
 
@@ -71,7 +73,8 @@ export function sanitizeSettings(raw: unknown, base: Settings): Settings {
   return {
     baseUrl: typeof r.baseUrl === 'string' ? r.baseUrl.trim().slice(0, 500) : base.baseUrl,
     model: typeof r.model === 'string' ? r.model.trim().slice(0, 200) : base.model,
-    systemPrompt: typeof r.systemPrompt === 'string' ? r.systemPrompt.slice(0, SYSTEM_PROMPT_MAX) : base.systemPrompt,
+    // The default of an earlier version reads as today's default. Text the user wrote stays as it is.
+    systemPrompt: typeof r.systemPrompt === 'string' ? currentSystemPrompt(r.systemPrompt.slice(0, SYSTEM_PROMPT_MAX)) : base.systemPrompt,
     timeoutSec: clampInt(r.timeoutSec, TIMEOUT_MIN_SEC, TIMEOUT_MAX_SEC, base.timeoutSec),
     maxSelectionChars: clampInt(r.maxSelectionChars, SELECTION_MIN_LIMIT, SELECTION_MAX_LIMIT, base.maxSelectionChars),
     template: TEMPLATE_IDS.includes(r.template as TemplateId) ? (r.template as TemplateId) : base.template,
@@ -82,6 +85,7 @@ export function sanitizeSettings(raw: unknown, base: Settings): Settings {
     exclusions: Array.isArray(r.exclusions) ? normalizeExclusions(r.exclusions) : base.exclusions,
     // Settings from earlier versions have no mode; `base` gives them the shortcut on a selection.
     answerTrigger: ANSWER_TRIGGERS.includes(r.answerTrigger as AnswerTrigger) ? (r.answerTrigger as AnswerTrigger) : base.answerTrigger,
+    courseContext: typeof r.courseContext === 'string' ? r.courseContext.slice(0, COURSE_CONTEXT_MAX) : base.courseContext,
   };
 }
 

@@ -19,6 +19,8 @@ export const MAX_SELECTION_IMAGE_CHARS = 160 * 1024;
 export const QUESTION_MAX_CHARS = 4000;
 export const CUSTOM_INSTRUCTION_MAX = 1000;
 export const SYSTEM_PROMPT_MAX = 4000;
+/** Course definitions and rules: about two pages of text. */
+export const COURSE_CONTEXT_MAX = 8000;
 
 /** Бюджет контекста уточняющего вопроса (символы, без системной инструкции). */
 export const CONTEXT_BUDGET_CHARS = 32000;

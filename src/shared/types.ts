@@ -22,6 +22,8 @@ export interface Settings {
   exclusions: string[];
   /** Settings saved before this option existed read as `selection`. */
   answerTrigger: AnswerTrigger;
+  /** Course definitions and rules the user pasted. Sent only with requests that answer a question on the page. */
+  courseContext: string;
 }
 
 /** Позиция окна относительно ближайших краёв viewport. */
@@ -81,6 +83,8 @@ export interface QuoteInfo {
   fieldReply?: FieldReplyKind;
   fieldAnswer?: FieldAnswerKind;
   choiceHint?: ChoiceHintKind;
+  /** Length of the course context sent with this question, if any. */
+  courseContextChars?: number;
 }
 
 export interface Turn {

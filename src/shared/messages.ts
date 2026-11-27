@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ANSWER_TRIGGERS, TEMPLATE_IDS } from './types';
 import {
+  COURSE_CONTEXT_MAX,
   CUSTOM_INSTRUCTION_MAX,
   MAX_SELECTION_IMAGE_CHARS,
   MAX_SELECTION_IMAGES,
@@ -78,6 +79,7 @@ export const SettingsPatchSchema = z
     autoDelayMs: z.number().finite(),
     exclusions: z.array(z.string().max(255)).max(200),
     answerTrigger: z.enum(ANSWER_TRIGGERS),
+    courseContext: z.string().max(COURSE_CONTEXT_MAX),
   })
   .partial()
   .strict();

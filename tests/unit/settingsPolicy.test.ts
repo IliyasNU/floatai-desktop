@@ -3,6 +3,8 @@ import { defaultSettings, getSettings, normalizeHost, sanitizeSettings, saveSett
 import { isExcluded, precheckUrl, RateLimiter, getAuto, setAuto, removeAutoForTab } from '../../src/background/policy';
 import { createMemoryKV } from '../../src/background/storage';
 import { SettingsPatchSchema } from '../../src/shared/messages';
+import { COURSE_CONTEXT_MAX } from '../../src/shared/constants';
+import { DEFAULT_SYSTEM_PROMPT } from '../../src/shared/templates';
 
 describe('настройки', () => {
   it('значения по умолчанию', () => {
@@ -52,7 +54,7 @@ describe('настройки', () => {
 
     it('reads settings from an earlier version as selection and keeps every saved value', async () => {
       const kv = createMemoryKV({ settings: saved });
-      expect(await getSettings(kv)).toEqual({ ...saved, answerTrigger: 'selection' });
+      expect(await getSettings(kv)).toEqual({ ...saved, answerTrigger: 'selection', courseContext: '' });
     });
 
     it.each([['hover'], [42], [null], ['']])('reads an unknown trigger %j as selection', async (answerTrigger) => {
@@ -63,7 +65,7 @@ describe('настройки', () => {
     it('saves click without dropping the other settings', async () => {
       const kv = createMemoryKV({ settings: saved, ui: { opacity: 80, geometry: null } });
       await saveSettings({ answerTrigger: 'click' }, kv);
-      expect(await getSettings(kv)).toEqual({ ...saved, answerTrigger: 'click' });
+      expect(await getSettings(kv)).toEqual({ ...saved, answerTrigger: 'click', courseContext: '' });
       expect(await getUiPrefs(kv)).toEqual({ opacity: 80, geometry: null });
     });
 
@@ -140,5 +142,44 @@ describe('политика сайтов', () => {
     await removeAutoForTab(1, kv);
     expect(await getAuto('doc-a', kv)).toBeNull();
     expect(await getAuto('doc-b', kv)).toMatchObject({ paused: true });
+  });
+});
+
+describe('system instruction and course context', () => {
+  const legacy = 'Ты помогаешь читать сложные тексты. Отвечай по-русски, если в задании не указан другой язык. ' +
+    'Пиши ясно и по существу, без вступлений, коротко поясняй термины. ' +
+    'Не добавляй фактов, которых нет во фрагменте; если смысл неясен, так и скажи.';
+
+  it('reads the default saved by an earlier version as the current default', async () => {
+    const kv = createMemoryKV({ settings: { ...defaultSettings('ru'), systemPrompt: legacy } });
+    const settings = await getSettings(kv);
+    expect(settings.systemPrompt).toBe(DEFAULT_SYSTEM_PROMPT);
+    expect(settings.systemPrompt).not.toBe(legacy);
+  });
+
+  it('keeps an instruction the user wrote, even one that limits the model to the fragment', async () => {
+    const own = `${legacy} Отвечай одним предложением.`;
+    const kv = createMemoryKV({ settings: { ...defaultSettings('ru'), systemPrompt: own } });
+    expect((await getSettings(kv)).systemPrompt).toBe(own);
+    await saveSettings({ template: 'summary' }, kv);
+    expect((await getSettings(kv)).systemPrompt).toBe(own);
+  });
+
+  it('stores the course context locally, clips it to the limit, and clears it', async () => {
+    const kv = createMemoryKV();
+    expect((await getSettings(kv)).courseContext).toBe('');
+    await saveSettings({ courseContext: 'Category A: copying. Category B: self-plagiarism.' }, kv);
+    expect((await getSettings(kv)).courseContext).toBe('Category A: copying. Category B: self-plagiarism.');
+    await saveSettings({ template: 'analyze' }, kv);
+    expect((await getSettings(kv)).courseContext).toBe('Category A: copying. Category B: self-plagiarism.');
+    expect(sanitizeSettings({ courseContext: 'x'.repeat(COURSE_CONTEXT_MAX + 50) }, defaultSettings('ru')).courseContext).toHaveLength(COURSE_CONTEXT_MAX);
+    expect(sanitizeSettings({ courseContext: 42 }, defaultSettings('ru')).courseContext).toBe('');
+    await saveSettings({ courseContext: '' }, kv);
+    expect((await getSettings(kv)).courseContext).toBe('');
+  });
+
+  it('accepts course context from the settings page only within the limit', () => {
+    expect(SettingsPatchSchema.safeParse({ courseContext: 'ok' }).success).toBe(true);
+    expect(SettingsPatchSchema.safeParse({ courseContext: 'x'.repeat(COURSE_CONTEXT_MAX + 1) }).success).toBe(false);
   });
 });

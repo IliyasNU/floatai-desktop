@@ -140,6 +140,28 @@ describe('worker: путь запроса', () => {
     expect(lastState(conn.events).dialog.branches[0]?.turns[0]?.quote?.fieldAnswer).toBe('text');
   });
 
+  it('sends the course context with a question and never with a reading action', async () => {
+    const context = 'Category B: submitting the same work twice without permission.';
+    await saveSettings({ courseContext: context });
+    const conn = newConn();
+    const question = 'Which category is it?\n\nВарианты ответа:\nВариант 1: Category A\nВариант 2: Category B';
+    await submitQuote(conn, { ...quote(question), template: 'custom', choiceHint: 'question' });
+    await vi.waitFor(() => expect(lastState(conn.events).dialog.busy).toBe(false));
+    await submitQuote(conn, quote('Абзац для объяснения'));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(lastState(conn.events).dialog.busy).toBe(false));
+    const [asked, explained] = fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)) as { messages: Array<{ role: string; content: string }> });
+    expect(asked?.messages[0]?.content).toContain('общие знания');
+    expect(asked?.messages[1]?.content).toContain(context);
+    expect(explained?.messages[0]?.content).not.toContain('общие знания');
+    expect(JSON.stringify(explained)).not.toContain(context);
+    const turns = lastState(conn.events).dialog.branches.map((branch) => branch.turns[0]);
+    expect(turns[0]?.quote?.courseContextChars).toBe(context.length);
+    expect(turns[1]?.quote?.courseContextChars).toBeUndefined();
+    // The page gets the length only, never the course text.
+    expect(JSON.stringify(conn.events)).not.toContain(context);
+  });
+
   it('sends a changed answer trigger to open windows with the other preferences intact', async () => {
     await saveSettings({ template: 'summary', maxSelectionChars: 3000 });
     const geometry = { ax: 'l' as const, ay: 't' as const, dx: 24, dy: 24, width: 420, height: 500 };

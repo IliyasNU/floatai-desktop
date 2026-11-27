@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { OptionsResponse, OptionsView } from '../shared/types';
 import { send } from './api';
 import { ApiSection } from './ApiSection';
-import { BehaviorSection, CompositionSection, DataSection, ExclusionsSection } from './Sections';
+import { BehaviorSection, CompositionSection, CourseContextSection, DataSection, ExclusionsSection } from './Sections';
 import styles from './Options.module.css';
 
 export function Options() {
@@ -31,6 +31,7 @@ export function Options() {
         <>
           <ApiSection view={view} onResult={onResult} />
           <BehaviorSection settings={view.settings} onResult={onResult} />
+          <CourseContextSection settings={view.settings} onResult={onResult} />
           <ExclusionsSection settings={view.settings} onResult={onResult} />
           <CompositionSection settings={view.settings} />
           <DataSection onResult={onResult} />
