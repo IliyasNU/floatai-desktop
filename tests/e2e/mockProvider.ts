@@ -13,6 +13,8 @@ export interface MockProvider {
   origin: string;
   endpoint: string;
   pageUrl: string;
+  /** The same page without its strict CSP. */
+  openPageUrl: string;
   requests: RecordedRequest[];
   /** Задержка ответа, мс. */
   delayMs: number;
@@ -54,9 +56,16 @@ export async function startMockProvider(): Promise<MockProvider> {
       res.end(`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="${image[1]}"/></svg>`);
       return;
     }
+    if (req.method === 'GET' && req.url === '/fixture-glyph.svg') {
+      // A black icon on a transparent background, like Moodle's own icons.
+      res.writeHead(200, { 'Content-Type': 'image/svg+xml' });
+      res.end('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><circle cx="24" cy="24" r="12" fill="#000"/></svg>');
+      return;
+    }
     if (req.method === 'GET' && req.url?.startsWith('/page')) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(PAGE);
+      // Without the CSP the page can show pictures from another origin, as many sites do.
+      res.end(req.url.startsWith('/page-without-csp') ? PAGE.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>\r?\n/, '') : PAGE);
       return;
     }
     if (req.method === 'GET' && req.url === '/v1/models') {
@@ -93,6 +102,7 @@ export async function startMockProvider(): Promise<MockProvider> {
     origin,
     endpoint: `${origin}/v1/chat/completions`,
     pageUrl: `${origin}/page.html`,
+    openPageUrl: `${origin}/page-without-csp.html`,
     get requests() {
       return state.requests;
     },

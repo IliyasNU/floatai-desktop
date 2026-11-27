@@ -697,8 +697,8 @@ test('a selection containing only an image can start a chat and stay in follow-u
 });
 
 /** Two Moodle questions in one attempt form, as Moodle renders them, with the quiz chrome around them. */
-async function openMoodleQuiz(page: Page): Promise<void> {
-  await page.goto(provider.pageUrl);
+async function openMoodleQuiz(page: Page, url = provider.pageUrl): Promise<void> {
+  await page.goto(url);
   await page.bringToFront();
   await page.evaluate(() => {
     document.body.insertAdjacentHTML('beforeend', `
@@ -1650,6 +1650,99 @@ test('click mode keeps the shortcut, the chat and other sites working as before'
     await invokeAnswerShortcut(page.url());
     await expect(page.locator('#q3-venus')).toBeChecked();
     expect(provider.requests).toHaveLength(before + 2);
+  } finally {
+    provider.answer = previousAnswer;
+    await saveAnswerTrigger('selection');
+    await page.close();
+  }
+});
+
+test('in click mode the shortcut without a selection loads FloatAI and says to click a question', async () => {
+  const page = await context.newPage();
+  const previousAnswer = provider.answer;
+  try {
+    await saveAnswerTrigger('click');
+    await openMoodleQuiz(page);
+    // FloatAI is not on this page yet. Pressing the shortcut once loads it, as the settings page tells click mode users.
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => actionTitle(page.url())).toBe('FloatAI · Режим «По клику»: нажмите на текст вопроса');
+    await expect(pageOverlays(page)).toHaveCount(0);
+    provider.answer = 'Paris';
+    await conditionText(page, 'question-1').click();
+    await expect(page.locator('#q1-answer')).toHaveValue('Paris');
+  } finally {
+    provider.answer = previousAnswer;
+    await saveAnswerTrigger('selection');
+    await page.close();
+  }
+});
+
+test('a question picture the page cannot read is reported with advice that fits a question', async () => {
+  const page = await context.newPage();
+  try {
+    await saveAnswerTrigger('click');
+    await openMoodleQuiz(page, provider.openPageUrl);
+    // Another origin without CORS: the browser does not let the page or FloatAI read this picture.
+    const foreign = provider.origin.replace('localhost', '127.0.0.1');
+    await page.evaluate((src) => new Promise<void>((resolve, reject) => {
+      document.querySelector('#question-1 .qtext')!.insertAdjacentHTML('beforeend', `<img id="foreign-picture" src="${src}/fixture-red.svg" alt="">`);
+      const image = document.querySelector<HTMLImageElement>('#foreign-picture')!;
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error('The picture did not load'));
+    }), foreign);
+    await loadFloatAIHidden(page);
+    const before = provider.requests.length;
+    const advice = 'FloatAI · Сайт не даёт прочитать изображение 1. Ответьте на этот вопрос вручную';
+    await conditionText(page, 'question-1').click();
+    await expect.poll(() => actionTitle(page.url())).toBe(advice);
+    // FloatAI collects the pictures of the whole question, so a smaller selection cannot help either.
+    await resetActionTitle(page.url());
+    await selectWords(page, '#question-1 .qtext p', 'capital of France');
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => actionTitle(page.url())).toBe(advice);
+    expect(provider.requests).toHaveLength(before);
+    await expect(page.locator('#q1-answer')).toHaveValue('');
+  } finally {
+    await saveAnswerTrigger('selection');
+    await page.close();
+  }
+});
+
+test('a transparent question picture reaches the model on the background it has on the page', async () => {
+  const page = await context.newPage();
+  const previousAnswer = provider.answer;
+  try {
+    await saveAnswerTrigger('click');
+    // Without the strict CSP, so the test can open the sent picture from its data URL.
+    await openMoodleQuiz(page, provider.openPageUrl);
+    await page.evaluate(() => new Promise<void>((resolve, reject) => {
+      document.querySelector('#question-1 .qtext')!.insertAdjacentHTML('beforeend', '<img id="glyph" src="/fixture-glyph.svg" alt="">');
+      const image = document.querySelector<HTMLImageElement>('#glyph')!;
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error('The picture did not load'));
+    }));
+    await loadFloatAIHidden(page);
+    const before = chatRequests().length;
+    provider.answer = 'Paris';
+    await conditionText(page, 'question-1').click();
+    await expect(page.locator('#q1-answer')).toHaveValue('Paris');
+    expect(chatRequests()).toHaveLength(before + 1);
+    const content = chatRequests().at(-1)?.body.messages?.find(({ role }) => role === 'user')?.content;
+    const url = (Array.isArray(content) ? content : []).find((part) => part.type === 'image_url')?.image_url.url ?? '';
+    // A provider may show transparent pixels as black, which hides a black icon. The corner must be the white page.
+    const corner = await page.evaluate(async (src) => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(image, 0, 0);
+      return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+    }, url);
+    expect(corner[3]).toBe(255);
+    expect(Math.min(...corner.slice(0, 3))).toBeGreaterThan(240);
   } finally {
     provider.answer = previousAnswer;
     await saveAnswerTrigger('selection');

@@ -96,6 +96,8 @@ export class Controller {
   private fieldTarget: FieldTarget | null = null;
   private pageRequest: PageRequest | null = null;
   private pendingHighlight: { range: Range; url: string } | null = null;
+  /** The shortcut found no selection before the worker state arrived: report it with the state. */
+  private noSelectionPending = false;
 
   constructor(
     private readonly host: HTMLElement,
@@ -353,7 +355,7 @@ export class Controller {
       this.toast('Поле, вопрос или варианты изменились. Выберите поле снова.');
       return;
     }
-    const encoded = encodeSelectedImages(target.condition?.images ?? []);
+    const encoded = encodeSelectedImages(target.condition?.images ?? [], 'question');
     if ('error' in encoded) {
       this.toast(encoded.error);
       return;
@@ -381,7 +383,7 @@ export class Controller {
     if (this.store.get().visible) this.hide();
     this.store.set({ toast: null, toastInHiddenWindow: false });
     if (!range || !sameRange(this.watcher.currentRange(), range)) {
-      this.reportChoiceStatus('Выделите текст одного вопроса');
+      this.reportNoSelection();
       return;
     }
     this.scheduler.cancel();
@@ -391,6 +393,23 @@ export class Controller {
       this.pendingHighlight = selection;
       this.port.ensure();
     }
+  }
+
+  /**
+   * The shortcut found no selection. In click mode that is how the user loads FloatAI on a page, so the toolbar icon
+   * says to click a question instead. The mode is known once the worker state arrives.
+   */
+  private reportNoSelection(): void {
+    const { server } = this.store.get();
+    if (!server) {
+      this.noSelectionPending = true;
+      this.port.ensure();
+      return;
+    }
+    this.noSelectionPending = false;
+    this.reportChoiceStatus(server.prefs.answerTrigger === 'click'
+      ? 'Режим «По клику»: нажмите на текст вопроса'
+      : 'Выделите текст одного вопроса');
   }
 
   /**
@@ -470,7 +489,7 @@ export class Controller {
         : 'В вопросе нет текста для отправки');
     }
     if (excerpt.truncated) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
-    const encoded = encodeSelectedImages(excerpt.condition?.images ?? []);
+    const encoded = encodeSelectedImages(excerpt.condition?.images ?? [], 'question');
     if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
     const target = this.bindField(field, excerpt, 'command');
     this.clearSelection();
@@ -482,7 +501,7 @@ export class Controller {
     const choice = readQuestionChoice(question, this.host);
     if ('error' in choice) return this.reportChoiceStatus(choice.error);
     if (Array.from(choice.text).length > limit) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
-    const encoded = encodeSelectedImages(choice.images);
+    const encoded = encodeSelectedImages(choice.images, 'question');
     if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
     const changed = new AbortController();
     // An answer the user picks while the model works wins over the reply.
@@ -806,6 +825,7 @@ export class Controller {
     }
     this.store.set(patch);
     this.syncClickTrigger();
+    if (this.noSelectionPending) this.reportNoSelection();
     this.applyPageReply(st);
     const pending = this.pendingHighlight;
     if (pending) {
