@@ -943,7 +943,7 @@ test('the answer shortcut sends nothing when the Moodle target is unclear', asyn
 
     await page.evaluate(() => {
       document.querySelector('#responseform')?.insertAdjacentHTML('beforeend', `
-        <div class="que multianswer" id="question-3">
+        <div class="que shortanswer" id="question-3">
           <div class="qtext"><p>Name two primary colors.</p></div>
           <div class="ablock"><input type="text" id="q3-first"> <input type="text" id="q3-second"></div>
         </div>`);
@@ -954,7 +954,7 @@ test('the answer shortcut sends nothing when the Moodle target is unclear', asyn
 
     await page.evaluate(() => {
       document.querySelector('#responseform')?.insertAdjacentHTML('beforeend', `
-        <div class="que multianswer" id="question-groups">
+        <div class="que multichoice" id="question-groups">
           <div class="qtext"><p>Pick a color and a shape.</p></div>
           <div class="ablock">
             <label><input type="radio" name="q4:color"> Red</label> <label><input type="radio" name="q4:color"> Blue</label>
@@ -1638,11 +1638,11 @@ test('in click mode an unclear question is reported and nothing is sent', async 
     await openMoodleQuiz(page);
     await page.evaluate(() => {
       document.querySelector('#responseform')!.insertAdjacentHTML('beforeend', `
-        <div class="que multianswer" id="question-boxes">
+        <div class="que shortanswer" id="question-boxes">
           <div class="qtext"><p>Name two primary colors.</p></div>
           <div class="ablock"><input type="text" id="first-color"> <input type="text" id="second-color"></div>
         </div>
-        <div class="que multianswer" id="question-groups">
+        <div class="que multichoice" id="question-groups">
           <div class="qtext"><p>Pick a color and a shape.</p></div>
           <div class="ablock">
             <label><input type="radio" name="q6:color"> Red</label> <label><input type="radio" name="q6:color"> Blue</label>
@@ -1657,6 +1657,16 @@ test('in click mode an unclear question is reported and nothing is sent', async 
           <div class="qtext"><p>Part one of the task.</p></div>
           <div class="qtext"><p>Part two of the task.</p></div>
           <div class="ablock"><input type="text" id="parts-answer"></div>
+        </div>
+        <div class="que multianswer" id="question-cloze">
+          <div class="qtext"><p>The capital of France is <span class="subquestion"><input type="text" id="cloze-answer"></span>.</p></div>
+        </div>
+        <div class="que someplugin deferredfeedback" id="question-plugin">
+          <div class="qtext"><p>Type the missing word.</p></div>
+          <div class="ablock"><input type="text" id="plugin-answer"></div>
+        </div>
+        <div class="que description informationitem" id="question-description">
+          <div class="qtext"><p>Read the following passage before the next questions.</p></div>
         </div>`);
       document.querySelector<HTMLInputElement>('#q3-mars')!.checked = true;
     });
@@ -1668,13 +1678,16 @@ test('in click mode an unclear question is reported and nothing is sent', async 
       ['question-menu', 'Не найдены строки вопроса на сопоставление'],
       ['question-parts', 'структура неоднозначна'],
       ['question-planet', 'Вариант уже выбран'],
+      ['question-cloze', 'FloatAI не заполняет вопросы типа «Вложенные ответы (Cloze)»'],
+      ['question-plugin', 'FloatAI не знает этот тип вопроса Moodle («someplugin»)'],
+      ['question-description', 'Это описание, а не вопрос'],
     ];
     for (const [question, reason] of cases) {
       await conditionText(page, question).click();
       await expect.poll(() => actionTitle(page.url())).toContain(reason);
     }
     expect(provider.requests).toHaveLength(before);
-    for (const id of ['#first-color', '#second-color', '#parts-answer']) await expect(page.locator(id)).toHaveValue('');
+    for (const id of ['#first-color', '#second-color', '#parts-answer', '#cloze-answer', '#plugin-answer']) await expect(page.locator(id)).toHaveValue('');
     await expect(pageOverlays(page)).toHaveCount(0);
   } finally {
     await saveAnswerTrigger('selection');

@@ -3,8 +3,8 @@ import { extractSelectedContent, normalizeExtracted, type SelectedImage } from '
 import { sameSelectedImages } from './selectionImages';
 
 /**
- * Moodle drag-and-drop questions. Moodle marks the question type on `.que`. Only "Drag and drop into text" (ddwtos)
- * is filled: its places sit in the question text, so the model can read what each place is for.
+ * Moodle "Drag and drop into text" (ddwtos) questions: their places sit in the question text, so the model can read
+ * what each place is for. Other drag-and-drop types are named in moodleTypes.ts and not filled.
  *
  * ddwtos markup after its widget starts (question/type/ddwtos, checked on Moodle 4.5):
  * - a place: `span.drop.place{N}.group{G}` inside `.qtext`, focusable unless the question is read-only;
@@ -14,28 +14,6 @@ import { sameSelectedImages } from './selectionImages';
  * The widget's own keyboard support fills a focused place: Space and the arrow keys put the next or previous free item of
  * its group there, moving the hidden value and the item together. FloatAI uses only that, so Moodle sees a normal answer.
  */
-const UNSUPPORTED: Record<string, string> = {
-  ddimageortext: 'Перетаскивание на изображение',
-  ddmarker: 'Перетаскивание маркеров',
-  ordering: 'Упорядочивание',
-};
-
-/** The drag-and-drop type of a Moodle question: `ddwtos`, another known type, or null for other questions. */
-export function dragDropType(question: Element): string | null {
-  if (question.classList.contains('ddwtos')) return 'ddwtos';
-  const known = Object.keys(UNSUPPORTED).find((type) => question.classList.contains(type));
-  if (known) return known;
-  // A plugin of another type that still drags things: say so instead of looking for fields.
-  return question.querySelector('[draggable="true"], .draghome, .dragitem, .dropzone') ? 'other' : null;
-}
-
-export function unsupportedDragDrop(type: string): string {
-  const name = UNSUPPORTED[type];
-  return name
-    ? `FloatAI не заполняет вопросы типа «${name}». Ответьте вручную`
-    : 'FloatAI не знает этот тип перетаскивания. Ответьте вручную';
-}
-
 export interface DdwtosSlot extends MatchSlot {
   place: number;
   drop: HTMLElement;

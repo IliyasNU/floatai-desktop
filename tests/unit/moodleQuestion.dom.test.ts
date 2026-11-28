@@ -11,9 +11,12 @@ beforeEach(() => {
   });
 });
 
-/** One Moodle question: `.que` with its text in `.qtext` and the answer controls in `.answer`. */
-function question(id: string, answer: string, text = `Question ${id} text`): string {
-  return `<div class="que" id="${id}">
+/**
+ * One Moodle question: `.que` with its type, its text in `.qtext` and the answer controls in `.answer`. Radio buttons
+ * and checkboxes make a multiple-choice question unless a type is given; anything else a short-answer question.
+ */
+function question(id: string, answer: string, text = `Question ${id} text`, type = /type="(?:radio|checkbox)"/.test(answer) ? 'multichoice' : 'shortanswer'): string {
+  return `<div class="que ${type} deferredfeedback notyetanswered" id="${id}">
     <div class="info"><span class="qno">${id}</span> Not yet answered</div>
     <div class="qtext"><p>${text}</p></div>
     <div class="ablock"><div class="answer">${answer}</div></div>
@@ -61,7 +64,7 @@ describe('questionTarget', () => {
       question('q3', '<input type="text"> <input type="text">'),
     );
     expect(questionTarget(el('#q1'))).toEqual({ kind: 'error', message: 'Поле ответа уже заполнено' });
-    expect(questionTarget(el('#q2'))).toEqual({ kind: 'error', message: 'Поле ответа недоступно для вставки' });
+    expect(questionTarget(el('#q2'))).toEqual({ kind: 'error', message: 'Вопрос открыт только для просмотра' });
     expect(questionTarget(el('#q3'))).toMatchObject({ kind: 'error', message: expect.stringContaining('несколько полей') });
   });
 
@@ -99,10 +102,113 @@ describe('questionTarget', () => {
     expect(questionTarget(el('#q2'))).toEqual({ kind: 'unsupported' });
   });
 
-  it('reports a question without a box or choices as unsupported, and names a list of an unknown question type', () => {
+  it('reports a known question without a box or choices as unsupported, and a list it does not expect as an error', () => {
     render(question('q1', '<select><option>Red</option><option>Blue</option></select>'), question('q2', ''));
-    expect(questionTarget(el('#q1'))).toEqual({ kind: 'error', message: 'FloatAI не знает этот тип вопроса с выпадающими списками. Ответьте вручную' });
+    expect(questionTarget(el('#q1'))).toEqual({ kind: 'error', message: 'В вопросе есть выпадающий список, который FloatAI здесь не заполняет. Ответьте вручную' });
     expect(questionTarget(el('#q2'))).toEqual({ kind: 'unsupported' });
+  });
+});
+
+describe('question types', () => {
+  const unknown = (name: string): string => `FloatAI не знает этот тип вопроса Moodle («${name}»). Ответьте вручную`;
+  const refused = (name: string): string => `FloatAI не заполняет вопросы типа «${name}». Ответьте вручную`;
+
+  it('fills the known simple types through the generic path', () => {
+    render(
+      question('q1', radio('q1:answer', 'True') + radio('q1:answer', 'False'), 'The sun is a star.', 'truefalse'),
+      question('q2', radio('q2:answer', 'a. 4') + radio('q2:answer', 'b. 6'), 'What is 2 + 2?', 'calculatedmulti'),
+      question('q3', '<input type="text" id="a3">', 'What is 3 * 7?', 'calculated'),
+      question('q4', '<input type="text" id="a4">', 'What is 5 + 5?', 'calculatedsimple'),
+      question('q5', '<textarea id="a5"></textarea>', 'Describe a cell.', 'essay'),
+      question('q6', '<input type="text" id="a6">', 'How many legs does a spider have?', 'numerical'),
+    );
+    expect(['q1', 'q2'].map((id) => questionTarget(el(`#${id}`)))).toEqual([{ kind: 'choice' }, { kind: 'choice' }]);
+    for (const id of ['3', '4', '5', '6']) expect(questionTarget(el(`#q${id}`))).toEqual({ kind: 'field', field: el(`#a${id}`) });
+  });
+
+  it('sends nothing for an unknown plugin, even with a plain text box or radio buttons, or for a question without a type', () => {
+    render(
+      question('q1', '<input type="text" id="a1">', 'Type the missing word.', 'someplugin'),
+      question('q2', radio('q2:answer', 'Yes') + radio('q2:answer', 'No'), 'Is it true?', 'oumultiresponse'),
+      `<div class="que" id="q3"><div class="qtext"><p>No type here.</p></div><input type="text" id="a3"></div>`,
+    );
+    expect(questionTarget(el('#q1'))).toEqual({ kind: 'error', message: unknown('someplugin') });
+    expect(questionTarget(el('#q2'))).toEqual({ kind: 'error', message: unknown('oumultiresponse') });
+    expect(questionTarget(el('#q3'))).toEqual({ kind: 'error', message: 'FloatAI не знает этот тип вопроса Moodle. Ответьте вручную' });
+  });
+
+  it('names composite and other types it does not fill, and a description as no question', () => {
+    render(
+      question('q1', '<input type="text" id="a1">', 'The capital of France is ___.', 'multianswer'),
+      question('q2', '<select><option value="">&nbsp;</option><option value="1">100</option></select>', 'Water boils at ___ degrees.', 'gapselect'),
+      question('q3', '', 'Put the steps in order.', 'ordering'),
+      question('q4', '', 'Read this passage first.', 'description'),
+    );
+    expect(questionTarget(el('#q1'))).toEqual({ kind: 'error', message: refused('Вложенные ответы (Cloze)') });
+    expect(questionTarget(el('#q2'))).toEqual({ kind: 'error', message: refused('Выбор пропущенных слов') });
+    expect(questionTarget(el('#q3'))).toEqual({ kind: 'error', message: refused('Упорядочивание') });
+    expect(questionTarget(el('#q4'))).toEqual({ kind: 'error', message: 'Это описание, а не вопрос: отвечать на него не нужно' });
+  });
+
+  it('does not fill controls that do not fit the type', () => {
+    render(
+      question('q1', radio('q1:answer', 'Yes') + radio('q1:answer', 'No'), 'Capital of France?', 'shortanswer'),
+      question('q2', '<input type="text" id="a2">', 'Pick one.', 'multichoice'),
+    );
+    const message = 'Вопрос устроен не так, как обычно для его типа. Ответьте вручную';
+    expect(questionTarget(el('#q1'))).toEqual({ kind: 'error', message });
+    expect(questionTarget(el('#q2'))).toEqual({ kind: 'error', message });
+  });
+
+  it('leaves the certainty of certainty-based marking to the student', () => {
+    // qbehaviour_deferredcbm prints its radios in .im-controls .certaintychoices.
+    const certainty = (name: string): string => `<div class="im-controls"><div class="certaintychoices">How certain are you?
+      ${[1, 2, 3].map((level) => `<label><input type="radio" name="${name}:-certainty" value="${level}"> C=${level}</label>`).join(' ')}</div></div>`;
+    // The behaviour controls follow the answer block inside the question.
+    const withCertainty = (html: string, name: string): string => html.replace(/<\/div>\s*<\/div>$/, `</div>${certainty(name)}</div>`);
+    render(
+      withCertainty(question('q1', radio('q1:answer', 'a. Mars') + radio('q1:answer', 'b. Venus'), 'Red planet?', 'multichoice'), 'q1'),
+      withCertainty(question('q2', '<input type="text" id="a2">', 'Capital of France?', 'shortanswer'), 'q2'),
+    );
+    expect(el('#q1').querySelectorAll('input[type="radio"]')).toHaveLength(5);
+    expect(questionTarget(el('#q1'))).toEqual({ kind: 'choice' });
+    expect(questionTarget(el('#q2'))).toEqual({ kind: 'field', field: el('#a2') });
+  });
+
+  it('does not fill a number without its separate unit', () => {
+    // question/type/numerical/renderer.php: unit radios in .unitchoices, or a list named …_unit.
+    render(
+      question('q1', '<input type="text" id="a1"> <select name="q1:1_unit"><option value="">Choose...</option><option>m</option><option>cm</option></select>', 'How long?', 'numerical'),
+      question('q2', '<input type="text" id="a2"> <span class="unitchoices"><label><input type="radio" name="q2:1_unit" value="m">m</label><label><input type="radio" name="q2:1_unit" value="cm">cm</label></span>', 'How long?', 'calculated'),
+    );
+    const message = 'В вопросе есть отдельный выбор единиц измерения. FloatAI пока не заполняет такие вопросы. Ответьте вручную';
+    expect(questionTarget(el('#q1'))).toEqual({ kind: 'error', message });
+    expect(questionTarget(el('#q2'))).toEqual({ kind: 'error', message });
+  });
+
+  it('treats a question with only disabled or read-only controls, or the review page, as read-only', () => {
+    render(
+      question('q1', `${radio('q1:answer', 'a. Mars').replace('<input', '<input disabled')}${radio('q1:answer', 'b. Venus', true).replace('<input', '<input disabled')}`),
+      question('q2', '<input type="text" readonly value="Paris">'),
+      question('q3', '<input type="text" id="a3">'),
+    );
+    const message = 'Вопрос открыт только для просмотра';
+    expect(questionTarget(el('#q1'))).toEqual({ kind: 'error', message });
+    expect(questionTarget(el('#q2'))).toEqual({ kind: 'error', message });
+    expect(questionTarget(el('#q3'))).toEqual({ kind: 'field', field: el('#a3') });
+    document.body.id = 'page-mod-quiz-review';
+    try {
+      expect(questionTarget(el('#q3'))).toEqual({ kind: 'error', message });
+    } finally {
+      document.body.id = '';
+    }
+  });
+
+  it('ignores the quiz navigation and the flag next to a question', () => {
+    document.body.innerHTML = `<nav><select id="jump"><option>Page 1</option><option>Page 2</option></select></nav>
+      <div class="que multichoice" id="q1"><div class="info"><div class="questionflag"><input type="checkbox" id="flag"> Flag question</div></div>
+      <div class="qtext"><p>Red planet?</p></div><div class="answer">${radio('q1:answer', 'a. Mars')}${radio('q1:answer', 'b. Venus')}</div></div>`;
+    expect(questionTarget(el('#q1'))).toEqual({ kind: 'choice' });
   });
 });
 

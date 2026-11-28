@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyDdwtos, dragDropType, readDdwtos, sameDdwtos, type DdwtosQuestion } from '../../src/content/dragDrop';
+import { applyDdwtos, readDdwtos, sameDdwtos, type DdwtosQuestion } from '../../src/content/dragDrop';
 import { questionTarget } from '../../src/content/fieldReply';
 import { MATCH_SPEC_HEADER, quoteMatchSpec } from '../../src/shared/answerReply';
 
@@ -202,7 +202,6 @@ describe('reading a ddwtos question', () => {
       const other = document.createElement('div');
       other.className = `que ${type}`;
       document.body.append(other);
-      expect(dragDropType(other)).toBe(type);
       expect(questionTarget(other)).toEqual({ kind: 'error', message: `FloatAI не заполняет вопросы типа «${name}». Ответьте вручную` });
     }
     const plugin = document.createElement('div');

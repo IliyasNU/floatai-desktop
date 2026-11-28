@@ -1,9 +1,9 @@
 import { QUESTION_CHOICES_HEADER, questionChoiceLine } from '../shared/answerReply';
 import { imageMarker } from '../shared/selectionImage';
 import type { FieldAnswerKind } from '../shared/types';
-import { dragDropType, unsupportedDragDrop } from './dragDrop';
 import { domProbe, extractSelectedContent, extractVisibleText, normalizeExtracted, type SelectedImage } from './extract';
-import { matchRowText, selectQuestionKind } from './selectMatch';
+import { BEHAVIOUR_CONTROLS, moodleQuestionType, readOnlyQuestion, typeRefusal } from './moodleTypes';
+import { matchRowText } from './selectMatch';
 import { sameSelectedImages } from './selectionImages';
 
 export type TextField = HTMLInputElement | HTMLTextAreaElement;
@@ -102,7 +102,7 @@ function selectsPartOf(range: Range, question: Element): boolean {
 function questionFields(question: Element): TextField[] {
   const probe = domProbe();
   return Array.from(question.querySelectorAll('input, textarea')).filter((el): el is TextField =>
-    isTextLike(el) && isVisible(el) && !probe.isHiddenSubtree(el),
+    isTextLike(el) && !el.closest(BEHAVIOUR_CONTROLS) && isVisible(el) && !probe.isHiddenSubtree(el),
   );
 }
 
@@ -116,9 +116,12 @@ function radioLabels(input: HTMLInputElement, scope: ParentNode = document): Ele
   return labels;
 }
 
-/** A radio the user can pick: enabled, not hidden, and visible itself or through its label. */
+/**
+ * A radio the user can pick: enabled, not hidden, and visible itself or through its label. Behaviour controls such as
+ * the certainty choice of certainty-based marking are the student's own and never an answer option.
+ */
 function availableRadio(input: HTMLInputElement, question: Element): boolean {
-  if (input.matches(':disabled') || input.closest(`${HIDDEN}, ${CLEAR_CHOICE}`)) return false;
+  if (input.matches(':disabled') || input.closest(`${HIDDEN}, ${CLEAR_CHOICE}, ${BEHAVIOUR_CONTROLS}`)) return false;
   if (isVisible(input) && !domProbe().isHiddenSubtree(input)) return true;
   return radioLabels(input, question).some((label) => label instanceof HTMLElement && isVisible(label));
 }
@@ -173,6 +176,7 @@ export function clickedQuestion(target: Element): SelectedQuestion {
 }
 
 export type QuestionTarget =
+  /** A known type whose controls FloatAI cannot fill, such as an essay in a rich text editor. */
   | { kind: 'unsupported' }
   | { kind: 'field'; field: TextField }
   | { kind: 'choice' }
@@ -180,19 +184,39 @@ export type QuestionTarget =
   | { kind: 'select' }
   | { kind: 'error'; message: string };
 
+/** Lists of units next to a number box (question/type/numerical/renderer.php): radios or a drop-down list. */
+const UNIT_CONTROLS = '.unitchoices, select[name$="_unit"], input[type="radio"][name$="_unit"]';
+
 /**
- * What FloatAI answers in one Moodle question: its only empty text box, its one unanswered radio group, its checkboxes,
- * the places of a "Drag and drop into text" question, or the drop-down lists of a matching question. `unsupported` means
- * the question has none of these. Other drag-and-drop types and other questions with drop-down lists are named, so the
- * user knows why nothing was sent.
+ * What FloatAI answers in one Moodle question. The type comes first (see moodleTypes.ts): unknown types, types FloatAI
+ * does not fill yet and descriptions are named, and nothing is sent. Then: the places of a "Drag and drop into text"
+ * question, the drop-down lists of a matching question, or, for the simple types, the only empty text box, the one
+ * unanswered radio group, or the checkboxes. The controls must fit the type, so a question that looks unusual for its
+ * type is not filled by a looser rule. `unsupported` means a known type without controls FloatAI fills.
  */
 export function questionTarget(question: Element): QuestionTarget {
-  const dragDrop = dragDropType(question);
-  if (dragDrop === 'ddwtos') return { kind: 'match' };
-  if (dragDrop) return { kind: 'error', message: unsupportedDragDrop(dragDrop) };
-  const lists = selectQuestionKind(question);
-  if (lists?.kind === 'match') return { kind: 'select' };
-  if (lists) return { kind: 'error', message: lists.message };
+  const type = moodleQuestionType(question);
+  const refusal = typeRefusal(type);
+  if (refusal) return { kind: 'error', message: refusal };
+  if (readOnlyQuestion(question)) return { kind: 'error', message: 'Вопрос открыт только для просмотра' };
+  if (type.route === 'ddwtos') return { kind: 'match' };
+  if (type.route === 'select') return { kind: 'select' };
+  if (type.route !== 'generic') return { kind: 'unsupported' };
+  if (question.querySelector(UNIT_CONTROLS)) {
+    return { kind: 'error', message: 'В вопросе есть отдельный выбор единиц измерения. FloatAI пока не заполняет такие вопросы. Ответьте вручную' };
+  }
+  const lists = Array.from(question.querySelectorAll('select')).filter((list) => !list.closest(BEHAVIOUR_CONTROLS) && isVisible(list));
+  if (lists.length) return { kind: 'error', message: 'В вопросе есть выпадающий список, который FloatAI здесь не заполняет. Ответьте вручную' };
+  const target = genericTarget(question);
+  const expected = type.controls === 'field' ? 'field' : 'choice';
+  if ((target.kind === 'field' || target.kind === 'choice') && target.kind !== expected) {
+    return { kind: 'error', message: 'Вопрос устроен не так, как обычно для его типа. Ответьте вручную' };
+  }
+  return target;
+}
+
+/** The only empty text box, the one unanswered radio group, or the checkboxes of a simple question. */
+function genericTarget(question: Element): QuestionTarget {
   const fields = questionFields(question);
   const [field] = fields;
   if (!field) {
@@ -335,7 +359,7 @@ function readChoiceGroups(scope: Element, host: HTMLElement): ChoiceGroup[] {
   const groups: ChoiceGroup[] = [];
   const seen = new Set<HTMLInputElement>();
   for (const input of scope.querySelectorAll<HTMLInputElement>('input[type="radio"][name]')) {
-    if (!input.name || seen.has(input)) continue;
+    if (!input.name || seen.has(input) || input.closest(BEHAVIOUR_CONTROLS)) continue;
     const members = groupMembers(input.name, input.form);
     members.forEach((member) => seen.add(member));
     if (members.length < 2 || members.length > 12 || members.some((member) => !scope.contains(member) || member.checked)) continue;

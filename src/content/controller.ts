@@ -457,10 +457,16 @@ export class Controller {
     const server = this.pageActionState(selection.url);
     if (!server) return;
     if (!sameRange(this.watcher.currentRange(), selection.range)) return this.reportChoiceStatus('Выделите текст одного вопроса');
-    // In Moodle the selection names one question, and FloatAI answers that question.
+    // In Moodle the selection names one question, and FloatAI answers that question. A Moodle question it cannot fill
+    // never falls back to highlighting text in the selection.
     const selected = selectedQuestion(selection.range);
     if (selected.kind === 'error') return this.reportChoiceStatus(selected.message);
-    if (selected.kind === 'question' && this.answerQuestion(selected.question, server.prefs.maxSelectionChars)) return;
+    if (selected.kind === 'question') {
+      if (!this.answerQuestion(selected.question, server.prefs.maxSelectionChars)) {
+        this.reportChoiceStatus('В вопросе нет поля или вариантов, которые FloatAI умеет заполнять');
+      }
+      return;
+    }
     const snapshot = this.watcher.currentSnapshot();
     if (!snapshot) return this.reportChoiceStatus('Выделите вопрос вместе с вариантами ответа');
     if (snapshot.tooLong) return this.reportChoiceStatus('Сократите выделение до одного вопроса с вариантами');

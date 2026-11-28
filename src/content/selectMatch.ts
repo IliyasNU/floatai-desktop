@@ -1,5 +1,6 @@
 import { SELECT_SPEC_HEADER, type Selection, type SelectSpec } from '../shared/answerReply';
 import { domProbe, extractSelectedContent, normalizeExtracted, type SelectedImage } from './extract';
+import { moodleQuestionType } from './moodleTypes';
 import { sameSelectedImages } from './selectionImages';
 
 /**
@@ -15,15 +16,9 @@ import { sameSelectedImages } from './selectionImages';
  *   is submitted, for example by "Next page". Option values are choice keys in a shuffled order: FloatAI never reads
  *   meaning into them and uses them only to tell options apart.
  *
- * Other questions with drop-down lists need other logic, so FloatAI names them and fills nothing.
+ * Other questions with drop-down lists (Select missing words, Cloze, plugins) need other logic. The type table in
+ * moodleTypes.ts names them, and FloatAI fills nothing there.
  */
-const MATCH_TYPES = ['match', 'randomsamatch'];
-const UNSUPPORTED: Record<string, string> = {
-  gapselect: 'Выбор пропущенных слов',
-  multianswer: 'Вложенные ответы (Cloze)',
-};
-/** Numeric questions may show a list of units next to the number box. FloatAI fills only the box, as before. */
-const UNIT_TYPES = ['numerical', 'calculated', 'calculatedsimple'];
 const QUESTION = '.que';
 const CONDITION = '.qtext';
 const QUESTION_CHROME = '.info, .im-controls, .outcome, .feedback, .history, .validationerror, .questionflag';
@@ -34,8 +29,6 @@ const PLACEHOLDER_VALUES = ['0', ''];
 const MAX_ROWS = 60;
 const MAX_OPTIONS = 100;
 
-export type SelectQuestionKind = { kind: 'match' } | { kind: 'unsupported'; message: string } | null;
-
 function isVisible(element: Element): boolean {
   return element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible' &&
     !element.closest(HIDDEN) && !domProbe().isHiddenSubtree(element);
@@ -45,26 +38,16 @@ const questionLists = (question: Element): HTMLSelectElement[] =>
   Array.from(question.querySelectorAll('select')).filter((select) => !select.closest(QUESTION_CHROME));
 
 /**
- * Whether a Moodle question is a matching question FloatAI fills, another question with drop-down lists that it does
- * not fill, or neither. The type comes from Moodle's class on `.que`, never from the lists alone: the page also has
- * navigation and other lists.
+ * Whether a Moodle question is a matching question FloatAI fills. The type comes from Moodle's class on `.que`, never
+ * from the lists alone: the page also has navigation and other lists.
  */
-export function selectQuestionKind(question: Element): SelectQuestionKind {
-  if (MATCH_TYPES.some((type) => question.classList.contains(type))) return { kind: 'match' };
-  const type = Object.keys(UNSUPPORTED).find((name) => question.classList.contains(name));
-  const lists = questionLists(question).filter(isVisible);
-  if (type === 'gapselect' || (type && lists.length)) {
-    return { kind: 'unsupported', message: `FloatAI не заполняет вопросы типа «${UNSUPPORTED[type]}». Ответьте вручную` };
-  }
-  if (!lists.length || UNIT_TYPES.some((name) => question.classList.contains(name))) return null;
-  return { kind: 'unsupported', message: 'FloatAI не знает этот тип вопроса с выпадающими списками. Ответьте вручную' };
-}
+export const isMatchQuestion = (question: Element): boolean => moodleQuestionType(question).route === 'select';
 
 /** The row text a click or selection may name: `td.text` of a row in a matching question. */
 export function matchRowText(target: Element): Element | null {
   const cell = target.closest(ROW_TEXT);
   const question = cell?.closest(QUESTION);
-  if (!cell || !question || !cell.closest('table.answer') || selectQuestionKind(question)?.kind !== 'match') return null;
+  if (!cell || !question || !cell.closest('table.answer') || !isMatchQuestion(question)) return null;
   return cell;
 }
 

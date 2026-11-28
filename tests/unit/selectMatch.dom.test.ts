@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clickedQuestion, questionTarget, selectedQuestion } from '../../src/content/fieldReply';
 import { isInteractive } from '../../src/content/questionClick';
 import {
-  applySelectMatch, readSelectMatch, sameSelectMatch, selectQuestionKind, type SelectMatchQuestion,
+  applySelectMatch, isMatchQuestion, readSelectMatch, sameSelectMatch, type SelectMatchQuestion,
 } from '../../src/content/selectMatch';
 import { SELECT_SPEC_HEADER, quoteSelectSpec } from '../../src/shared/answerReply';
 
@@ -96,12 +96,13 @@ describe('telling a matching question from other lists', () => {
     expect(questionTarget(el('#question-2'))).toEqual({ kind: 'select' });
     expect(questionTarget(el('#question-3'))).toEqual({ kind: 'error', message: 'FloatAI не заполняет вопросы типа «Выбор пропущенных слов». Ответьте вручную' });
     expect(questionTarget(el('#question-4'))).toEqual({ kind: 'error', message: 'FloatAI не заполняет вопросы типа «Вложенные ответы (Cloze)». Ответьте вручную' });
-    // A unit list next to a number box keeps the earlier behaviour: FloatAI fills only the box.
-    expect(questionTarget(el('#question-5'))).toEqual({ kind: 'field', field: el('#length') });
-    expect(questionTarget(el('#question-6'))).toEqual({ kind: 'error', message: 'FloatAI не знает этот тип вопроса с выпадающими списками. Ответьте вручную' });
+    // A number with its own unit list waits for a unit-aware adapter, instead of getting only half an answer.
+    expect(questionTarget(el('#question-5'))).toEqual({ kind: 'error', message: expect.stringContaining('единиц измерения') });
+    expect(questionTarget(el('#question-6'))).toEqual({ kind: 'error', message: 'FloatAI не знает этот тип вопроса Moodle («plugin»). Ответьте вручную' });
     expect(questionTarget(el('#question-7'))).toEqual({ kind: 'field', field: el('#capital') });
     // The type comes from Moodle's class on the question, not from a list alone.
-    expect(selectQuestionKind(el('#question-7'))).toBeNull();
+    expect(isMatchQuestion(el('#question-7'))).toBe(false);
+    expect(isMatchQuestion(el('#question-2'))).toBe(true);
   });
 
   it('does not guess when a matching question has an unexpected structure', () => {
