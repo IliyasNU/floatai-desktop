@@ -7,6 +7,7 @@ import { BEHAVIOUR_CONTROLS, moodleQuestionType, readOnlyQuestion, typeRefusal }
 import { UNIT_CONTROLS } from './numberUnit';
 import { matchRowText } from './selectMatch';
 import { sameSelectedImages } from './selectionImages';
+import { ownerOf, writable, type Owner } from './writeGuard';
 
 export type TextField = HTMLInputElement | HTMLTextAreaElement;
 
@@ -324,10 +325,23 @@ export function chosenOption(choice: QuestionChoice, answer: number | string | n
   return matches.length === 1 ? matches[0] ?? null : null;
 }
 
-/** Checks the radio the way a click does, so the page gets input and change events. */
-export function checkOption({ input }: QuestionOption): boolean {
-  if (!input.isConnected || input.matches(':disabled')) return false;
-  if (!input.checked) input.click();
+/** The question and form an option belonged to when FloatAI read it. */
+export const optionOwner = ({ input }: QuestionOption, question: Element): Owner => ownerOf(input, question);
+
+/** Whether FloatAI may check this option now: see `writable`. A radio Moodle hides counts through its visible label. */
+export function optionWritable({ input }: QuestionOption, owner: Owner): boolean {
+  return writable(input, owner, radioLabels(input, owner.question));
+}
+
+/**
+ * Checks the radio or checkbox the way a click does, so the page gets input and change events. Right before the click
+ * it checks the option again (attached, in its question and form, enabled including its fieldset, visible, unchecked):
+ * a handler of an earlier option may have changed it.
+ */
+export function checkOption(option: QuestionOption, owner: Owner): boolean {
+  const { input } = option;
+  if (!optionWritable(option, owner) || input.checked) return false;
+  input.click();
   return input.isConnected && input.checked;
 }
 
@@ -454,34 +468,52 @@ function fieldValue(field: TextField, text: string): string | null {
   return NUMBER.test(number) ? number : null;
 }
 
+/** `done` of `total` writes happened before FloatAI stopped: the box counts as one, and each radio group as one. */
+export type FieldWriteResult = { ok: true } | { ok: false; done: number; total: number };
+
 /**
  * Writes a reply that was already read and checked (see readQuestionReply): the text for the box and, next to it, one
- * option per radio group. Writes nothing unless the box is still empty and every group is as FloatAI read it.
+ * option per radio group. The whole plan is checked before the first write: the box is still empty, every group is as
+ * FloatAI read it, and every control is writable. Then each write gets its events at once, and the next control is
+ * checked again right before its own write, because a handler of the box or of an earlier group may change it.
+ * FloatAI stops there and never undoes what it wrote.
  */
 export function writeFieldReply(
   field: TextField, reply: { text: string; choices: readonly number[] }, groups: ChoiceGroup[], host: HTMLElement,
-): boolean {
-  if (!isEmptyTextField(field)) return false;
-  if (reply.choices.length !== groups.length || !choicesUnchanged(groups, host)) return false;
+): FieldWriteResult {
+  const total = 1 + groups.length;
+  const none: FieldWriteResult = { ok: false, done: 0, total };
+  if (!isEmptyTextField(field)) return none;
+  if (reply.choices.length !== groups.length || !choicesUnchanged(groups, host)) return none;
   const radios = groups.map(({ options }, index) => options[(reply.choices[index] ?? 0) - 1]?.input);
-  if (radios.some((radio) => !radio)) return false;
+  if (radios.some((radio) => !radio)) return none;
   const multiline = field instanceof HTMLTextAreaElement;
   const value = fieldValue(field, reply.text);
   const essay = field.closest('.que.essay');
-  if (essay && !validEssayText(value ?? '', visibleWordLimits(readQuestionCondition(essay, host).text))) return false;
-  if (!value || (field.maxLength >= 0 && value.length > field.maxLength)) return false;
+  if (essay && !validEssayText(value ?? '', visibleWordLimits(readQuestionCondition(essay, host).text))) return none;
+  if (!value || (field.maxLength >= 0 && value.length > field.maxLength)) return none;
   const prototype = multiline ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
   const setValue = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
   const setChecked = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked')?.set;
-  if (!setValue || !setChecked) return false;
+  if (!setValue || !setChecked) return none;
+  const container = field.closest(QUESTION) ?? document.documentElement;
+  const fieldOwner = ownerOf(field, container);
+  const steps = radios.map((radio, index) => ({ radio: radio!, group: groups[index]!, owner: ownerOf(radio!, container) }));
+  if (!writable(field, fieldOwner) || steps.some(({ radio, owner }) => !writable(radio, owner, radioLabels(radio)))) return none;
+
   setValue.call(field, value);
-  for (const radio of radios) setChecked.call(radio, true);
   field.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertText', data: value }));
   field.dispatchEvent(new Event('change', { bubbles: true }));
-  for (const radio of radios) {
-    if (!radio?.isConnected || !radio.checked) continue;
+  if (!field.isConnected || field.value !== value) return none;
+  let done = 1;
+  for (const { radio, group, owner } of steps) {
+    // Still writable, and no option of its group checked meanwhile by the page or the user.
+    if (!writable(radio, owner, radioLabels(radio)) || !choicesUnchanged([group], host)) return { ok: false, done, total };
+    setChecked.call(radio, true);
     radio.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
     radio.dispatchEvent(new Event('change', { bubbles: true }));
+    if (!radio.isConnected || !radio.checked) return { ok: false, done, total };
+    done++;
   }
-  return field.value === value && radios.every((radio) => radio?.isConnected && radio.checked);
+  return field.value === value && radios.every((radio) => radio?.isConnected && radio.checked) ? { ok: true } : { ok: false, done, total };
 }

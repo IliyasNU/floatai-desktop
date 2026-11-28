@@ -90,6 +90,15 @@ describe('actual Moodle 4.5 Cloze renderer fixtures', () => {
     expect(q.parts[1]!.controls[0]!.value).toBe('manual');
   });
 
+  it('stops before a part that an earlier part disabled, and keeps what it wrote', () => {
+    const q = read();
+    const second = q.parts[1]!.controls[0]!;
+    q.parts[0]!.controls[0]!.addEventListener('change', () => { second.disabled = true; });
+    expect(applyCloze(q, proposal(q, 'C01'), host)).toMatchObject({ ok: false });
+    expect(q.parts[0]!.controls[0]!.value).toBe('Paris');
+    expect(second.value).toBe('');
+  });
+
   for (let n = 1; n <= 10; n++) it(`boundary B${n}`, () => {
     const boundary = JSON.parse(fs.readFileSync(path.join(folder, 'boundary/index.json'), 'utf8')) as { cases: { id: string; file: string }[] };
     const item = boundary.cases[n - 1]!;

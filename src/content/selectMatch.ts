@@ -4,6 +4,7 @@ import {
   chooseOption, chosenOption, HIDDEN, interrupted, isVisible, QUESTION_CHROME, questionLists, readList, sameElements, type ReadError,
 } from './listControls';
 import { moodleQuestionType } from './moodleTypes';
+import { ownerOf, planOption, writable } from './writeGuard';
 import { sameSelectedImages } from './selectionImages';
 
 /**
@@ -200,9 +201,12 @@ export function applySelectMatch(saved: SelectMatchQuestion, selections: Selecti
     empty.some((row) => !plan.some((step) => step.row === row))) {
     return { ok: false, message: 'Сопоставление не подходит к вопросу' };
   }
+  // The whole plan is checked before the first write, and each list again right before its own write.
+  const steps = plan.map(({ row, option }) => ({ row: row!, planned: planOption(option!), owner: ownerOf(row!.select, saved.question) }));
+  if (steps.some(({ row, owner }) => !writable(row.select, owner))) return { ok: false, message: 'Список вопроса недоступен для выбора. Ответьте вручную' };
   let done = 0;
-  for (const { row, option } of plan) {
-    if (!chooseOption(row!.select, option!, row!.placeholder) || !saved.question.isConnected) return interrupted(done, plan.length);
+  for (const { row, planned, owner } of steps) {
+    if (!chooseOption(row.select, planned, row.placeholder, owner) || !saved.question.isConnected) return interrupted(done, plan.length);
     done++;
   }
 

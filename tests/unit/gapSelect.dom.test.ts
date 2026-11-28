@@ -268,6 +268,23 @@ describe('choosing options in the blanks', () => {
     expect(values('#question-1')).toEqual(['1', '2', '', '', '']);
   });
 
+  it('stops before a list that a handler of an earlier list disabled, with its fieldset or itself', () => {
+    for (const disable of [(s: HTMLSelectElement) => { s.disabled = true; }, (s: HTMLSelectElement) => {
+      const fieldset = document.createElement('fieldset'); s.before(fieldset); fieldset.append(s); fieldset.disabled = true;
+    }]) {
+      const form = render(gapQuestion('1', PASSAGE, science({ 2: '2' })));
+      const question = read('#question-1');
+      form.addEventListener('change', (event) => {
+        if ((event.target as HTMLSelectElement).id === 'q1_p1') disable(el<HTMLSelectElement>('#q1_p3'));
+      });
+      expect(applyGapSelect(question, answers, host)).toEqual({
+        ok: false, message: 'Страница изменила списки во время заполнения: выбрано 1 из 4. Проверьте ответ',
+      });
+      expect(el<HTMLSelectElement>('#q1_p3').value).toBe('');
+      document.body.textContent = '';
+    }
+  });
+
   it('compares a saved reading with the page', () => {
     render(gapQuestion('1', PASSAGE, science()));
     const saved = read('#question-1');

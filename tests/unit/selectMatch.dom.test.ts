@@ -257,6 +257,63 @@ describe('choosing options on the page', () => {
     expect(el<HTMLSelectElement>('#jump').value).toBe('0');
   });
 
+  describe('checks each list again right before its own write', () => {
+    const run = (change: (second: HTMLSelectElement, question: Element) => void) => {
+      document.body.textContent = '';
+      const form = render(matchQuestion('1', scenarios()));
+      const question = read('#question-1');
+      const [first, second] = lists('#question-1');
+      first!.addEventListener('change', () => change(second!, el('#question-1')));
+      const result = applySelectMatch(question, all, host);
+      return { result, form, second: second! };
+    };
+    const partial = { ok: false, message: 'Страница изменила списки во время заполнения: выбрано 1 из 5. Проверьте ответ' };
+
+    it('a handler of the first list disables the second: the second keeps its empty entry', () => {
+      const { result, second } = run((s) => { s.disabled = true; });
+      expect(result).toEqual(partial);
+      expect(second.value).toBe('0');
+      expect(values('#question-1')).toEqual(['7', '0', '0', '0', '0']);
+    });
+
+    it('a handler disables the fieldset around the second list', () => {
+      const { result, second } = run((s) => {
+        const fieldset = document.createElement('fieldset');
+        s.parentElement!.insertBefore(fieldset, s);
+        fieldset.append(s);
+        fieldset.disabled = true;
+      });
+      expect(result).toEqual(partial);
+      expect(second.value).toBe('0');
+    });
+
+    it('a handler hides the second list, moves it out of the question, or changes its planned option', () => {
+      const changes: Array<(s: HTMLSelectElement) => void> = [
+        (s) => { s.hidden = true; },
+        (s) => { document.body.append(s); },
+        (s) => { s.options[1]!.textContent = 'Security'; s.options[2]!.textContent = 'Safety'; },
+        (s) => { s.options[1]!.value = '9'; },
+        (s) => { s.value = '3'; },
+      ];
+      for (const change of changes) {
+        const { result, second } = run(change);
+        expect(result).toEqual(partial);
+        expect(second.selectedIndex === 0 || second.value === '3').toBe(true);
+      }
+    });
+
+    it('a list disabled before the first write stops the whole plan, so nothing changes', () => {
+      render(matchQuestion('1', scenarios()));
+      const question = read('#question-1');
+      lists('#question-1')[3]!.closest('td')!.innerHTML += '';
+      const target = lists('#question-1')[3]!;
+      const fieldset = document.createElement('fieldset');
+      target.before(fieldset); fieldset.append(target); fieldset.disabled = true;
+      expect(applySelectMatch(question, all, host).ok).toBe(false);
+      expect(values('#question-1')).toEqual(['0', '0', '0', '0', '0']);
+    });
+  });
+
   it('changes nothing when the user changed a list, the page replaced a list or its options, or the question is gone', () => {
     const cases: Array<(question: Element) => void> = [
       (question) => { question.querySelector('select')!.value = '3'; },

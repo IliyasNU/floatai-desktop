@@ -2,6 +2,7 @@ import { PLAIN_NUMBER, UNIT_SPEC_HEADER, type NumberUnit, type UnitSpec } from '
 import { domProbe, extractSelectedContent, normalizeExtracted, type SelectedImage } from './extract';
 import { BEHAVIOUR_CONTROLS } from './moodleTypes';
 import { sameSelectedImages } from './selectionImages';
+import { ownerOf, writable } from './writeGuard';
 
 /**
  * Moodle numerical, calculated and simple calculated questions whose unit is chosen apart from the number. The number
@@ -243,6 +244,15 @@ export function applyNumberUnit(saved: NumberUnitQuestion, answer: NumberUnit, h
     return { ok: false, message: 'Ответ не подходит к вопросу' };
   }
   if (!setValue || !setSelectedIndex) return { ok: false, message: 'Браузер не дал вписать ответ' };
+  const unitControl = (element: HTMLInputElement | HTMLOptionElement): HTMLInputElement | HTMLSelectElement | null =>
+    element instanceof HTMLInputElement ? element : current.control.kind === 'select' ? current.control.select : null;
+  const boxOwner = ownerOf(box, saved.question);
+  const target = unitControl(unit.element);
+  const unitOwner = target ? ownerOf(target, saved.question) : null;
+  const unitLabels = unit.element instanceof HTMLInputElement ? Array.from(unit.element.labels ?? []) : [];
+  if (!writable(box, boxOwner) || (!current.filled && (!target || !unitOwner || !writable(target, unitOwner, unitLabels)))) {
+    return { ok: false, message: 'Поле или единица недоступны для ввода. Ответьте вручную' };
+  }
 
   setValue.call(box, answer.number);
   box.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertText', data: answer.number }));
@@ -253,7 +263,9 @@ export function applyNumberUnit(saved: NumberUnitQuestion, answer: NumberUnit, h
   const halfway = { ok: false as const, message: 'Страница изменила вопрос во время заполнения: число вписано, а единица не выбрана. Проверьте ответ' };
   if (!current.filled) {
     const { element } = unit;
-    if (!element.isConnected || element.disabled || chosenUnit(current.control, current.units)) return halfway;
+    // An input or change handler of the box may have disabled, hidden or moved the unit control, or chosen a unit.
+    if (!element.isConnected || element.disabled || !target || !unitOwner || !writable(target, unitOwner, unitLabels) ||
+      chosenUnit(current.control, current.units)) return halfway;
     if (element instanceof HTMLInputElement) {
       element.click();
     } else if (current.control.kind === 'select') {

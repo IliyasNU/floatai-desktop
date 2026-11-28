@@ -80,12 +80,12 @@ describe('writing a checked reply into a box', () => {
   it('keeps number validation, maxlength and the empty-box check', () => {
     const host = document.createElement('div');
     const number = moodleBox('number');
-    expect(writeFieldReply(number, { text: 'twelve', choices: [] }, [], host)).toBe(false);
-    expect(writeFieldReply(number, { text: '12,5', choices: [] }, [], host)).toBe(true);
+    expect(writeFieldReply(number, { text: 'twelve', choices: [] }, [], host).ok).toBe(false);
+    expect(writeFieldReply(number, { text: '12,5', choices: [] }, [], host).ok).toBe(true);
     expect(number.value).toBe('12.5');
-    expect(writeFieldReply(number, { text: '13', choices: [] }, [], host)).toBe(false);
+    expect(writeFieldReply(number, { text: '13', choices: [] }, [], host).ok).toBe(false);
     const short = moodleBox('text', 3);
-    expect(writeFieldReply(short, { text: 'Paris', choices: [] }, [], host)).toBe(false);
+    expect(writeFieldReply(short, { text: 'Paris', choices: [] }, [], host).ok).toBe(false);
     expect(short.value).toBe('');
   });
 
@@ -94,8 +94,28 @@ describe('writing a checked reply into a box', () => {
     const field = moodleBox();
     const reply = readQuestionReply(turn(JSON.stringify({ answer: '{"x":1}' })));
     if (!reply?.ok || reply.value.kind !== 'field') throw new Error('not read');
-    expect(writeFieldReply(field, reply.value, [], host)).toBe(true);
+    expect(writeFieldReply(field, reply.value, [], host).ok).toBe(true);
     expect(field.value).toBe('{"x":1}');
+  });
+
+  it('stops before a radio group that a handler of the box changed or disabled, and reports the partial fill', () => {
+    const changes: Array<() => void> = [
+      () => { (document.querySelector('input[value="n"]') as HTMLInputElement).checked = true; },
+      () => { (document.querySelector('fieldset') as HTMLFieldSetElement).disabled = true; },
+      () => { (document.querySelector('input[value="s"]') as HTMLInputElement).closest('label')!.hidden = true; },
+    ];
+    for (const change of changes) {
+      document.body.innerHTML = `<div id="task"><fieldset><legend>Where?</legend>
+        <label><input type="radio" name="g" value="n"> North</label><label><input type="radio" name="g" value="s"> South</label></fieldset>
+        <textarea id="t"></textarea></div>`;
+      const host = document.createElement('div');
+      const field = document.getElementById('t') as HTMLTextAreaElement;
+      const context = readFieldContext(field, host, 5000);
+      field.addEventListener('change', change);
+      expect(writeFieldReply(field, { text: 'Go', choices: [2] }, context.groups, host)).toEqual({ ok: false, done: 1, total: 2 });
+      expect(field.value).toBe('Go');
+      expect((document.querySelector('input[value="s"]') as HTMLInputElement).checked).toBe(false);
+    }
   });
 
   it('a mixed reply needs one option per group read from the page', () => {
@@ -107,8 +127,8 @@ describe('writing a checked reply into a box', () => {
     const context = readFieldContext(field, host, 5000);
     expect(context.groups).toHaveLength(1);
     expect(quoteGroupSizes(context.text)).toEqual([2]);
-    expect(writeFieldReply(field, { text: 'Go', choices: [] }, context.groups, host)).toBe(false);
-    expect(writeFieldReply(field, { text: 'Go', choices: [2] }, context.groups, host)).toBe(true);
+    expect(writeFieldReply(field, { text: 'Go', choices: [] }, context.groups, host).ok).toBe(false);
+    expect(writeFieldReply(field, { text: 'Go', choices: [2] }, context.groups, host).ok).toBe(true);
     expect((document.querySelector('input[value="s"]') as HTMLInputElement).checked).toBe(true);
   });
 });

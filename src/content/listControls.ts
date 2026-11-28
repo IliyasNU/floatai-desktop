@@ -1,4 +1,5 @@
 import { domProbe, normalizeExtracted } from './extract';
+import { sameOption, writable, type Owner, type PlannedOption } from './writeGuard';
 
 /**
  * Native drop-down lists inside one Moodle question, shared by the matching adapter (one list per row) and the missing
@@ -94,12 +95,16 @@ export function readList(
 const setSelectedIndex = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex')?.set;
 
 /**
- * Picks `option` in a list that still shows its empty entry, the way a user's choice does: the list gets `input` and
- * `change` events that bubble to the page's handlers. Returns false, without picking, if the list changed; and false
- * after picking if a handler of the page changed or replaced the list.
+ * Picks the planned option in a list that still shows its empty entry, the way a user's choice does: the list gets
+ * `input` and `change` events that bubble to the page's handlers. Right before the write it checks the list (attached,
+ * in its question and form, enabled including its fieldset, visible, still empty) and the option (same element, value
+ * and label, available). Returns false, without picking, if any of that changed, for example because a handler of an
+ * earlier list disabled this one; and false after picking if a handler changed or replaced the list.
  */
-export function chooseOption(select: HTMLSelectElement, option: HTMLOptionElement, placeholder: HTMLOptionElement): boolean {
-  if (!setSelectedIndex || !select.isConnected || chosenOption(select) !== placeholder || !select.contains(option) || !availableOption(option)) {
+export function chooseOption(select: HTMLSelectElement, planned: PlannedOption, placeholder: HTMLOptionElement, owner: Owner): boolean {
+  const { option } = planned;
+  if (!setSelectedIndex || !writable(select, owner) || chosenOption(select) !== placeholder || select.value !== placeholder.value ||
+    !sameOption(select, planned) || !availableOption(option)) {
     return false;
   }
   setSelectedIndex.call(select, option.index);

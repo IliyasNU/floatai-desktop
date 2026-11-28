@@ -4,6 +4,7 @@ import {
   chooseOption, chosenOption, HIDDEN, interrupted, isVisible, QUESTION_CHROME, questionLists, readList, sameElements, type ReadError,
 } from './listControls';
 import { sameSelectedImages } from './selectionImages';
+import { ownerOf, planOption, writable } from './writeGuard';
 
 /**
  * Moodle "Select missing words" questions (`qtype_gapselect`): a passage with a drop-down list in place of each blank.
@@ -157,9 +158,12 @@ export function applyGapSelect(saved: GapSelectQuestion, answers: GapAnswer[], h
     return { ok: false, message: 'Ответ не подходит к пропускам вопроса' };
   }
 
+  // The whole plan is checked before the first write, and each list again right before its own write.
+  const steps = plan.map(({ blank, option }) => ({ blank: blank!, planned: planOption(option!), owner: ownerOf(blank!.select, saved.question) }));
+  if (steps.some(({ blank, owner }) => !writable(blank.select, owner))) return { ok: false, message: 'Список пропуска недоступен для выбора. Ответьте вручную' };
   let done = 0;
-  for (const { blank, option } of plan) {
-    if (!chooseOption(blank!.select, option!, blank!.placeholder) || !saved.question.isConnected) return interrupted(done, plan.length);
+  for (const { blank, planned, owner } of steps) {
+    if (!chooseOption(blank.select, planned, blank.placeholder, owner) || !saved.question.isConnected) return interrupted(done, plan.length);
     done++;
   }
 

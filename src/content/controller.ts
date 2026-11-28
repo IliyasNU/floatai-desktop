@@ -11,7 +11,7 @@ import {
 import { applyDdwtos, readDdwtos, type DdwtosQuestion } from './dragDrop';
 import type { SelectedImage } from './extract';
 import {
-  checkOption, choicesUnchanged, chosenOption, clickedQuestion, fieldAnswerKind, isEmptyTextField, questionTarget, readFieldContext,
+  checkOption, choicesUnchanged, chosenOption, clickedQuestion, fieldAnswerKind, isEmptyTextField, optionOwner, optionWritable, questionTarget, readFieldContext,
   readQuestionChoice, readQuestionCondition, readSelectedRadios, sameQuestionChoice, sameQuestionCondition, selectedQuestion,
   selectMatchedRadio, writeFieldReply, type ChoiceGroup, type FieldContext, type QuestionChoice, type QuestionCondition, type TextField,
 } from './fieldReply';
@@ -975,12 +975,15 @@ export class Controller {
     // The same reading as the chat: a reply that says it has no answer, or is not the contract, is never written.
     const reply = readQuestionReply(turn);
     const field = reply?.ok && reply.value.kind === 'field' ? reply.value : null;
+    const written = canApply && !wasEdited && field && this.questionUnchanged(target)
+      ? writeFieldReply(target.field, field, target.groups, this.host) : null;
     const problem = !canApply ? 'Вкладка неактивна'
       : wasEdited ? 'Поле изменено вручную'
       : !field ? problemTitle(reply && !reply.ok ? reply.problem : 'bad_format')
-      : !this.questionUnchanged(target) ? 'Вопрос на странице изменился'
-      : !writeFieldReply(target.field, field, target.groups, this.host) ? 'Ответ не подходит для поля или поле уже заполнено'
-      : null;
+      : !written ? 'Вопрос на странице изменился'
+      : written.ok ? null
+      : written.done ? `Страница изменила вопрос во время заполнения: сделано ${written.done} из ${written.total}. Проверьте ответ`
+      : 'Ответ не подходит для поля или поле уже заполнено';
     if (!field && canApply && !wasEdited && reply && !reply.ok) this.offerRetry(turn.turnId, target.question);
     if (target.source === 'command') {
       this.reportChoiceStatus(problem ? `${problem}. Ответ сохранён в чате FloatAI` : 'Ответ вставлен в поле');
@@ -1006,13 +1009,23 @@ export class Controller {
     const options = numbers.map((number) => chosenOption(choice, number));
     const invalid: ReplyProblem | null = !reply ? 'bad_format' : !reply.ok ? reply.problem
       : !options.length || options.some((option) => !option) ? 'invalid_option' : null;
+    // Every option is checked before the first click, and again right before its own click.
+    const steps = options.flatMap((option) => (option ? [{ option, owner: optionOwner(option, choice.question) }] : []));
+    const blocked = !canApply || wasChanged || !same || current.checked || invalid ? null
+      : steps.some(({ option, owner }) => !optionWritable(option, owner) || option.input.checked) ? 'Вариант недоступен' : null;
+    let done = 0;
+    if (canApply && !wasChanged && same && !current.checked && !invalid && !blocked) {
+      for (const { option, owner } of steps) {
+        if (!checkOption(option, owner)) break;
+        done++;
+      }
+    }
     const problem = !canApply ? 'Вкладка неактивна'
       : wasChanged || (same && current.checked) ? 'Ответ изменён вручную'
       : !same ? 'Вопрос на странице изменился'
       : invalid ? problemTitle(invalid)
-      : options.some((option) => !option?.input.isConnected || option.input.matches(':disabled')) ? 'Вариант недоступен'
-      : !options.every((option) => option && checkOption(option)) ? 'Вариант недоступен'
-      : null;
+      : blocked ?? (done === steps.length ? null
+        : done ? `Страница изменила вопрос во время выбора: отмечено ${done} из ${steps.length}. Проверьте ответ` : 'Вариант недоступен');
     if (invalid && same && !wasChanged) this.offerRetry(turn.turnId, choice.question);
     this.reportChoiceStatus(problem ? `${problem}. Ответ сохранён в чате FloatAI` : 'Вариант отмечен на странице');
   }

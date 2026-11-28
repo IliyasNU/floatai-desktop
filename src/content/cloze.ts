@@ -2,6 +2,7 @@ import { CLOZE_SPEC_HEADER, parseCloze, type ClozeAnswer, type ClozePartSpec, ty
 import { extractSelectedContent, normalizeExtracted, type SelectedImage } from './extract';
 import { availableOption, chosenOption, HIDDEN, isVisible, optionLabel, QUESTION_CHROME, sameElements, sameLabel, type ReadError } from './listControls';
 import { sameSelectedImages } from './selectionImages';
+import { ownerOf, planOption, sameOption, writable } from './writeGuard';
 
 type Control = HTMLInputElement | HTMLSelectElement;
 type State = { value: string; checked: boolean };
@@ -129,6 +130,13 @@ export function applyCloze(saved: ClozeQuestion, answers: ClozeAnswer[], host: H
     return !!now && !('error' in now) && sameStructure(saved, now) && [...expected].every(([c, s]) => c.value === s.value && state(c).checked === s.checked);
   };
   if (!unchanged()) return { ok: false, message: 'Вопрос или ручной ответ изменился' };
+  const owners = new Map([...expected.keys()].map((c) => [c, ownerOf(c, saved.question)]));
+  const labelsOf = (c: Control): Element[] => (c instanceof HTMLInputElement ? Array.from(c.labels ?? []) : []);
+  const canWrite = (c: Control): boolean => {
+    const owner = owners.get(c);
+    return !!owner && writable(c, owner, labelsOf(c));
+  };
+  if (![...expected.keys()].every(canWrite)) return { ok: false, message: 'Поле Cloze недоступно для ввода. Ответьте вручную' };
   let done = 0;
   const interrupted = (): { ok: false; message: string } => ({ ok: false, message: `Заполнение Cloze прервано: выполнено действий ${done}. Проверьте ответ` });
   for (const answer of parsed.value) {
@@ -139,6 +147,7 @@ export function applyCloze(saved: ClozeQuestion, answers: ClozeAnswer[], host: H
       if (!unchanged()) return interrupted();
       if (op.node instanceof HTMLOptionElement) {
         const select = part.controls[0] as HTMLSelectElement;
+        if (!canWrite(select) || !sameOption(select, planOption(op.node))) return interrupted();
         expected.set(select, { value: op.node.value, checked: false });
         const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex')?.set;
         if (!setter) return interrupted();
@@ -146,6 +155,7 @@ export function applyCloze(saved: ClozeQuestion, answers: ClozeAnswer[], host: H
         select.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
         select.dispatchEvent(new Event('change', { bubbles: true }));
       } else if (op.node instanceof HTMLInputElement) {
+        if (!canWrite(op.node)) return interrupted();
         if (op.value !== undefined) {
           expected.set(op.node, { value: op.value, checked: false });
           const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;

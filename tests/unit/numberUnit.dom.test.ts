@@ -156,6 +156,25 @@ describe('filling a number with a separate unit', () => {
     expect(seen).toEqual(['q7:16_answer:input', 'q7:16_answer:change', 'q7:16_unit:click', 'q7:16_unit:input', 'q7:16_unit:change']);
   });
 
+  it('stops before the unit when a handler of the box disables or hides the unit control', () => {
+    const halfway = { ok: false, message: 'Страница изменила вопрос во время заполнения: число вписано, а единица не выбрана. Проверьте ответ' };
+    const cases: Array<['select' | 'radio', (q: Element) => void]> = [
+      ['select', (q) => { q.querySelector('select')!.disabled = true; }],
+      ['select', (q) => { const s = q.querySelector('select')!; const f = document.createElement('fieldset'); s.before(f); f.append(s); f.disabled = true; }],
+      ['radio', (q) => { q.querySelector<HTMLElement>('.unitchoices')!.hidden = true; }],
+    ];
+    for (const [display, change] of cases) {
+      document.body.textContent = '';
+      render(numberQuestion(18, ['km', 'm'], { display }));
+      const saved = read(18);
+      box(18).addEventListener('change', () => change(el('#question-7-18')));
+      expect(applyNumberUnit(saved, { number: '2.5', unit: 'U1' }, host)).toEqual(halfway);
+      expect(box(18).value).toBe('2.5');
+      const unitChosen = display === 'select' ? list(18).selectedIndex > 0 : radios(18).some(({ checked }) => checked);
+      expect(unitChosen).toBe(false);
+    }
+  });
+
   it('chooses the unit in a list before the box', () => {
     render(numberQuestion(17, ['€', '$'], { display: 'select', before: true }));
     const saved = read(17);
