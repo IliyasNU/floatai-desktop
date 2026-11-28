@@ -17,12 +17,14 @@ import {
 } from './fieldReply';
 import { BEHAVIOUR_CONTROLS } from './moodleTypes';
 import { applyGapSelect, readGapSelect, type GapSelectQuestion } from './gapSelect';
+import { applyEssay, readEssay, watchEssayEdits, type EssayQuestion } from './essay';
 import { applyCloze, readCloze, type ClozeQuestion } from './cloze';
 import { applyOrdering, readOrdering, watchOrderingEdits, type OrderingQuestion } from './ordering';
 import { applyImageDrop, readImageDrop, type ImageDropQuestion } from './imageDrop';
 import { applyMarkers, readMarkers, type MarkerQuestion } from './markers';
 import { applyNumberUnit, readNumberUnit, type NumberUnitQuestion } from './numberUnit';
 import { PortClient } from './port';
+import { unsupportedQuestionMedia } from './questionMedia';
 import { PlainClickWatcher } from './questionClick';
 import { applySelectMatch, readSelectMatch, type SelectMatchQuestion } from './selectMatch';
 import { SelectionWatcher, type SelectionSnapshot, type SnapCause } from './selection';
@@ -116,8 +118,9 @@ type PageRequest = {
   id: string;
   timer: ReturnType<typeof setTimeout>;
   accepted: boolean;
-  target: FieldTarget | HighlightTarget | ChoiceTarget | MatchTarget | SelectTarget | UnitTarget | GapTarget | ClozeTarget | OrderingTarget | ImageTarget | MarkerTarget;
+  target: FieldTarget | HighlightTarget | ChoiceTarget | MatchTarget | SelectTarget | UnitTarget | GapTarget | ClozeTarget | OrderingTarget | ImageTarget | MarkerTarget | EssayTarget;
 };
+type EssayTarget = { kind: 'essay'; url: string; essay: EssayQuestion; changed: AbortController };
 type ClozeTarget = { kind: 'cloze'; url: string; cloze: ClozeQuestion; changed: AbortController };
 type OrderingTarget = { kind: 'ordering'; url: string; ordering: OrderingQuestion; changed: AbortController };
 type ImageTarget = { kind: 'imageDrop'; url: string; dd: ImageDropQuestion; changed: AbortController };
@@ -537,12 +540,17 @@ export class Controller {
   private answerQuestion(question: Element, limit: number, trigger: AnswerTrigger = 'selection'): boolean {
     const target = questionTarget(question);
     if (target.kind === 'unsupported') return false;
+    if (target.kind !== 'error' && unsupportedQuestionMedia(question)) {
+      this.reportChoiceStatus('В условии есть неподдерживаемое медиа или формат формулы. Ответьте вручную');
+      return true;
+    }
     if (target.kind === 'error') this.reportChoiceStatus(target.message);
     else if (target.kind === 'field') this.submitQuestionField(target.field, limit, trigger);
     else if (target.kind === 'match') this.submitQuestionMatch(question, limit, trigger);
     else if (target.kind === 'select') this.submitQuestionSelect(question, limit, trigger);
     else if (target.kind === 'unit') this.submitQuestionUnit(question, limit, trigger);
     else if (target.kind === 'gapselect') this.submitQuestionGaps(question, limit, trigger);
+    else if (target.kind === 'essay') this.submitQuestionEssay(question, limit, trigger);
     else if (target.kind === 'cloze') this.submitQuestionCloze(question, limit, trigger);
     else if (target.kind === 'ordering') this.submitQuestionOrdering(question, limit, trigger);
     else if (target.kind === 'imageDrop') this.submitQuestionImage(question, limit, trigger);
@@ -566,6 +574,19 @@ export class Controller {
     this.clearSelection();
     const target: SelectTarget = { kind: 'select', url: location.href, lists, changed };
     this.startPageRequest(target, lists.text, lists.hiddenExcluded, encoded.data.length ? encoded.data : undefined, trigger);
+  }
+
+  private submitQuestionEssay(question: Element, limit: number, trigger: AnswerTrigger): void {
+    const essay = readEssay(question, this.host);
+    if ('error' in essay) return this.reportChoiceStatus(essay.error);
+    if (Array.from(essay.text).length > limit) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
+    const encoded = encodeSelectedImages(essay.condition.images, 'question');
+    if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
+    const changed = new AbortController();
+    watchEssayEdits(essay, changed);
+    this.clearSelection();
+    this.startPageRequest({ kind: 'essay', url: location.href, essay, changed }, essay.text, essay.condition.hiddenExcluded,
+      encoded.data.length ? encoded.data : undefined, trigger);
   }
 
   private submitQuestionOrdering(question: Element, limit: number, trigger: AnswerTrigger): void {
@@ -729,6 +750,7 @@ export class Controller {
       : target.kind === 'select' ? { choiceHint: 'select' as const }
       : target.kind === 'unit' ? { choiceHint: 'unit' as const }
       : target.kind === 'gapselect' ? { choiceHint: 'gapselect' as const }
+      : target.kind === 'essay' ? { choiceHint: 'essay' as const }
       : target.kind === 'cloze' ? { choiceHint: 'cloze' as const }
       : target.kind === 'ordering' ? { choiceHint: 'ordering' as const }
       : target.kind === 'markers' ? { choiceHint: 'markers' as const }
@@ -750,7 +772,7 @@ export class Controller {
       const { target } = this.pageRequest;
       if (target.kind === 'field') target.edited.abort();
       else if (target.kind === 'choice' || target.kind === 'match' || target.kind === 'select' || target.kind === 'unit' ||
-        target.kind === 'gapselect' || target.kind === 'cloze' || target.kind === 'ordering' || target.kind === 'imageDrop' || target.kind === 'markers') target.changed.abort();
+        target.kind === 'gapselect' || target.kind === 'cloze' || target.kind === 'ordering' || target.kind === 'imageDrop' || target.kind === 'markers' || target.kind === 'essay') target.changed.abort();
     }
     this.pageRequest = null;
     this.pendingHighlight = null;
@@ -768,6 +790,7 @@ export class Controller {
     else if (target?.kind === 'gapselect') this.reportChoiceStatus(`Пропуски не заполнены: ${message}`.slice(0, 160));
     else if (target?.kind === 'cloze') this.reportChoiceStatus(`Cloze не заполнен: ${message}`.slice(0, 160));
     else if (target?.kind === 'ordering') this.reportChoiceStatus(`Порядок не изменён: ${message}`.slice(0, 160));
+    else if (target?.kind === 'essay') this.reportChoiceStatus(`Черновик не вставлен: ${message}`.slice(0, 160));
     else if (target?.kind === 'markers') this.reportChoiceStatus(`Маркеры не размещены: ${message}`.slice(0, 160));
     else if (target?.source === 'command') this.reportChoiceStatus(`Ответ не вставлен: ${message}`.slice(0, 160));
     else this.toast(message, true);
@@ -782,6 +805,7 @@ export class Controller {
     if (target.kind === 'gapselect') return target.gaps.question;
     if (target.kind === 'cloze') return target.cloze.question;
     if (target.kind === 'ordering') return target.ordering.question;
+    if (target.kind === 'essay') return target.essay.question;
     if (target.kind === 'markers') return target.markers.question;
     if (target.kind === 'field') return target.question;
     return null;
@@ -861,6 +885,30 @@ export class Controller {
     }
     if (target.kind === 'gapselect') {
       this.applyQuestionGaps(target, turn, canApply);
+      return;
+    }
+    if (target.kind === 'essay') {
+      const wasChanged = target.changed.signal.aborted;
+      this.resetPageRequest();
+      const reply = readQuestionReply(turn);
+      if (!reply?.ok || reply.value.kind !== 'essay') {
+        if (canApply && !wasChanged) this.offerRetry(turn.turnId, target.essay.question);
+        this.reportChoiceStatus(`${problemTitle(reply && !reply.ok ? reply.problem : 'bad_format')}. Ответ — в чате FloatAI`);
+      } else if (!canApply || wasChanged) {
+        this.reportChoiceStatus(`${!canApply ? 'Вкладка неактивна' : 'Черновик изменён вручную'}. Ответ — в чате FloatAI`);
+      } else {
+        const touched = new AbortController(), listening = new AbortController();
+        const documents = [document, target.essay.editor?.body.ownerDocument].filter((d): d is Document => !!d);
+        for (const doc of documents) for (const type of ['pointerdown', 'keydown', 'touchstart', 'input']) {
+          doc.addEventListener(type, (e) => { if (e.isTrusted) touched.abort(); }, { capture: true, passive: true, signal: listening.signal });
+        }
+        this.applying = true;
+        void applyEssay(target.essay, reply.value.text, this.host, touched.signal).catch(() =>
+          ({ ok: false as const, message: 'Вставка прервана. Проверьте черновик' })).then((result) => {
+          listening.abort(); this.applying = false;
+          this.reportChoiceStatus(result.ok ? 'Черновик эссе вставлен' : `${result.message}. Ответ — в чате FloatAI`);
+        });
+      }
       return;
     }
     if (target.kind === 'markers') {

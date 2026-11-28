@@ -6,6 +6,7 @@ import {
 } from './choiceHint';
 import { isQuestionQuote } from './answerReply';
 import { imageMarker } from './selectionImage';
+import { ESSAY_INSTRUCTION } from './essayReply';
 import { CLOZE_INSTRUCTION } from './clozeReply';
 import { ORDER_INSTRUCTION } from './orderingReply';
 import { MARKER_INSTRUCTION } from './markerReply';
@@ -48,6 +49,7 @@ export function turnUserContent(turn: Turn, nonce?: string, courseContext = ''):
       : q.choiceHint === 'select' ? SELECT_MATCH_INSTRUCTION
       : q.choiceHint === 'unit' ? UNIT_INSTRUCTION
       : q.choiceHint === 'gapselect' ? GAP_SELECT_INSTRUCTION
+      : q.choiceHint === 'essay' ? ESSAY_INSTRUCTION
       : q.choiceHint === 'cloze' ? CLOZE_INSTRUCTION
       : q.choiceHint === 'ordering' ? ORDER_INSTRUCTION
       : q.choiceHint === 'markers' ? MARKER_INSTRUCTION

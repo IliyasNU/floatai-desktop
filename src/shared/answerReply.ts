@@ -1,4 +1,5 @@
 import type { QuoteInfo, Turn } from './types';
+import { parseEssay, quoteEssaySpec } from './essayReply';
 import { parseCloze, quoteClozeSpec, type ClozeAnswer } from './clozeReply';
 import { parseOrder, quoteOrderSpec } from './orderingReply';
 import { parseMarkers, quoteMarkerSpec, type MarkerPlacement } from './markerReply';
@@ -526,6 +527,7 @@ export type QuestionReply =
   | { kind: 'gapselect'; answers: (GapAnswer & { label: string })[] }
   | { kind: 'cloze'; answers: ClozeAnswer[]; lines: string[] }
   | { kind: 'ordering'; order: string[]; lines: string[] }
+  | { kind: 'essay'; text: string }
   | { kind: 'markers'; placements: MarkerPlacement[]; lines: string[] }
   | { kind: 'unit'; number: string; unit: string; label: string; unitPosition: UnitSpec['unitPosition'] };
 
@@ -544,6 +546,12 @@ export function readQuestionReply(turn: Turn): Parsed<QuestionReply> | null {
   const problem = providerProblem(turn);
   if (problem) return fail(problem);
   const raw = turn.answer ?? '';
+  if (quote.choiceHint === 'essay') {
+    const spec = quoteEssaySpec(quote.text);
+    if (!spec) return fail('invalid_option', 'не найдены требования к эссе');
+    const parsed = parseEssay(raw, spec);
+    return parsed.ok ? { ok: true, value: { kind: 'essay', text: parsed.value } } : parsed;
+  }
   if (quote.choiceHint === 'markers') {
     const spec = quoteMarkerSpec(quote.text);
     if (!spec) return fail('invalid_option', 'не найден список маркеров');

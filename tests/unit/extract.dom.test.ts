@@ -74,3 +74,32 @@ describe('extractVisibleText', () => {
     expect(locate('D. Secret')).toBeNull();
   });
 });
+
+
+describe('native visible MathML extraction', () => {
+  const read = (math: string): string => {
+    document.body.innerHTML = `<p id="mathroot">Solve <math xmlns="http://www.w3.org/1998/Math/MathML">${math}</math> now.</p>`;
+    return extract(selectAll(document.getElementById('mathroot')!)).text;
+  };
+  it('keeps fractions, powers and roots rather than flattening their operands', () => {
+    expect(read('<mrow><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>+</mo><msup><mi>x</mi><mn>2</mn></msup><mo>=</mo><msqrt><mn>9</mn></msqrt></mrow>'))
+      .toBe('Solve (1)/(2) + (x)^(2) = sqrt(9) now.');
+  });
+  it('reads the visible semantics branch and excludes annotations, phantom and hidden tokens', () => {
+    expect(read('<semantics><mrow><mn>3</mn><mphantom><mn>SECRET</mn></mphantom><mi data-invisible-text>HIDDEN</mi><mi data-hidden>OTHER</mi></mrow><annotation encoding="application/x-tex">WRONG</annotation></semantics>'))
+      .toBe('Solve 3 now.');
+  });
+  it('keeps matrix rows, indices and fences unambiguous', () => {
+    expect(read('<msub><mi>a</mi><mn>1</mn></msub><mo>=</mo><mfenced><mtable><mtr><mtd><mn>1</mn></mtd><mtd><mn>2</mn></mtd></mtr><mtr><mtd><mn>3</mn></mtd><mtd><mn>4</mn></mtd></mtr></mtable></mfenced>'))
+      .toBe('Solve (a)_(1) = ([1, 2; 3, 4]) now.');
+  });
+  it('preserves a custom fence separator instead of substituting commas', () => {
+    expect(read('<mfenced open="[" close="]" separators=";"><mn>1</mn><mn>2</mn><mn>3</mn></mfenced>')).toBe('Solve [1; 2; 3] now.');
+  });
+  it('does not expand a partial selection to a whole formula', () => {
+    read('<mn>1234</mn><mo>+</mo><mn>5678</mn>');
+    const text = document.querySelector('mn')!.firstChild!;
+    const range = document.createRange(); range.setStart(text, 1); range.setEnd(text, 3);
+    expect(extract(range).text).toBe('23');
+  });
+});

@@ -121,8 +121,9 @@ describe('question types', () => {
       question('q5', '<textarea id="a5"></textarea>', 'Describe a cell.', 'essay'),
       question('q6', '<input type="text" id="a6">', 'How many legs does a spider have?', 'numerical'),
     );
+    expect(questionTarget(el('#q5'))).toEqual({ kind: 'essay' });
     expect(['q1', 'q2'].map((id) => questionTarget(el(`#${id}`)))).toEqual([{ kind: 'choice' }, { kind: 'choice' }]);
-    for (const id of ['3', '4', '5', '6']) expect(questionTarget(el(`#q${id}`))).toEqual({ kind: 'field', field: el(`#a${id}`) });
+    for (const id of ['3', '4', '6']) expect(questionTarget(el(`#q${id}`))).toEqual({ kind: 'field', field: el(`#a${id}`) });
   });
 
   it('sends nothing for an unknown plugin, even with a plain text box or radio buttons, or for a question without a type', () => {

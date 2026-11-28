@@ -17,7 +17,7 @@ require_once($CFG->dirroot . '/question/engine/bank.php');
 use core_question\local\bank\question_version_status;
 
 /** The number of quiz slots this version of the script creates. A stand with another number is built again. */
-const FLOATAI_SLOTS = 39;
+const FLOATAI_SLOTS = 46;
 
 $password = $argv[1] ?? '';
 if ($password === '') {
@@ -425,6 +425,31 @@ $makemarkers = fn(string $name, bool $reuse = false) => floatai_save('ddmarker',
 $markerselection = $makemarkers('Markers selection');
 $markerclick = $makemarkers('Markers click', true);
 
+$makeessay = fn(string $name, string $format, string $template = '') => floatai_save('essay', $category, $name,
+    '<p>Write 5-12 words about clear explanations.</p>', [
+        'responseformat' => $format, 'responserequired' => 1, 'responsefieldlines' => 5,
+        'minwordlimit' => 5, 'maxwordlimit' => 12, 'attachments' => $format === 'noinline' ? 1 : 0,
+        'attachmentsrequired' => $format === 'noinline' ? 1 : 0, 'maxbytes' => 0, 'filetypeslist' => '',
+        'graderinfo' => ['text' => 'PRIVATE GRADER INFORMATION', 'format' => FORMAT_HTML],
+        'responsetemplate' => ['text' => $template, 'format' => FORMAT_HTML],
+    ]);
+$essayplain = $makeessay('Essay plain', 'plain');
+$essaymono = $makeessay('Essay monospaced', 'monospaced');
+$essayrichselection = $makeessay('Essay Tiny selection', 'editor');
+$essayrichclick = $makeessay('Essay Tiny click', 'editor');
+$essaytemplate = $makeessay('Essay template', 'plain', 'Keep this starter.');
+$essayfile = $makeessay('Essay attachments only', 'noinline');
+
+// Keep this extra short-answer outside randomsamatch's fixed three-question pool.
+$mathcategory = $generator->get_plugin_generator('core_question')->create_question_category([
+    'contextid' => $category->contextid, 'name' => 'FloatAI native math',
+]);
+$mathnative = floatai_save('shortanswer', $mathcategory, 'Native MathML fraction',
+    '<p>Solve for x: <math xmlns="http://www.w3.org/1998/Math/MathML"><mrow><mfrac><mrow><mn>3</mn><mi>x</mi><mo>+</mo><mn>5</mn></mrow><mn>2</mn></mfrac><mo>=</mo><mn>10</mn></mrow></math>. Write one number.</p>', [
+        'usecase' => 0, 'answer' => ['5'], 'fraction' => ['1.0'],
+        'feedback' => [['text' => '', 'format' => FORMAT_HTML]],
+    ]);
+
 $quiz = $generator->create_module('quiz', [
     'course' => $course->id,
     'name' => 'FloatAI stand quiz',
@@ -454,6 +479,12 @@ foreach ([
     13 => [$imageclick],
     14 => [$markerselection],
     15 => [$markerclick],
+    16 => [$essayplain],
+    17 => [$essaymono],
+    18 => [$essayrichselection],
+    19 => [$essayrichclick],
+    20 => [$essaytemplate, $essayfile],
+    21 => [$mathnative],
 ] as $number => $questions) {
     foreach ($questions as $question) {
         quiz_add_quiz_question($question->id, $quiz, $number);

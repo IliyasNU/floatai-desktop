@@ -6,6 +6,7 @@
  * Keep docs/moodle-capabilities.md in step with this table.
  */
 export type QuestionRoute =
+  | { route: 'essay' }
   | { route: 'cloze' }
   | { route: 'ordering' }
   | { route: 'imageDrop' }
@@ -41,7 +42,7 @@ export const MOODLE_TYPES: Readonly<Record<string, QuestionRoute>> = {
   numerical: number,
   calculated: number,
   calculatedsimple: number,
-  essay: field,
+  essay: { route: 'essay' },
   ddwtos: { route: 'ddwtos' },
   match: select,
   randomsamatch: select,

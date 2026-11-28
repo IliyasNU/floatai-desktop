@@ -2250,3 +2250,35 @@ test('a Moodle missing words question gets one request for all its blanks in bot
     await page.close();
   }
 });
+
+
+test('unreadable question media stops both answer modes before a request', async () => {
+  const page = await context.newPage();
+  try {
+    await openMoodleQuiz(page);
+    await page.evaluate(() => {
+      const media = ['<svg width="100" height="50"><text x="5" y="20">diagram</text></svg>', '<canvas width="100" height="50"></canvas>', '<audio controls></audio>', '<video controls width="100" height="50"></video>', '<iframe title="task" src="about:blank"></iframe>', '<mjx-container style="display:block;width:100px;height:50px">formula</mjx-container>'];
+      media.forEach((item, i) => {
+        const html = `<div class="que shortanswer" id="media-${i}"><div class="qtext"><p>Read this task.</p>${item}</div><div class="answer"><input type="text" name="qmedia:${i + 1}_answer"></div></div>`;
+        const q = new DOMParser().parseFromString(html, 'text/html').querySelector('.que')!;
+        document.querySelector('#responseform')!.append(document.importNode(q, true));
+      });
+    });
+    await loadFloatAIHidden(page);
+    for (const mode of ['selection', 'click'] as const) {
+      await saveAnswerTrigger(mode);
+      for (let i = 0; i < 6; i++) {
+        await sw.evaluate(async (url) => {
+          const tab = (await chrome.tabs.query({})).find((t) => t.url === url);
+          await chrome.action.setTitle({ tabId: tab?.id, title: 'FloatAI' });
+        }, page.url());
+        const before = chatRequests().length;
+        if (mode === 'selection') { await selectWords(page, `#media-${i} .qtext p`, 'Read this task'); await invokeAnswerShortcut(page.url()); }
+        else { await page.evaluate(() => document.getSelection()?.removeAllRanges()); await page.locator(`#media-${i} .qtext p`).click(); }
+        await expect.poll(() => actionTitle(page.url())).toContain('неподдерживаемое медиа или формат формулы');
+        expect(chatRequests()).toHaveLength(before);
+        await expect(page.locator(`#media-${i} input`)).toHaveValue('');
+      }
+    }
+  } finally { await saveAnswerTrigger('selection'); await page.close(); }
+});

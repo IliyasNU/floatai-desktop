@@ -1,5 +1,6 @@
 import { MAX_SELECTION_IMAGES } from '../shared/constants';
 import { imageMarker } from '../shared/selectionImage';
+import { mathText } from './mathText';
 
 /** Проверки видимости. По умолчанию — computed style; в тестах подменяются. */
 export interface VisibilityProbe {
@@ -20,7 +21,7 @@ export interface SelectedImage {
   source: string;
 }
 
-const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'IFRAME', 'OBJECT', 'EMBED', 'svg', 'SVG', 'CANVAS']);
+const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'IFRAME', 'OBJECT', 'EMBED', 'svg', 'SVG', 'CANVAS', 'annotation', 'annotation-xml', 'mphantom']);
 const BLOCK_DISPLAYS = new Set([
   'block',
   'flex',
@@ -139,6 +140,17 @@ function collectVisibleParts(
         }
         if (SKIP_TAGS.has(el.tagName) || isOwnOrEditable(el) || probe.isHiddenSubtree(el)) {
           if ((el.textContent ?? '').trim() && !SKIP_TAGS.has(el.tagName)) hidden = true;
+          return NodeFilter.FILTER_REJECT;
+        }
+        const mathRange = el.localName === 'math' ? doc.createRange() : null;
+        mathRange?.selectNodeContents(el);
+        const fullMath = mathRange && range.compareBoundaryPoints(Range.START_TO_START, mathRange) <= 0 && range.compareBoundaryPoints(Range.END_TO_END, mathRange) >= 0;
+        const math = fullMath ? mathText(el, (e) => SKIP_TAGS.has(e.tagName) || isOwnOrEditable(e) || probe.isHiddenSubtree(e) || probe.isHiddenText(e)) : null;
+        if (math !== null) {
+          const block = nearestBlock(el);
+          if (lastBlock && block !== lastBlock) parts.push(separator(lastBlock, block));
+          lastBlock = block;
+          parts.push({ literal: math });
           return NodeFilter.FILTER_REJECT;
         }
       }

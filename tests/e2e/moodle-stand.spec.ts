@@ -1094,6 +1094,73 @@ for (const [number, slot, mode] of [[14, 38, 'selection'], [15, 39, 'click']] as
   });
 }
 
+const ESSAY_DRAFT = 'Clear explanations help readers understand important ideas.';
+for (const [number, slot, mode, rich] of [[16, 40, 'selection', false], [17, 41, 'click', false], [18, 42, 'selection', true], [19, 43, 'click', true]] as const) {
+  test(`essay ${rich ? 'Tiny 7.3' : 'plain/monospaced'} draft persists in ${mode} mode on page ${number}`, async () => {
+    await goToPage(number);
+    await saveSettings({ answerTrigger: mode });
+    const selector = `.que.essay[id$="-${slot}"]`;
+    const field = page.locator(`${selector} .answer textarea`);
+    const frame = page.frameLocator(`${selector} iframe.tox-edit-area__iframe`).locator('body#tinymce');
+    if (rich) await expect(frame).toHaveAttribute('contenteditable', 'true');
+    if (mode === 'click') {
+      await page.evaluate(() => document.getSelection()?.removeAllRanges()); await pressShortcut();
+      await expect(page.locator('floatai-root')).toHaveCount(1);
+    }
+    const start = mode === 'selection' ? bySelection(selector, 'clear explanations') : async (): Promise<void> => {
+      await page.evaluate(() => document.getSelection()?.removeAllRanges()); await byClick(selector)();
+    };
+    await answer(start, '{"text":"Too short"}', 'Модель указала несуществующий вариант');
+    await expect(field).toHaveValue('');
+    // A real user edit in the frame, then deleting it, must cancel a pending reply too.
+    if (rich) {
+      provider.delayMs = 1800;
+      provider.answer = JSON.stringify({ text: ESSAY_DRAFT });
+      const before = provider.requests.length;
+      await resetTitle(); await start();
+      await expect.poll(() => provider.requests.length).toBe(before + 1);
+      await frame.fill('My own draft'); await frame.fill('');
+      await page.locator(`${selector} .qtext`).click({ position: { x: 4, y: 6 } });
+      await expect.poll(actionTitle, { timeout: 15000 }).toContain('Черновик изменён вручную');
+      provider.delayMs = 0;
+      await expect(field).toHaveValue('');
+    }
+    await answer(start, JSON.stringify({ text: ESSAY_DRAFT }), 'Черновик эссе вставлен');
+    if (rich) {
+      await expect(frame).toHaveText(ESSAY_DRAFT);
+      // The extension never writes this hidden textarea: Moodle Tiny saves it on native blur.
+      await expect(field).toHaveValue(`<p>${ESSAY_DRAFT}</p>`);
+    } else await expect(field).toHaveValue(ESSAY_DRAFT);
+    expect(lastUserContent()).not.toMatch(/PRIVATE GRADER|sequencecheck|sesskey|_answer/);
+    await expect(page.locator('.fa-window, .fa-mini')).toHaveCount(0);
+    await goToPage(number - 1); await goToPage(number);
+    if (rich) { await expect(frame).toHaveText(ESSAY_DRAFT); await expect(field).toHaveValue(`<p>${ESSAY_DRAFT}</p>`); }
+    else await expect(field).toHaveValue(ESSAY_DRAFT);
+    // Reloaded/resumed drafts are protected before another paid request.
+    await answer(bySelection(selector, 'clear explanations'), JSON.stringify({ text: ESSAY_DRAFT }), rich ? 'Черновик или шаблон редактора уже заполнен' : 'Текст эссе или шаблон уже заполнен', 0);
+    await saveSettings({ answerTrigger: 'selection' });
+  });
+}
+
+test('essay response templates and attachment-only questions are left for manual work', async () => {
+  await goToPage(20); await saveSettings({ answerTrigger: 'selection' });
+  const template = '.que.essay[id$="-44"]', file = '.que.essay[id$="-45"]';
+  await answer(bySelection(template, 'clear explanations'), '{"text":"Replace template"}', 'Текст эссе или шаблон уже заполнен', 0);
+  await expect(page.locator(`${template} textarea`)).toHaveValue('Keep this starter.');
+  await answer(bySelection(file, 'clear explanations'), '{"text":"Upload"}', 'Этот редактор эссе пока не поддерживается', 0);
+});
+
+test('native MathML fraction reaches the model without flattening and the answer persists', async () => {
+  await goToPage(21); await saveSettings({ answerTrigger: 'selection' });
+  const selector = '.que.shortanswer[id$="-46"]';
+  await expect(page.locator(`${selector} math mfrac`)).toHaveCount(1);
+  await answer(bySelection(selector, 'Solve for x'), '5', 'Ответ вставлен в поле');
+  expect(lastUserContent()).toContain('(3 x + 5)/(2) = 10');
+  await expect(page.locator(`${selector} input[type="text"]`)).toHaveValue('5');
+  await goToPage(20); await goToPage(21);
+  await expect(page.locator(`${selector} input[type="text"]`)).toHaveValue('5');
+});
+
 // Runs last: it finishes the attempt, as the student would with Moodle's own buttons.
 test('on the review page a missing words question is read-only and FloatAI sends nothing', async () => {
   await goToPage(8);

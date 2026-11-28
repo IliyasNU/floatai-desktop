@@ -1,3 +1,4 @@
+import { validEssayText, visibleWordLimits } from '../shared/essayReply';
 import { QUESTION_CHOICES_HEADER, questionChoiceLine } from '../shared/answerReply';
 import { imageMarker } from '../shared/selectionImage';
 import type { FieldAnswerKind } from '../shared/types';
@@ -194,6 +195,7 @@ export type QuestionTarget =
   | { kind: 'unit' }
   /** Blanks with drop-down lists in the passage of a "Select missing words" question: see gapSelect.ts. */
   | { kind: 'gapselect' }
+  | { kind: 'essay' }
   | { kind: 'cloze' }
   | { kind: 'ordering' }
   | { kind: 'imageDrop' }
@@ -216,6 +218,7 @@ export function questionTarget(question: Element): QuestionTarget {
   if (type.route === 'ddwtos') return { kind: 'match' };
   if (type.route === 'select') return { kind: 'select' };
   if (type.route === 'gapselect') return { kind: 'gapselect' };
+  if (type.route === 'essay') return { kind: 'essay' };
   if (type.route === 'cloze') return { kind: 'cloze' };
   if (type.route === 'ordering') return { kind: 'ordering' };
   if (type.route === 'imageDrop') return { kind: 'imageDrop' };
@@ -471,6 +474,8 @@ export function writeFieldReply(field: TextField, draft: string, groups: ChoiceG
   if (radios.some((radio) => !radio)) return false;
   const multiline = field instanceof HTMLTextAreaElement;
   const value = fieldValue(field, reply.text);
+  const essay = field.closest('.que.essay');
+  if (essay && !validEssayText(value ?? '', visibleWordLimits(readQuestionCondition(essay, host).text))) return false;
   if (!value || (field.maxLength >= 0 && value.length > field.maxLength)) return false;
   const prototype = multiline ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
   const setValue = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;

@@ -154,3 +154,15 @@ Do not run simultaneous Playwright processes that share output directories: they
 Report exact supported variants and what remains unsupported; commands and actual pass/fail/skip counts; which Moodle/theme/plugin revisions were tested; whether server persistence was checked; relevant commits and push status. Update capability documentation before claiming the type is supported. Increment a release version only for a release, preserve the extension public key/ID, and verify production has no test hooks or localhost test permissions. Refresh the production folder and ZIP only after checks pass; existing API credentials must survive Reload.
 
 Start the next Claude session with: “Read these two documents and the current git status. Finish or coordinate the ongoing matching work, then implement only the next uncompleted phase with its acceptance gates. Preserve the current working features and unrelated edits. Stop for a handoff when that phase is verified; do not implement the whole backlog in one pass.”
+
+
+## Implementation record for the next session
+
+Phases 0–2 were released before this work. Phases 3–6 now have separate adapters and stand coverage:
+
+- Phase 3: native Cloze text, dropdown, radio and checkbox parts; filled parts preserved; private numerical/case grading is not inferred.
+- Phase 4: core Ordering through move buttons and verified serialized state; prior saved/user-edited states are protected.
+- Phase 5: image slots and markers through native keyboards, with public geometry only, verified native response and save-and-return.
+- Phase 6: plain/monospaced essays and the tested Tiny 7.3 editor; visible word limits, protected drafts/templates, native save confirmation; native MathML extraction and explicit unsupported-media refusal.
+
+The capability manifest records exact supported variants and limits. These phases are complete within those declared limits, not a promise to handle every renderer or theme. Phase 7 remains deferred by the user to **1.0.0**. Do not start it automatically when maintaining this release.
