@@ -152,7 +152,8 @@ function lastUserContent(): string {
   return typeof content === 'string' ? content : JSON.stringify(content);
 }
 
-// Moodle names each question "question-<usage>-<slot>". The stand quiz has nine slots on four pages.
+// Moodle names each question "question-<usage>-<slot>". The stand quiz has 28 slots on seven pages: these nine on pages
+// 1 to 4, then the simple types for selection mode on page 5, the same types for click mode on page 6, and a description.
 const REFERENCE = '.que.ddwtos[id$="-1"]';
 const GROUPS = '.que.ddwtos[id$="-2"]';
 const SINGLE = '.que.multichoice[id$="-3"]';
@@ -517,4 +518,306 @@ test('random short-answer matching renders like matching, a few words of one row
   await goToPage(3);
   await goToPage(4);
   expect(await chosenLabels(RANDOM_MATCH)).toEqual(expected);
+});
+
+// ——— Simple types: page 5 in selection mode, page 6 in click mode, page 7 a description ———
+
+const TRUE_FALSE_A = '.que.truefalse[id$="-10"]';
+const MARBLES = '.que.calculatedmulti[id$="-11"]';
+const MULTIPLES = '.que.calculatedmulti[id$="-12"]';
+const AREA = '.que.calculated[id$="-13"]';
+const TANK = '.que.calculatedsimple[id$="-14"]';
+const PENCIL = '.que.numerical[id$="-15"]';
+const TRACK = '.que.numerical[id$="-16"]';
+const TICKETS = '.que.numerical[id$="-17"]';
+const MAMMAL = '.que.multichoice[id$="-18"]';
+const TRUE_FALSE_B = '.que.truefalse[id$="-19"]';
+const SEATS = '.que.calculatedmulti[id$="-20"]';
+const GREATER = '.que.calculatedmulti[id$="-21"]';
+const RIDE = '.que.calculated[id$="-22"]';
+const PRODUCT = '.que.calculatedsimple[id$="-23"]';
+const NOTEBOOK = '.que.numerical[id$="-24"]';
+const BOOK = '.que.numerical[id$="-25"]';
+const CAR = '.que.numerical[id$="-26"]';
+const EVEN = '.que.multichoice[id$="-27"]';
+const END = '.que.description[id$="-28"]';
+
+/** Sets the toolbar icon title back, so the title of an earlier action cannot pass for the result of the next one. */
+function resetTitle(): Promise<void> {
+  return sw.evaluate(async (pageUrl) => {
+    const tab = (await chrome.tabs.query({ active: true })).find((candidate) => candidate.url === pageUrl);
+    await chrome.action.setTitle({ tabId: tab?.id, title: 'FloatAI' });
+  }, page.url());
+}
+
+/** Starts one answer, as the user does, and waits for the result in the toolbar icon title. */
+async function answer(start: () => Promise<void>, reply: string, title: string, requests = 1): Promise<void> {
+  provider.answer = reply;
+  await resetTitle();
+  const before = provider.requests.length;
+  await start();
+  await expect.poll(actionTitle, { timeout: 15_000 }).toContain(title);
+  expect(provider.requests).toHaveLength(before + requests);
+}
+
+const bySelection = (question: string, words: string) => async (): Promise<void> => {
+  await selectWords(question, words);
+  await pressShortcut();
+};
+/** A plain click near the start of the question text. Some Moodle question texts have no paragraph of their own. */
+const byClick = (question: string) => (): Promise<void> => page.locator(`${question} .qtext`).click({ position: { x: 4, y: 6 } });
+
+/** The numbers Moodle put into the question text of this attempt. */
+const numbersIn = async (question: string): Promise<number[]> =>
+  ((await page.locator(`${question} .qtext`).innerText()).match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
+
+const CHOICES = '.answer :is(input[type="radio"], input[type="checkbox"])';
+
+/** The text of each option without its printed letter, in page order. */
+const choiceLabels = (question: string): Promise<string[]> => page.locator(`${question} ${CHOICES}`).evaluateAll((inputs) => inputs.map((input) => {
+  const labelled = input.getAttribute('aria-labelledby');
+  const label = labelled ? document.getElementById(labelled)?.querySelector('.flex-fill') : document.querySelector(`label[for="${CSS.escape(input.id)}"]`);
+  return (label?.textContent ?? '').trim();
+}));
+const checked = (question: string): Promise<boolean[]> =>
+  page.locator(`${question} ${CHOICES}`).evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).checked));
+/** The 1-based positions of the options whose text passes `test`. */
+const positions = (labels: string[], test: (label: string) => boolean): number[] => labels.flatMap((label, index) => (test(label) ? [index + 1] : []));
+const only = (count: number, chosen: number[]): boolean[] => Array.from({ length: count }, (_, index) => chosen.includes(index + 1));
+
+const numberBox = (question: string) => page.locator(`${question} input[type="text"]`);
+/** The unit chosen in a unit list or with a unit radio, or "" for none. */
+const chosenUnit = (question: string): Promise<string> => page.evaluate((question) => {
+  const root = document.querySelector(question)!;
+  const radio = root.querySelector<HTMLInputElement>('.unitchoices input:checked');
+  return radio ? radio.value : root.querySelector('select')?.value ?? '';
+}, question);
+
+test('true/false, calculated multichoice, checkboxes with one right answer and a calculated number are filled from a selection, and Moodle keeps them', async () => {
+  await goToPage(5);
+
+  await answer(bySelection(TRUE_FALSE_A, 'freezes at 0 degrees'), '{"answer":1}', 'Вариант отмечен на странице');
+  expect(lastUserContent()).toContain('Water freezes at 0 degrees Celsius at sea level.\n\nВарианты ответа:\nВариант 1: True\nВариант 2: False');
+  expect(await checked(TRUE_FALSE_A)).toEqual([true, false]);
+
+  // Calculated multichoice: the text and the choices hold the values of this attempt, never the formulas.
+  const [red, green] = await numbersIn(MARBLES);
+  const marbles = await choiceLabels(MARBLES);
+  const sum = positions(marbles, (label) => Number(label) === red! + green!);
+  expect(sum).toHaveLength(1);
+  await answer(bySelection(MARBLES, 'How many marbles'), JSON.stringify({ answer: sum[0] }), 'Вариант отмечен на странице');
+  let user = lastUserContent();
+  expect(user).toContain(`A bag holds ${red} red marbles and ${green} green marbles.`);
+  for (const [index, label] of marbles.entries()) expect(user).toContain(`Вариант ${index + 1}: ${String.fromCharCode(97 + index)}. ${label}`);
+  expect(user).not.toMatch(/\{[a-z]\}|\{=/);
+  expect(await checked(MARBLES)).toEqual(only(3, sum));
+
+  const [k] = await numbersIn(MULTIPLES);
+  const multiples = positions(await choiceLabels(MULTIPLES), (label) => Number(label) % k! === 0);
+  expect(multiples).toHaveLength(2);
+  await answer(bySelection(MULTIPLES, 'multiples of'), JSON.stringify({ answers: multiples }), 'Вариант отмечен на странице');
+  expect(lastUserContent()).toContain(`Which of these numbers are multiples of ${k}? Select all that apply.`);
+  expect(await checked(MULTIPLES)).toEqual(only(4, multiples));
+
+  // Checkboxes with one right answer: the model picks one, and FloatAI checks only that one.
+  await answer(bySelection(MAMMAL, 'is a mammal'), '{"answers":[2]}', 'Вариант отмечен на странице');
+  expect(await checked(MAMMAL)).toEqual([false, true, false, false]);
+
+  // A calculated number without units goes into the box.
+  const [width, height] = await numbersIn(AREA);
+  await answer(bySelection(AREA, 'What is its area'), String(width! * height!), 'Ответ вставлен в поле');
+  user = lastUserContent();
+  expect(user).toContain(`A rectangle is ${width} cm long and ${height} cm wide.`);
+  expect(user).not.toMatch(/\{w\}|\{h\}|Answer:|Flag question|Marked out of|sequencecheck/);
+  await expect(numberBox(AREA)).toHaveValue(String(width! * height!));
+  await expect(page.locator('.fa-window, .fa-mini')).toHaveCount(0);
+
+  await goToPage(6);
+  await goToPage(5);
+  expect(await checked(TRUE_FALSE_A)).toEqual([true, false]);
+  expect(await checked(MARBLES)).toEqual(only(3, sum));
+  expect(await checked(MULTIPLES)).toEqual(only(4, multiples));
+  expect(await checked(MAMMAL)).toEqual([false, true, false, false]);
+  await expect(numberBox(AREA)).toHaveValue(String(width! * height!));
+});
+
+test('numbers with a unit typed in the box, unit radios after the number and a unit list before it are filled from a selection, and Moodle keeps them', async () => {
+  await goToPage(5);
+
+  // The unit typed into the box: the plain box path, the text as the model wrote it.
+  await answer(bySelection(PENCIL, 'How long is it in millimetres'), '150 mm', 'Ответ вставлен в поле');
+  await expect(numberBox(PENCIL)).toHaveValue('150 mm');
+
+  // Simple calculated with unit radios after the number: the values of this attempt and the visible units.
+  const [litres, more] = await numbersIn(TANK);
+  await answer(bySelection(TANK, 'How much water'), JSON.stringify({ number: String(litres! + more!), unitId: 'U1' }), 'Число и единица вписаны на странице');
+  const user = lastUserContent();
+  expect(user).toContain(`A tank holds ${litres} litres of water. Then ${more} more litres are poured in.`);
+  expect(user).toContain('Единицы измерения (JSON):\n{"units":[{"id":"U1","text":"L"},{"id":"U2","text":"mL"}],"unitPosition":"after"}');
+  expect(user).toContain('{"number":"12.5","unitId":"U1"}');
+  expect(user).not.toMatch(/\{a\}|\{b\}|Answer:|Flag question|Marked out of|Not yet answered/);
+  await expect(numberBox(TANK)).toHaveValue(String(litres! + more!));
+  expect(await chosenUnit(TANK)).toBe('L');
+
+  // A unit the question does not have changes nothing. The chat says why, and only an explicit retry asks again.
+  await answer(bySelection(TRACK, 'How long is the track'), '{"number":"2.5","unitId":"U9"}', 'Модель указала несуществующий вариант');
+  await expect(numberBox(TRACK)).toHaveValue('');
+  expect(await chosenUnit(TRACK)).toBe('');
+  expect(lastUserContent()).toContain('{"units":[{"id":"U1","text":"km"},{"id":"U2","text":"m"},{"id":"U3","text":"cm"}],"unitPosition":"after"}');
+  await openChat();
+  const reply = page.locator('.fa-answer').last();
+  await expect(reply).toContainText('Модель указала вариант, которого нет в вопросе (единицы U9 нет в вопросе)');
+  await reply.locator('summary', { hasText: 'Исходный ответ модели' }).click();
+  await expect(reply.locator('.fa-raw__text')).toHaveText(provider.answer);
+  const before = provider.requests.length;
+  await page.waitForTimeout(800);
+  expect(provider.requests).toHaveLength(before);
+  await answer(() => reply.getByRole('button', { name: 'Повторить запрос' }).click(), '{"number":2.5,"unitId":"U1"}', 'Число и единица вписаны на странице');
+  await expect(numberBox(TRACK)).toHaveValue('2.5');
+  expect(await chosenUnit(TRACK)).toBe('km');
+
+  // A number without its unit is ambiguous: FloatAI sends nothing and says why. Once the user clears it, FloatAI answers.
+  await numberBox(TICKETS).fill('36');
+  await answer(bySelection(TICKETS, 'total price'), '{"number":"36","unitId":"U1"}', 'Число уже введено, а единица не выбрана', 0);
+  await numberBox(TICKETS).fill('');
+  await answer(bySelection(TICKETS, 'total price'), '{"number":36,"unitId":"U1"}', 'Число и единица вписаны на странице');
+  expect(lastUserContent()).toContain('{"units":[{"id":"U1","text":"€"},{"id":"U2","text":"$"}],"unitPosition":"before"}');
+  await expect(numberBox(TICKETS)).toHaveValue('36');
+  expect(await chosenUnit(TICKETS)).toBe('€');
+  await openChat();
+  await expect(page.locator('.fa-answer').last().locator('.fa-plain')).toHaveText('€ 36');
+
+  await goToPage(6);
+  await goToPage(5);
+  await expect(numberBox(PENCIL)).toHaveValue('150 mm');
+  await expect(numberBox(TANK)).toHaveValue(String(litres! + more!));
+  expect(await chosenUnit(TANK)).toBe('L');
+  await expect(numberBox(TRACK)).toHaveValue('2.5');
+  expect(await chosenUnit(TRACK)).toBe('km');
+  await expect(numberBox(TICKETS)).toHaveValue('36');
+  expect(await chosenUnit(TICKETS)).toBe('€');
+});
+
+/** Click mode on page 6. The page came from "Next page" in selection mode, so the shortcut without a selection loads FloatAI. */
+async function clickModeOnPage6(): Promise<void> {
+  await saveSettings({ answerTrigger: 'click' });
+  await goToPage(6);
+  await page.evaluate(() => document.getSelection()?.removeAllRanges());
+  await resetTitle();
+  await pressShortcut();
+  await expect.poll(actionTitle, { timeout: 15_000 }).toContain('Режим «По клику»: нажмите на текст вопроса');
+}
+
+test('in click mode true/false, calculated multichoice, checkboxes with one right answer and a simple calculated number are filled, and Moodle keeps them', async () => {
+  await clickModeOnPage6();
+  try {
+    await answer(byClick(TRUE_FALSE_B), '{"answer":2}', 'Вариант отмечен на странице');
+    expect(lastUserContent()).toContain('The Moon is larger than the Earth.\n\nВарианты ответа:\nВариант 1: True\nВариант 2: False');
+    expect(await checked(TRUE_FALSE_B)).toEqual([false, true]);
+
+    const [carriages, seats] = await numbersIn(SEATS);
+    const product = positions(await choiceLabels(SEATS), (label) => Number(label) === carriages! * seats!);
+    expect(product).toHaveLength(1);
+    await answer(byClick(SEATS), JSON.stringify({ answer: product[0] }), 'Вариант отмечен на странице');
+    expect(lastUserContent()).toContain(`A train has ${carriages} carriages with ${seats} seats each.`);
+    expect(await checked(SEATS)).toEqual(only(3, product));
+
+    const [limit] = await numbersIn(GREATER);
+    const greater = positions(await choiceLabels(GREATER), (label) => Number(label) > limit!);
+    expect(greater).toHaveLength(2);
+    await answer(byClick(GREATER), JSON.stringify({ answers: greater }), 'Вариант отмечен на странице');
+    expect(await checked(GREATER)).toEqual(only(4, greater));
+
+    await answer(byClick(EVEN), '{"answers":[3]}', 'Вариант отмечен на странице');
+    expect(await checked(EVEN)).toEqual([false, false, true, false]);
+
+    const [x, y] = await numbersIn(PRODUCT);
+    await answer(byClick(PRODUCT), String(x! * y!), 'Ответ вставлен в поле');
+    expect(lastUserContent()).toContain(`What is ${x} multiplied by ${y}? Give only the number.`);
+    await expect(numberBox(PRODUCT)).toHaveValue(String(x! * y!));
+
+    await goToPage(7);
+    await goToPage(6);
+    expect(await checked(TRUE_FALSE_B)).toEqual([false, true]);
+    expect(await checked(SEATS)).toEqual(only(3, product));
+    expect(await checked(GREATER)).toEqual(only(4, greater));
+    expect(await checked(EVEN)).toEqual([false, false, true, false]);
+    await expect(numberBox(PRODUCT)).toHaveValue(String(x! * y!));
+  } finally {
+    await saveSettings({ answerTrigger: 'selection' });
+  }
+});
+
+test('in click mode units before and after the number are filled, unit controls keep their clicks, the user’s unit stays, and Moodle keeps them', async () => {
+  await clickModeOnPage6();
+  try {
+    // The unit typed into the box, before the number.
+    await answer(byClick(NOTEBOOK), '$ 5', 'Ответ вставлен в поле');
+    await expect(numberBox(NOTEBOOK)).toHaveValue('$ 5');
+
+    // Calculated with a unit list after the number.
+    const [speed, hours] = await numbersIn(RIDE);
+    await answer(byClick(RIDE), JSON.stringify({ number: String(speed! * hours!), unitId: 'U1' }), 'Число и единица вписаны на странице');
+    expect(lastUserContent()).toContain(`A cyclist rides at ${speed} km/h for ${hours} hours.`);
+    expect(lastUserContent()).toContain('{"units":[{"id":"U1","text":"km"},{"id":"U2","text":"m"}],"unitPosition":"after"}');
+    await expect(numberBox(RIDE)).toHaveValue(String(speed! * hours!));
+    expect(await chosenUnit(RIDE)).toBe('km');
+
+    // A click on a unit radio is the user's own choice and sends nothing. FloatAI then writes only the number next to it.
+    const before = provider.requests.length;
+    await page.locator(`${BOOK} .unitchoices label`).first().click();
+    await page.locator(`${CAR} select`).click();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(1200);
+    expect(provider.requests).toHaveLength(before);
+    expect(await chosenUnit(BOOK)).toBe('£');
+    await answer(byClick(BOOK), '{"number":"23","unitId":"U1"}', 'Число вписано на странице, ваша единица оставлена');
+    expect(lastUserContent()).toContain('{"units":[{"id":"U1","text":"£"},{"id":"U2","text":"€"}],"unitPosition":"before","filled":"U1"}');
+    await expect(numberBox(BOOK)).toHaveValue('23');
+    expect(await chosenUnit(BOOK)).toBe('£');
+
+    // The user picks a unit while the model works and takes it back: the reply is not applied.
+    provider.delayMs = 2500;
+    try {
+      await answer(async () => {
+        await byClick(CAR)();
+        await expect.poll(() => provider.requests.length, { timeout: 5000 }).toBe(before + 2);
+        await page.locator(`${CAR} select`).selectOption('km');
+        await page.locator(`${CAR} select`).selectOption({ index: 0 });
+      }, '{"number":"120","unitId":"U1"}', 'Ответ изменён вручную');
+    } finally {
+      provider.delayMs = 0;
+    }
+    await expect(numberBox(CAR)).toHaveValue('');
+    expect(await chosenUnit(CAR)).toBe('');
+    await answer(byClick(CAR), '{"number":"120","unitId":"U1"}', 'Число и единица вписаны на странице');
+    await expect(numberBox(CAR)).toHaveValue('120');
+    expect(await chosenUnit(CAR)).toBe('km');
+
+    await goToPage(7);
+    await goToPage(6);
+    await expect(numberBox(NOTEBOOK)).toHaveValue('$ 5');
+    await expect(numberBox(RIDE)).toHaveValue(String(speed! * hours!));
+    expect(await chosenUnit(RIDE)).toBe('km');
+    await expect(numberBox(BOOK)).toHaveValue('23');
+    expect(await chosenUnit(BOOK)).toBe('£');
+    await expect(numberBox(CAR)).toHaveValue('120');
+    expect(await chosenUnit(CAR)).toBe('km');
+  } finally {
+    await saveSettings({ answerTrigger: 'selection' });
+  }
+});
+
+test('a description gets no request in either mode', async () => {
+  await goToPage(7);
+  await answer(bySelection(END, 'nothing to answer'), '{"answer":1}', 'Это описание, а не вопрос: отвечать на него не нужно', 0);
+  await saveSettings({ answerTrigger: 'click' });
+  try {
+    await page.waitForTimeout(300);
+    // FloatAI sent nothing, so the selection is still there. A click that only clears a selection asks nothing.
+    await page.evaluate(() => document.getSelection()?.removeAllRanges());
+    await answer(byClick(END), '{"answer":1}', 'Это описание, а не вопрос: отвечать на него не нужно', 0);
+  } finally {
+    await saveSettings({ answerTrigger: 'selection' });
+  }
 });

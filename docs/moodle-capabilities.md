@@ -6,7 +6,7 @@ This file records what FloatAI does for each Moodle quiz question type, and the 
 
 | Item | Value |
 | --- | --- |
-| FloatAI | 0.3.0 |
+| FloatAI | 0.3.0 with the unreleased phase 1 changes (true/false, calculated types, number and unit adapter) |
 | Moodle | 4.5.16+ (Build: 20261124), branch 405, source commit `b6b90b5d19ece6023872a652a457d110ae032f6c` |
 | Theme | Boost (default) |
 | Behaviour | Deferred feedback |
@@ -30,12 +30,14 @@ This file records what FloatAI does for each Moodle quiz question type, and the 
 | Type | Route | Status | Evidence | Limits |
 | --- | --- | --- | --- | --- |
 | `multichoice` (single) | generic radio | Supported | Stand: selection mode, saved. Fixture browser tests in both modes | Needs exactly one unanswered radio group. Picture options are sent as images. |
-| `multichoice` (multiple) | generic checkboxes | Supported | Stand: selection mode, saved. Fixture browser tests in both modes | Needs every checkbox unchecked. The model decides how many to pick. |
-| `truefalse` | generic radio | Routed, not certified | DOM test only | Not yet run on the stand (plan phase 1). |
-| `calculatedmulti` | generic radio or checkboxes | Routed, not certified | DOM test only | Not yet run on the stand (plan phase 1). |
+| `multichoice` (multiple) | generic checkboxes | Supported | Stand: selection mode, saved. Checkboxes with only one right answer: stand in both modes, saved. Fixture browser tests in both modes | Needs every checkbox unchecked. The model decides how many to pick, also when only one is right. |
+| `truefalse` | generic radio | Supported | Stand: both modes, saved | The labels Moodle prints ("True", "False") are sent. FloatAI never reads meaning into the radio values. |
+| `calculatedmulti` (single) | generic radio | Supported | Stand: both modes, saved. The text and the choices sent hold the values of the attempt, not the formulas | Needs exactly one unanswered radio group. |
+| `calculatedmulti` (multiple) | generic checkboxes | Supported | Stand: both modes, saved | Same as `multichoice` (multiple). |
 | `shortanswer` | generic text box | Supported | Stand: selection mode, saved. Fixture browser tests in both modes | One empty text box. |
-| `numerical` | box alone: generic text box. With a separate unit list or unit radios: number and unit adapter | Box alone: supported. Unit control: routed, not certified | Box alone: fixture browser tests in both modes. Unit control: DOM tests | See the number and unit adapter details below. Not yet run on the stand (plan phase 1). |
-| `calculated`, `calculatedsimple` | same routes as `numerical` | Routed, not certified | DOM tests only | Not yet run on the stand (plan phase 1). |
+| `numerical` | box alone: generic text box. With a separate unit list or unit radios: number and unit adapter | Supported | Unit typed into the box: stand in both modes (after the number in selection mode, before it in click mode), saved. Box without units: fixture browser tests in both modes. Unit radios: stand, after the number in selection mode and before it in click mode, saved. Unit list: stand, before the number in selection mode and after it in click mode, saved. Also on the stand: a unit ID the question does not have changes nothing and an explicit retry fills; a number typed without a unit is refused; a unit the user chose stays (click mode); a change and change back while waiting wins (click mode); clicks on unit controls send nothing. DOM tests | See the number and unit adapter details below. A unit typed into the box is written as the model wrote it: FloatAI does not check it. |
+| `calculated` | same routes as `numerical` | Supported | Stand: box alone in selection mode, unit list after the number in click mode, both saved. The text sent holds the values of the attempt | Unit radios on this type use the same adapter but were not run on the stand. |
+| `calculatedsimple` | same routes as `numerical` | Supported | Stand: unit radios after the number in selection mode, box alone in click mode, both saved. The text sent holds the values of the attempt | A unit list on this type uses the same adapter but was not run on the stand. |
 | `essay` | generic text area | Plain text area: routed, not certified | DOM test only | Rich text editor, attachments and templates: not filled (plan phase 6). |
 | `ddwtos` | dedicated widget adapter | Supported | Stand: selection mode and retry fill and are saved; click mode asks once and leaves the widget's own clicks alone; user change while waiting; invalid reply | Uses the widget's keyboard controls. Groups and reusable items are checked. |
 | `match` | dedicated list adapter | Supported | Stand: selection mode and retry fill and are saved; click mode asks once from a row text, leaves list clicks alone, and respects a change and change back while waiting; prefilled row kept; shuffled options; distractor option; invalid reply; neighbouring questions untouched. Fixture browser test: click mode fills; replaced question; non-English placeholder; opaque values | Native `select` lists only. A theme that replaces the lists with its own widget is refused. |
@@ -44,7 +46,7 @@ This file records what FloatAI does for each Moodle quiz question type, and the 
 | `multianswer` (Cloze) | none | Refused with its name | Fixture browser test (click mode). DOM tests | Plan phase 3. Refused even with a single text box. |
 | `ordering` | none | Refused with its name | DOM tests | Plan phase 4. |
 | `ddimageortext`, `ddmarker` | none | Refused with their names | DOM tests | Plan phase 5. |
-| `description` | none | "No answer needed" | Fixture browser test (click mode). DOM tests | Plan phase 6 may let the user attach it as context. |
+| `description` | none | "No answer needed" | Stand: both modes, no request. Fixture browser test (click mode). DOM tests | Plan phase 6 may let the user attach it as context. |
 | Anything else | none | Refused as unknown, with the printed type name | Fixture browser test (click mode). DOM tests | Plugins need their own adapter (plan phase 7). |
 
 ## Matching adapter details
@@ -56,6 +58,10 @@ This file records what FloatAI does for each Moodle quiz question type, and the 
 - The reply must name one option from the row's own list for every empty row and nothing else. The whole reply and the page are checked before the first change.
 - Any `input` or `change` event on a list of the question while FloatAI waits for the reply stops the reply from being applied, even if the user changes the list back.
 - Each list gets `input` and `change` events. FloatAI reads every list back afterwards. If the page changes or replaces a list during this, FloatAI stops and reports how many lists it filled.
+
+## Calculated questions on the stand
+
+Calculated, simple calculated and calculated multichoice each have two questions on the stand, one for each mode, with their own value sets. Moodle picks one of five value sets per question and attempt, and the tests read the values from the page. So every run checks two generated instances of each type in one attempt. The same question in two different attempts was not run.
 
 ## Number and unit adapter details
 
