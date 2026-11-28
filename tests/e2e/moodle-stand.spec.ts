@@ -634,7 +634,7 @@ test('true/false, calculated multichoice, checkboxes with one right answer and a
 
   // A calculated number without units goes into the box.
   const [width, height] = await numbersIn(AREA);
-  await answer(bySelection(AREA, 'What is its area'), String(width! * height!), 'Ответ вставлен в поле');
+  await answer(bySelection(AREA, 'What is its area'), JSON.stringify({ answer: String(width! * height!) }), 'Ответ вставлен в поле');
   user = lastUserContent();
   expect(user).toContain(`A rectangle is ${width} cm long and ${height} cm wide.`);
   expect(user).not.toMatch(/\{w\}|\{h\}|Answer:|Flag question|Marked out of|sequencecheck/);
@@ -654,7 +654,7 @@ test('numbers with a unit typed in the box, unit radios after the number and a u
   await goToPage(5);
 
   // The unit typed into the box: the plain box path, the text as the model wrote it.
-  await answer(bySelection(PENCIL, 'How long is it in millimetres'), '150 mm', 'Ответ вставлен в поле');
+  await answer(bySelection(PENCIL, 'How long is it in millimetres'), '{"answer":"150 mm"}', 'Ответ вставлен в поле');
   await expect(numberBox(PENCIL)).toHaveValue('150 mm');
 
   // Simple calculated with unit radios after the number: the values of this attempt and the visible units.
@@ -741,7 +741,7 @@ test('in click mode true/false, calculated multichoice, checkboxes with one righ
     expect(await checked(EVEN)).toEqual([false, false, true, false]);
 
     const [x, y] = await numbersIn(PRODUCT);
-    await answer(byClick(PRODUCT), String(x! * y!), 'Ответ вставлен в поле');
+    await answer(byClick(PRODUCT), JSON.stringify({ answer: String(x! * y!) }), 'Ответ вставлен в поле');
     expect(lastUserContent()).toContain(`What is ${x} multiplied by ${y}? Give only the number.`);
     await expect(numberBox(PRODUCT)).toHaveValue(String(x! * y!));
 
@@ -761,7 +761,7 @@ test('in click mode units before and after the number are filled, unit controls 
   await clickModeOnPage6();
   try {
     // The unit typed into the box, before the number.
-    await answer(byClick(NOTEBOOK), '$ 5', 'Ответ вставлен в поле');
+    await answer(byClick(NOTEBOOK), '{"answer":"$ 5"}', 'Ответ вставлен в поле');
     await expect(numberBox(NOTEBOOK)).toHaveValue('$ 5');
 
     // Calculated with a unit list after the number.
@@ -1166,7 +1166,7 @@ test('native MathML fraction reaches the model without flattening and the answer
   await goToPage(21); await saveSettings({ answerTrigger: 'selection' });
   const selector = '.que.shortanswer[id$="-46"]';
   await expect(page.locator(`${selector} math mfrac`)).toHaveCount(1);
-  await answer(bySelection(selector, 'Solve for x'), '5', 'Ответ вставлен в поле');
+  await answer(bySelection(selector, 'Solve for x'), '{"answer":"5"}', 'Ответ вставлен в поле');
   expect(lastUserContent()).toContain('(3 x + 5)/(2) = 10');
   await expect(page.locator(`${selector} input[type="text"]`)).toHaveValue('5');
   await goToPage(20); await goToPage(21);
