@@ -1,5 +1,6 @@
 # A local Moodle for FloatAI browser checks. Test data only; it listens on 127.0.0.1.
 # Start it with `node tests/moodle-stand/stand.mjs up`. See README, "Local Moodle stand".
+# FLOATAI_STAND_PROJECT and FLOATAI_STAND_PORT start a separate stand with its own volumes next to the usual one.
 name: floatai-moodle-stand
 services:
   db:
@@ -15,7 +16,7 @@ services:
     depends_on:
       - db
     ports:
-      - "127.0.0.1:8765:80"
+      - "127.0.0.1:${FLOATAI_STAND_PORT:-8765}:80"
     volumes:
       - moodlecode:/var/www/html
       - moodledata:/var/www/moodledata

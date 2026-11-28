@@ -10,9 +10,14 @@ import { startMockProvider, type MockProvider } from './mockProvider';
  * Start the stand first: `node tests/moodle-stand/stand.mjs up --moodle <Moodle source>`. Without it these tests skip.
  */
 const DIST = path.resolve('dist-test');
+/**
+ * FLOATAI_STAND_URL points the test at a separate stand (see stand.mjs). FLOATAI_REQUIRE_MOODLE=1, set by the release
+ * check, turns a missing stand into a failure instead of a skip.
+ */
 const stand = JSON.parse(fs.readFileSync(path.resolve('tests/moodle-stand/stand.json'), 'utf8')) as {
   url: string; student: string; password: string;
 };
+if (process.env.FLOATAI_STAND_URL) stand.url = process.env.FLOATAI_STAND_URL;
 
 let context: BrowserContext;
 let sw: Worker;
@@ -32,7 +37,14 @@ async function standUp(): Promise<boolean> {
 test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
-  test.skip(!(await standUp()), 'The local Moodle stand is not running');
+  // stand.mjs info and reset below act on the Docker project of FLOATAI_STAND_PROJECT and FLOATAI_STAND_PORT. A URL that
+  // points elsewhere would test one stand and reset another, so the two must agree.
+  if (new URL(stand.url).port !== (process.env.FLOATAI_STAND_PORT || '8765')) {
+    throw new Error('FLOATAI_STAND_URL and FLOATAI_STAND_PORT name different stands');
+  }
+  const available = await standUp();
+  if (!available && process.env.FLOATAI_REQUIRE_MOODLE === '1') throw new Error(`The Moodle stand at ${stand.url} is required but not running`);
+  test.skip(!available, 'The local Moodle stand is not running');
   // Creates the quiz if this version of the setup script has not yet, then starts a fresh attempt every run.
   const script = path.resolve('tests/moodle-stand/stand.mjs');
   const info = execFileSync('node', [script, 'info'], { encoding: 'utf8' }).trim().split('\n').at(-1) ?? '';

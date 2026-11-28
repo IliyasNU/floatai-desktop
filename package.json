@@ -12,6 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "check": "npm run typecheck && npm run lint && npm test && npm run build",
+    "check:e2e": "node scripts/release-check.mjs",
+    "check:release": "node scripts/release-check.mjs --strict",
     "test:e2e": "npm run build:test && playwright test",
     "e2e:install": "node scripts/install-e2e-browser.mjs"
   },

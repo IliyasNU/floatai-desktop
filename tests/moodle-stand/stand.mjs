@@ -3,16 +3,32 @@
 //   node tests/moodle-stand/stand.mjs reset
 //   node tests/moodle-stand/stand.mjs info    (creates the course and quiz if needed, prints their IDs as JSON)
 //   node tests/moodle-stand/stand.mjs down
+// A separate stand, with its own Docker project, volumes and port, leaves the usual one alone:
+//   FLOATAI_STAND_PROJECT=floatai-moodle-stand-2 FLOATAI_STAND_PORT=8766 node tests/moodle-stand/stand.mjs up --moodle <dir>
+// The browser test then needs FLOATAI_STAND_URL=http://localhost:8766 (see tests/e2e/moodle-stand.spec.ts).
 // The Moodle source is not part of this repository. Get it with:
 //   git clone --depth 1 --branch MOODLE_405_STABLE https://github.com/moodle/moodle.git
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const stand = JSON.parse(fs.readFileSync(path.join(here, 'stand.json'), 'utf8'));
-const compose = ['compose', '-f', path.join(here, 'compose.yaml')];
+const project = process.env.FLOATAI_STAND_PROJECT || 'floatai-moodle-stand';
+const port = process.env.FLOATAI_STAND_PORT || '8765';
+if (!/^[a-z0-9][a-z0-9_-]{0,62}$/.test(project) || !/^\d{2,5}$/.test(port)) throw new Error('Invalid FLOATAI_STAND_PROJECT or FLOATAI_STAND_PORT');
+const compose = ['compose', '-f', path.join(here, 'compose.yaml'), '-p', project];
+process.env.FLOATAI_STAND_PORT = port;
+
+/** config.php with the address of this stand. */
+function configFile() {
+  const text = fs.readFileSync(path.join(here, 'config.php'), 'utf8').replace('http://localhost:8765', `http://localhost:${port}`);
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'floatai-stand-')), 'config.php');
+  fs.writeFileSync(file, text);
+  return file;
+}
 
 function docker(args, options = {}) {
   return execFileSync('docker', [...compose, ...args], { stdio: options.capture ? 'pipe' : 'inherit', encoding: 'utf8' });
@@ -62,7 +78,8 @@ async function up() {
     docker(['cp', `${path.resolve(moodle)}/.`, 'web:/var/www/html']);
     docker(['exec', '-T', 'web', 'rm', '-rf', '/var/www/html/.git']);
     docker(['exec', '-T', 'web', 'chown', '-R', 'www-data:www-data', '/var/www/html', '/var/www/moodledata']);
-    for (const [file, target] of [['config.php', 'config.php'], ['setup.php', 'floatai_stand_setup.php'], ['reset.php', 'floatai_stand_reset.php']]) {
+    docker(['cp', configFile(), 'web:/var/www/html/config.php']);
+    for (const [file, target] of [['setup.php', 'floatai_stand_setup.php'], ['reset.php', 'floatai_stand_reset.php']]) {
       docker(['cp', path.join(here, file), `web:/var/www/html/${target}`]);
     }
     console.log('Installing Moodle. This takes a few minutes…');

@@ -173,6 +173,10 @@ FloatAI never picks an option at random. If a reply cannot answer the question, 
 - The reply was not the JSON that FloatAI asked for, for example prose around the JSON.
 - The reply named an option, row, blank, or item that the question does not have, skipped or repeated a row, or broke the question's rules.
 
+For the text box of a question, FloatAI asks for `{"answer":"…"}` with the exact text for the box, or `{"answer":null,"reason":"…"}` when the model cannot answer. The answer is a JSON string, so a task that asks for JSON or code as its answer still works. A reply that says it has no answer is never written into the box. A plain draft from **Ответить в поле** for a box outside a quiz stays plain text. The chat and the page use the same checks.
+
+If a page script changes, disables or hides a later control while FloatAI fills the question, FloatAI stops before that control and says how much it already filled. It never undoes what it wrote.
+
 Open **Исходный ответ модели** (the model's raw reply) under the explanation to see the reply exactly as the provider sent it, and copy it if you like. It never contains your API key or request headers. **Повторить запрос** (ask again) sends one new request for the same question. It is a paid request, so FloatAI sends it only when you click the button. FloatAI reads the question again first, and it fills the question only if it is still unanswered.
 
 ## Course context
@@ -182,6 +186,8 @@ The default **Выбрать наиболее вероятный ответ** (m
 For conservative answers, open **Поведение → Если данных недостаточно**, select **Строгий режим — не угадывать**, and save. In strict mode, missing course definitions can produce an insufficient-context response. For example, the meaning of “Category A” is specific to the institution. Providing course context helps both modes. Neither mode adds web search or changes which Moodle controls the extension supports. Invalid model output and unknown widgets still stop automatic filling.
 
 In FloatAI settings, paste definitions, rules, or excerpts into **Контекст курса** (course context) and click **Сохранить контекст**. The limit is 8,000 characters. Click **Очистить** to remove it. The text stays in this browser profile. FloatAI sends it to your API provider only with requests that answer a question on the page: the shortcut, click mode, and **Ответить в поле** for a quiz question. Explanations, summaries, translations, and the chat never include it. The model treats the course context and the page text as reference data, not as instructions. The chat shows when a question was sent with the course context.
+
+A follow-up question in the chat keeps the course context and the answer mode that its question was sent with, even if you change them in settings later. Follow-up answers are plain text and never change the page. **Повторить** on a failed question sends it again with your current settings; on a failed follow-up it uses the context of its question.
 
 For answering questions, FloatAI uses its own system instruction: the model can use its general knowledge and the course context, with estimation or strict handling of missing information according to your setting. Your **Системная инструкция для чтения** (system instruction for reading) applies to explanations, summaries, translations, analysis, custom instructions, and the chat. If you never changed it, FloatAI replaces the default from 0.1.9 and earlier with the new default. An instruction you wrote yourself stays as it is. FloatAI does not search the web.
 
@@ -210,15 +216,22 @@ The indicator and pause button stay visible when the window is minimized. Leavin
 - A request that answers a question on the page also sends your course context, if you saved one. No other request sends it.
 - Requests use the provider you configured and exclude the page URL, title, cookies, and clipboard contents. Other page text goes only as described above.
 - Settings, the course context, window layout, and the API configuration stay in this browser profile. The API key survives browser restarts and extension reloads. It uses local extension storage, is not synced to your browser account, and is available only to trusted extension code. This is not an encrypted password vault. Use **Delete key** to remove it; changing the API address also clears the old key. Removing the extension or clearing its storage removes the saved configuration. Chat history still lasts only for the browser session.
+- Chat history has fixed limits: 30 turns and 300 KB of text per page, 3 MB of text for all pages, 2 MB of images per page and 4 MB of images in total. Older images, turns and pages go first. If a long answer has to be shortened, the chat says so, and a shortened answer is never applied to the page. A question whose images were removed cannot be sent again with **Повторить**.
+- Automatic launch and the next quiz pages of a tab load only a 3 KB listener for clicks on question text. The rest of FloatAI loads on the first such click, and the chat window loads only when it is shown. All code comes from the extension package.
+- **Диагностика** in settings, off by default, keeps a local log of timings and of the token counts your provider reports. It never holds your key, question or answer text, images, or page addresses, and it never leaves the browser.
 - Without automatic launch, FloatAI gets temporary page access when you click its icon or use the answer shortcut. The browser keeps this access while the tab stays on the same site. In click mode, FloatAI uses it to start again on the next pages with a Moodle question in that tab. With automatic launch enabled, FloatAI uses the persistent HTTPS site access you granted in Chrome to load in new or restored tabs, without a shortcut. It checks site exclusions before loading and sends a question only after your action. The API key stays in trusted extension storage; permission to run on sites does not expose it to page scripts. The API host permission is requested separately when you configure the provider.
 
 ## Development
 
 ```bash
-npm run check        # Type check, lint, unit tests, and build
-npm run e2e:install  # Install Playwright Chromium in .playwright/
-npm run test:e2e     # Build and test the extension with a local mock API
+npm run check          # Type check, lint, unit tests, and build
+npm run e2e:install    # Install Playwright Chromium in .playwright/
+npm run test:e2e       # Build and test the extension with a local mock API
+npm run check:e2e      # Everything above plus all browser tests; a missing Moodle stand skips its tests
+npm run check:release  # The same, but a missing Moodle stand or production build fails the check
 ```
+
+`check:e2e` and `check:release` print passed, failed and skipped tests separately. The release mode also runs `tests/e2e/production.spec.ts` against the production `dist/` build, without test hooks or preset site access. The toolbar button and the shortcut cannot be pressed in a headless browser, so check them by hand before a release. `FLOATAI_PERF=1 npx playwright test tests/e2e/startupPerf.spec.ts` measures what automatic launch costs on a page.
 
 The end-to-end tests use a separate build with test hooks and localhost access. They answer from a local mock provider and never call a paid API. If Playwright's Chromium does not start, point `FLOATAI_CHROMIUM` to a Chromium or Edge executable. To check your real provider, load the regular `dist/` build, run the connection test with your key, and try a selection and a follow-up.
 
@@ -235,12 +248,17 @@ npm run test:e2e
 node tests/moodle-stand/stand.mjs down                                 # Stop it; the data stays in Docker volumes
 ```
 
-The stand listens on `http://localhost:8765` only. Its test logins are in `tests/moodle-stand/stand.json`. Each test run starts a fresh quiz attempt.
+The stand listens on `http://localhost:8765` only. Its test logins are in `tests/moodle-stand/stand.json`. Each test run resets the stand's quiz attempt. To keep a stand that you use for other work untouched, run a separate one with its own Docker volumes and port, and point the tests at it:
+
+```bash
+FLOATAI_STAND_PROJECT=floatai-moodle-stand-2 FLOATAI_STAND_PORT=8766 node tests/moodle-stand/stand.mjs up --moodle ../moodle-stand/moodle
+FLOATAI_STAND_PROJECT=floatai-moodle-stand-2 FLOATAI_STAND_PORT=8766 FLOATAI_STAND_URL=http://localhost:8766 npm run check:release
+```
 
 | Path | What it contains |
 | --- | --- |
 | `src/background/` | Service worker, permissions, chat state, and API adapter |
-| `src/content/` | Text selection and the floating React window |
+| `src/content/` | The click-mode bootstrap, the question engine, and the floating React window (three content scripts) |
 | `src/options/` | Extension settings |
 | `src/explain/` | Message shown on unsupported pages |
 | `src/shared/` | Shared types and logic |
