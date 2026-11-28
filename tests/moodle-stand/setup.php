@@ -1,7 +1,7 @@
 <?php
 // Creates the test data of the FloatAI stand: one course, one student, and a quiz with self-written questions.
-// The quiz has four pages: two drag-and-drop questions, three classic questions, then two matching questions and a
-// "Select missing words" question.
+// The quiz has four pages: two drag-and-drop questions, three classic questions, then two matching questions, a
+// "Select missing words" question, and a random short-answer matching question.
 // Runs inside the stand container: php floatai_stand_setup.php <student password>. Prints JSON for the tests.
 define('CLI_SCRIPT', true);
 require(__DIR__ . '/config.php');
@@ -24,7 +24,7 @@ filter_set_global_state('mathjaxloader', TEXTFILTER_DISABLED);
 $existing = $DB->get_record('course', ['shortname' => 'FLOATAI']);
 if ($existing) {
     $quiz = $DB->get_record('quiz', ['course' => $existing->id]);
-    if ($quiz && $DB->count_records('quiz_slots', ['quizid' => $quiz->id]) === 8) {
+    if ($quiz && $DB->count_records('quiz_slots', ['quizid' => $quiz->id]) === 9) {
         $cm = get_coursemodule_from_instance('quiz', $quiz->id, $existing->id, false, MUST_EXIST);
         echo json_encode(['courseid' => (int) $existing->id, 'cmid' => (int) $cm->id]), "\n";
         exit(0);
@@ -151,6 +151,22 @@ $gaps = floatai_save('gapselect', $category, 'Boiling point',
     'choices' => [['answer' => '100', 'choicegroup' => 1], ['answer' => '50', 'choicegroup' => 1]],
 ]);
 
+// Random short-answer matching takes its rows from the short-answer questions of the category: the capital question
+// of the quiz and two that are only in the question bank.
+$shortanswer = fn (string $name, string $text, string $answer) => floatai_save('shortanswer', $category, $name, $text, [
+    'usecase' => 0,
+    'answer' => [$answer],
+    'fraction' => ['1.0'],
+    'feedback' => [['text' => '', 'format' => FORMAT_HTML]],
+]);
+$shortanswer('Largest planet', 'Which planet is the largest in the solar system?', 'Jupiter');
+$shortanswer('Gold', 'What is the chemical symbol for gold?', 'Au');
+$randommatch = floatai_save('randomsamatch', $category, 'Random matching',
+    '<p>Match each question with its short answer.</p>', $feedback + [
+    'choose' => 3,
+    'subcats' => 0,
+]);
+
 $quiz = $generator->create_module('quiz', [
     'course' => $course->id,
     'name' => 'FloatAI stand quiz',
@@ -167,6 +183,7 @@ quiz_add_quiz_question($short->id, $quiz, 3);
 quiz_add_quiz_question($incidents->id, $quiz, 4);
 quiz_add_quiz_question($capitals->id, $quiz, 4);
 quiz_add_quiz_question($gaps->id, $quiz, 4);
+quiz_add_quiz_question($randommatch->id, $quiz, 4);
 \mod_quiz\quiz_settings::create($quiz->id)->get_grade_calculator()->recompute_quiz_sumgrades();
 
 echo json_encode(['courseid' => (int) $course->id, 'cmid' => (int) $quiz->cmid]), "\n";

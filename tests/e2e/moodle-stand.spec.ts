@@ -152,7 +152,7 @@ function lastUserContent(): string {
   return typeof content === 'string' ? content : JSON.stringify(content);
 }
 
-// Moodle names each question "question-<usage>-<slot>". The stand quiz has eight slots on four pages.
+// Moodle names each question "question-<usage>-<slot>". The stand quiz has nine slots on four pages.
 const REFERENCE = '.que.ddwtos[id$="-1"]';
 const GROUPS = '.que.ddwtos[id$="-2"]';
 const SINGLE = '.que.multichoice[id$="-3"]';
@@ -161,6 +161,7 @@ const SHORT = '.que.shortanswer[id$="-5"]';
 const INCIDENTS = '.que.match[id$="-6"]';
 const CAPITALS = '.que.match[id$="-7"]';
 const GAPS = '.que.gapselect[id$="-8"]';
+const RANDOM_MATCH = '.que.randomsamatch[id$="-9"]';
 
 /** The quiz page shown, 1-based. Moodle puts `page=N` (0-based) into the URL from the second page on. */
 const currentPage = (): number => Number(new URL(page.url()).searchParams.get('page') ?? '0') + 1;
@@ -482,4 +483,38 @@ test('in click mode a row text asks once, lists keep their clicks, a change whil
   } finally {
     await saveSettings({ answerTrigger: 'selection' });
   }
+});
+
+const SHORT_ANSWERS: Record<string, string> = {
+  'What is the capital of France? Write one word.': 'Paris',
+  'Which planet is the largest in the solar system?': 'Jupiter',
+  'What is the chemical symbol for gold?': 'Au',
+};
+
+test('random short-answer matching renders like matching, a few words of one row are enough, and Moodle keeps the choices', async () => {
+  await goToPage(4);
+  const rows = await shownRows(RANDOM_MATCH);
+  expect(rows.map(({ text }) => text).sort()).toEqual(Object.keys(SHORT_ANSWERS).sort());
+  for (const { options } of rows) expect([...options].sort()).toEqual(['Au', 'Jupiter', 'Paris']);
+  const others = { incidents: await chosenLabels(INCIDENTS), capitals: await chosenLabels(CAPITALS) };
+
+  provider.answer = selectionsFor(rows, (text) => SHORT_ANSWERS[text]!);
+  const before = provider.requests.length;
+  await selectWords(RANDOM_MATCH, 'chemical symbol', 'table.answer');
+  await pressShortcut();
+  await expect.poll(actionTitle, { timeout: 15_000 }).toContain('Списки заполнены на странице');
+  expect(provider.requests).toHaveLength(before + 1);
+  const user = lastUserContent();
+  expect(user).toContain('Match each question with its short answer.');
+  expect(user).toContain('"text":"What is the chemical symbol for gold?"');
+  expect(user).not.toMatch(/Decide whether|Match each country|At sea level/);
+
+  const expected = rows.map(({ text }) => SHORT_ANSWERS[text]!);
+  expect(await chosenLabels(RANDOM_MATCH)).toEqual(expected);
+  expect(await chosenLabels(INCIDENTS)).toEqual(others.incidents);
+  expect(await chosenLabels(CAPITALS)).toEqual(others.capitals);
+
+  await goToPage(3);
+  await goToPage(4);
+  expect(await chosenLabels(RANDOM_MATCH)).toEqual(expected);
 });
