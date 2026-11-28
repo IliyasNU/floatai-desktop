@@ -1,5 +1,7 @@
 <?php
 // Creates the test data of the FloatAI stand: one course, one student, and a quiz with self-written questions.
+// The quiz has four pages: two drag-and-drop questions, three classic questions, then two matching questions and a
+// "Select missing words" question.
 // Runs inside the stand container: php floatai_stand_setup.php <student password>. Prints JSON for the tests.
 define('CLI_SCRIPT', true);
 require(__DIR__ . '/config.php');
@@ -22,12 +24,12 @@ filter_set_global_state('mathjaxloader', TEXTFILTER_DISABLED);
 $existing = $DB->get_record('course', ['shortname' => 'FLOATAI']);
 if ($existing) {
     $quiz = $DB->get_record('quiz', ['course' => $existing->id]);
-    if ($quiz && $DB->count_records('quiz_slots', ['quizid' => $quiz->id]) === 5) {
+    if ($quiz && $DB->count_records('quiz_slots', ['quizid' => $quiz->id]) === 8) {
         $cm = get_coursemodule_from_instance('quiz', $quiz->id, $existing->id, false, MUST_EXIST);
         echo json_encode(['courseid' => (int) $existing->id, 'cmid' => (int) $cm->id]), "\n";
         exit(0);
     }
-    // A run that stopped half way: start again.
+    // A run that stopped half way, or a stand from an older version of this script: start again.
     delete_course($existing, false);
 }
 
@@ -118,6 +120,37 @@ $short = floatai_save('shortanswer', $category, 'Capital', 'What is the capital 
     'feedback' => [['text' => '', 'format' => FORMAT_HTML]],
 ]);
 
+// Matching with a drop-down list in each row: five incidents, two categories that repeat, shuffled for each attempt.
+$incidents = floatai_save('match', $category, 'Safety or security',
+    '<p>Decide whether each incident is a safety issue or a security issue.</p>', $feedback + [
+    'shuffleanswers' => 1,
+    'subquestions' => array_map(fn ($text) => ['text' => "<p>{$text}</p>", 'format' => FORMAT_HTML], [
+        'A forklift tips over in the warehouse.',
+        'A phishing email collects staff passwords.',
+        'A wet floor makes a visitor slip in the lobby.',
+        'Someone copies exam files from an unlocked laptop.',
+        'An overheated battery starts a small fire in the lab.',
+    ]),
+    'subanswers' => ['Safety', 'Security', 'Safety', 'Security', 'Safety'],
+    'noanswers' => 5,
+]);
+
+// A second matching question on the same page, with a choice that matches no row.
+$capitals = floatai_save('match', $category, 'Capitals',
+    '<p>Match each country with its capital.</p>', $feedback + [
+    'shuffleanswers' => 1,
+    'subquestions' => array_map(fn ($text) => ['text' => $text, 'format' => FORMAT_HTML], ['France', 'Italy', 'Japan', '']),
+    'subanswers' => ['Paris', 'Rome', 'Tokyo', 'Berlin'],
+    'noanswers' => 4,
+]);
+
+// Drop-down lists inside the text: another question type that FloatAI does not fill.
+$gaps = floatai_save('gapselect', $category, 'Boiling point',
+    '<p>At sea level, water boils at [[1]] degrees Celsius.</p>', $feedback + [
+    'shuffleanswers' => 0,
+    'choices' => [['answer' => '100', 'choicegroup' => 1], ['answer' => '50', 'choicegroup' => 1]],
+]);
+
 $quiz = $generator->create_module('quiz', [
     'course' => $course->id,
     'name' => 'FloatAI stand quiz',
@@ -131,6 +164,9 @@ quiz_add_quiz_question($groups->id, $quiz, 2);
 quiz_add_quiz_question($single->id, $quiz, 3);
 quiz_add_quiz_question($multiple->id, $quiz, 3);
 quiz_add_quiz_question($short->id, $quiz, 3);
+quiz_add_quiz_question($incidents->id, $quiz, 4);
+quiz_add_quiz_question($capitals->id, $quiz, 4);
+quiz_add_quiz_question($gaps->id, $quiz, 4);
 \mod_quiz\quiz_settings::create($quiz->id)->get_grade_calculator()->recompute_quiz_sumgrades();
 
 echo json_encode(['courseid' => (int) $course->id, 'cmid' => (int) $quiz->cmid]), "\n";

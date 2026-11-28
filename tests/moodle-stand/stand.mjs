@@ -1,6 +1,7 @@
 // Starts, fills, and resets the local Moodle used by tests/e2e/moodle-stand.spec.ts.
 //   node tests/moodle-stand/stand.mjs up --moodle <Moodle 4.5 source folder>
 //   node tests/moodle-stand/stand.mjs reset
+//   node tests/moodle-stand/stand.mjs info    (creates the course and quiz if needed, prints their IDs as JSON)
 //   node tests/moodle-stand/stand.mjs down
 // The Moodle source is not part of this repository. Get it with:
 //   git clone --depth 1 --branch MOODLE_405_STABLE https://github.com/moodle/moodle.git
@@ -18,6 +19,14 @@ function docker(args, options = {}) {
 }
 
 const php = (args, options) => docker(['exec', '-T', '-u', 'www-data', 'web', 'php', ...args], options);
+
+/** Copies the current setup and reset scripts into the stand, so a changed script takes effect without reinstalling. */
+function copyScripts() {
+  for (const [file, target] of [['setup.php', 'floatai_stand_setup.php'], ['reset.php', 'floatai_stand_reset.php']]) {
+    docker(['cp', path.join(here, file), `web:/var/www/html/${target}`], { capture: true });
+  }
+  docker(['exec', '-T', 'web', 'chown', 'www-data:www-data', '/var/www/html/floatai_stand_setup.php', '/var/www/html/floatai_stand_reset.php'], { capture: true });
+}
 
 function installed() {
   try {
@@ -61,9 +70,7 @@ async function up() {
       '--summary=Local test site', '--adminuser=admin', `--adminpass=${stand.adminPassword}`, '--adminemail=admin@example.invalid']);
     docker(['exec', '-T', 'web', 'touch', '/var/www/moodledata/floatai-installed']);
   } else {
-    for (const [file, target] of [['setup.php', 'floatai_stand_setup.php'], ['reset.php', 'floatai_stand_reset.php']]) {
-      docker(['cp', path.join(here, file), `web:/var/www/html/${target}`]);
-    }
+    copyScripts();
   }
   const out = php(['floatai_stand_setup.php', stand.password], { capture: true });
   console.log(out.trim());
@@ -71,9 +78,14 @@ async function up() {
 
 const command = process.argv[2];
 if (command === 'up') await up();
-else if (command === 'reset') php(['floatai_stand_reset.php']);
-else if (command === 'down') docker(['down']);
-else if (command === 'info') console.log(php(['floatai_stand_setup.php', stand.password], { capture: true }).trim());
+else if (command === 'reset') {
+  copyScripts();
+  php(['floatai_stand_reset.php']);
+} else if (command === 'down') docker(['down']);
+else if (command === 'info') {
+  copyScripts();
+  console.log(php(['floatai_stand_setup.php', stand.password], { capture: true }).trim());
+}
 else {
   console.error('Usage: node tests/moodle-stand/stand.mjs up|reset|down|info');
   process.exit(1);

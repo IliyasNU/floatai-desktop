@@ -19,6 +19,7 @@ let sw: Worker;
 let provider: MockProvider;
 let page: Page;
 let extensionId = '';
+let quizId = 0;
 
 async function standUp(): Promise<boolean> {
   try {
@@ -32,8 +33,11 @@ test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
   test.skip(!(await standUp()), 'The local Moodle stand is not running');
-  // A fresh attempt every run.
-  execFileSync('node', [path.resolve('tests/moodle-stand/stand.mjs'), 'reset'], { stdio: 'pipe' });
+  // Creates the quiz if this version of the setup script has not yet, then starts a fresh attempt every run.
+  const script = path.resolve('tests/moodle-stand/stand.mjs');
+  const info = execFileSync('node', [script, 'info'], { encoding: 'utf8' }).trim().split('\n').at(-1) ?? '';
+  quizId = (JSON.parse(info) as { cmid: number }).cmid;
+  execFileSync('node', [script, 'reset'], { stdio: 'pipe' });
   provider = await startMockProvider();
   context = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), 'floatai-moodle-')), {
     channel: 'chromium',
@@ -62,7 +66,7 @@ test.beforeAll(async () => {
   await page.fill('#password', stand.password);
   await expect(page.locator('#password')).toHaveValue(stand.password);
   await Promise.all([page.waitForURL((url) => !url.pathname.startsWith('/login/')), page.click('#loginbtn')]);
-  await page.goto(`${stand.url}/mod/quiz/view.php?id=1`);
+  await page.goto(`${stand.url}/mod/quiz/view.php?id=${quizId}`);
   await page.locator('button:has-text("Attempt quiz"), button:has-text("Continue your attempt"), button:has-text("Re-attempt quiz")').first().click();
   const confirm = page.locator('#id_submitbutton');
   if (await confirm.isVisible().catch(() => false)) await confirm.click();
@@ -113,10 +117,10 @@ async function openChat(): Promise<void> {
   await expect(page.locator('.fa-window')).toBeVisible();
 }
 
-/** Selects a few words of the question text, as a user does in selection mode. */
-async function selectWords(question: string, words: string): Promise<void> {
-  await page.evaluate(({ question, words }) => {
-    const qtext = document.querySelector(`${question} .qtext`)!;
+/** Selects a few words of the question text (or of another part of the question), as a user does in selection mode. */
+async function selectWords(question: string, words: string, part = '.qtext'): Promise<void> {
+  await page.evaluate(({ question, words, part }) => {
+    const qtext = document.querySelector(`${question} ${part}`)!;
     const walker = document.createTreeWalker(qtext, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
       const start = node.data.indexOf(words);
@@ -129,7 +133,7 @@ async function selectWords(question: string, words: string): Promise<void> {
       return;
     }
     throw new Error(`Text not found: ${words}`);
-  }, { question, words });
+  }, { question, words, part });
 }
 
 const placeValues = (question: string): Promise<string[]> =>
@@ -148,20 +152,23 @@ function lastUserContent(): string {
   return typeof content === 'string' ? content : JSON.stringify(content);
 }
 
-// Moodle names each question "question-<usage>-<slot>". The stand quiz has five slots.
+// Moodle names each question "question-<usage>-<slot>". The stand quiz has eight slots on four pages.
 const REFERENCE = '.que.ddwtos[id$="-1"]';
 const GROUPS = '.que.ddwtos[id$="-2"]';
 const SINGLE = '.que.multichoice[id$="-3"]';
 const MULTIPLE = '.que.multichoice[id$="-4"]';
 const SHORT = '.que.shortanswer[id$="-5"]';
+const INCIDENTS = '.que.match[id$="-6"]';
+const CAPITALS = '.que.match[id$="-7"]';
+const GAPS = '.que.gapselect[id$="-8"]';
 
 /** The quiz page shown, 1-based. Moodle puts `page=N` (0-based) into the URL from the second page on. */
 const currentPage = (): number => Number(new URL(page.url()).searchParams.get('page') ?? '0') + 1;
 
 /**
  * Moves with Moodle's own "Next page" and "Previous page" buttons, as a student does. Each move submits the attempt form,
- * so Moodle saves the answers of the page it leaves. FloatAI itself never navigates. The stand quiz has three pages,
- * so "Next page" never becomes "Finish attempt" here.
+ * so Moodle saves the answers of the page it leaves. FloatAI itself never navigates. The tests never move forward from
+ * the last page, where "Next page" becomes "Finish attempt".
  */
 async function goToPage(number: number): Promise<void> {
   while (currentPage() !== number) {
@@ -322,4 +329,157 @@ test('single choice, multiple choice and a text box still work on real Moodle ma
   await expect(single.locator('input[type="radio"]').first()).toBeChecked();
   await expect(multiple.locator('input[type="checkbox"]').nth(2)).toBeChecked();
   await expect(short.locator('input[type="text"]')).toHaveValue('Paris');
+});
+
+// ——— Matching questions with a drop-down list in each row ———
+
+const INCIDENT_CATEGORIES: Record<string, string> = {
+  'A forklift tips over in the warehouse.': 'Safety',
+  'A phishing email collects staff passwords.': 'Security',
+  'A wet floor makes a visitor slip in the lobby.': 'Safety',
+  'Someone copies exam files from an unlocked laptop.': 'Security',
+  'An overheated battery starts a small fire in the lab.': 'Safety',
+};
+const CAPITAL_OF: Record<string, string> = { France: 'Paris', Italy: 'Rome', Japan: 'Tokyo' };
+
+type ShownRow = { text: string; options: string[]; chosen: string };
+
+/** The rows of a matching question as the student sees them: row text, the labels of its list, and the chosen label. */
+const shownRows = (question: string): Promise<ShownRow[]> => page.locator(`${question} table.answer tr`).evaluateAll((rows) => rows.map((row) => {
+  const select = row.querySelector('select')!;
+  return {
+    text: (row.querySelector('td.text')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+    options: Array.from(select.options).slice(1).map((option) => option.text.trim()),
+    chosen: select.selectedIndex > 0 ? select.options[select.selectedIndex]!.text.trim() : '',
+  };
+}));
+
+/**
+ * The reply a correct model gives: FloatAI numbers rows R1… in page order and options O1… in the order they first
+ * appear in the lists. Moodle shuffles both for each attempt, so the test reads them from the page.
+ */
+function selectionsFor(rows: ShownRow[], answer: (text: string) => string, skip: string[] = []): string {
+  const ids = new Map<string, string>();
+  for (const { options } of rows) for (const label of options) if (!ids.has(label)) ids.set(label, `O${ids.size + 1}`);
+  const selections = rows.flatMap(({ text }, index) => (skip.includes(text) ? [] : [{ rowId: `R${index + 1}`, optionId: ids.get(answer(text))! }]));
+  return JSON.stringify({ selections });
+}
+
+const chosenLabels = async (question: string): Promise<string[]> => (await shownRows(question)).map(({ chosen }) => chosen);
+
+test('a matching question is filled from a few words of its condition, and Moodle keeps the choices after leaving the page', async () => {
+  await goToPage(4);
+  const rows = await shownRows(INCIDENTS);
+  expect(rows.map(({ text }) => text).sort()).toEqual(Object.keys(INCIDENT_CATEGORIES).sort());
+  for (const { options } of rows) expect([...options].sort()).toEqual(['Safety', 'Security']);
+  // The student has already answered one row. FloatAI keeps it, even though it is wrong.
+  const own = 'A wet floor makes a visitor slip in the lobby.';
+  const ownIndex = rows.findIndex(({ text }) => text === own);
+  await page.locator(`${INCIDENTS} select`).nth(ownIndex).selectOption({ label: 'Security' });
+  const capitalsBefore = await chosenLabels(CAPITALS);
+
+  provider.answer = selectionsFor(rows, (text) => INCIDENT_CATEGORIES[text]!, [own]);
+  const before = provider.requests.length;
+  await selectWords(INCIDENTS, 'safety issue');
+  await pressShortcut();
+  await expect.poll(actionTitle, { timeout: 15_000 }).toContain('Списки заполнены на странице');
+  expect(provider.requests).toHaveLength(before + 1);
+
+  const user = lastUserContent();
+  expect(user).toContain('Decide whether each incident is a safety issue or a security issue.');
+  expect(user).toContain('Строки и варианты (JSON):');
+  expect(user).toContain('"text":"A forklift tips over in the warehouse."');
+  expect(user).toMatch(new RegExp(`\\{"id":"R${ownIndex + 1}","text":"${own}","options":\\["O\\d","O\\d"\\],"filled":"O\\d"\\}`));
+  expect(user).toContain('{"selections":[{"rowId":"R1","optionId":"O2"}');
+  expect(user).not.toMatch(/sesskey|Flag question|Marked out of|Not yet answered|Answer 1|Choose\.\.\.|Match each country|Paris|At sea level|Finish attempt|Quiz navigation/);
+
+  const expected = rows.map(({ text }) => (text === own ? 'Security' : INCIDENT_CATEGORIES[text]!));
+  expect(await chosenLabels(INCIDENTS)).toEqual(expected);
+  expect(await chosenLabels(CAPITALS)).toEqual(capitalsBefore);
+  expect(page.url()).toContain('attempt.php');
+  expect(currentPage()).toBe(4);
+  await expect(page.locator('.fa-window, .fa-mini')).toHaveCount(0);
+
+  // The chat shows each row with the chosen category, not the internal IDs.
+  await openChat();
+  const answer = page.locator('.fa-answer').last();
+  await expect(answer).toContainText('Строка → выбранный вариант.');
+  await expect(answer).toContainText('A forklift tips over in the warehouse. → Safety');
+  await expect(answer).toContainText('A phishing email collects staff passwords. → Security');
+  await expect(answer.locator('.fa-plain')).not.toContainText(own);
+  await expect(answer.locator('.fa-plain')).not.toContainText(/\b[RO]\d\b/);
+
+  // Moodle renders the saved choices on the server after the student leaves the page and comes back.
+  await goToPage(3);
+  await goToPage(4);
+  expect(await chosenLabels(INCIDENTS)).toEqual(expected);
+});
+
+test('in click mode a row text asks once, lists keep their clicks, a change while waiting wins, and a bad reply changes nothing', async () => {
+  await saveSettings({ answerTrigger: 'click' });
+  try {
+    await goToPage(4);
+    // The page came from "Next page" in selection mode, so FloatAI is not on it yet. The shortcut without a selection loads it.
+    await page.evaluate(() => document.getSelection()?.removeAllRanges());
+    await pressShortcut();
+    await expect.poll(actionTitle, { timeout: 15_000 }).toContain('Режим «По клику»: нажмите на текст вопроса');
+    const incidents = await chosenLabels(INCIDENTS);
+    const rows = await shownRows(CAPITALS);
+    const lists = page.locator(`${CAPITALS} select`);
+    const before = provider.requests.length;
+
+    // Opening a list and clicking next to it send nothing. Another question type with lists is named, and nothing is sent.
+    await lists.first().click();
+    await page.keyboard.press('Escape');
+    await page.locator(`${CAPITALS} td.control`).first().click({ position: { x: 2, y: 2 } });
+    await page.locator(`${GAPS} .qtext p`).click({ position: { x: 4, y: 6 } });
+    await expect.poll(actionTitle, { timeout: 15_000 }).toContain('FloatAI не заполняет вопросы типа «Выбор пропущенных слов»');
+    await page.waitForTimeout(1200);
+    expect(provider.requests).toHaveLength(before);
+    expect(await chosenLabels(CAPITALS)).toEqual(['', '', '']);
+
+    // The student picks an option while the model works and takes it back: the reply is not applied.
+    provider.answer = selectionsFor(rows, (text) => CAPITAL_OF[text]!);
+    provider.delayMs = 2500;
+    try {
+      await page.locator(`${CAPITALS} td.text`).first().click({ position: { x: 4, y: 6 } });
+      await expect.poll(() => provider.requests.length, { timeout: 5000 }).toBe(before + 1);
+      await lists.nth(1).selectOption({ label: 'Rome' });
+      await lists.nth(1).selectOption({ index: 0 });
+      await expect.poll(actionTitle, { timeout: 15_000 }).toContain('Ответ изменён вручную');
+    } finally {
+      provider.delayMs = 0;
+    }
+    expect(await chosenLabels(CAPITALS)).toEqual(['', '', '']);
+
+    // A reply that names an option the row does not have changes nothing, and the chat says why.
+    provider.answer = JSON.stringify({ selections: [{ rowId: 'R1', optionId: 'O9' }, { rowId: 'R2', optionId: 'O1' }, { rowId: 'R3', optionId: 'O1' }] });
+    await page.locator(`${CAPITALS} .qtext p`).click({ position: { x: 4, y: 6 } });
+    await expect.poll(actionTitle, { timeout: 15_000 }).toContain('Модель указала несуществующий вариант');
+    expect(provider.requests).toHaveLength(before + 2);
+    expect(await chosenLabels(CAPITALS)).toEqual(['', '', '']);
+    await openChat();
+    const answer = page.locator('.fa-answer').last();
+    await expect(answer).toContainText('варианта O9 нет в списке строки R1');
+    await answer.locator('summary', { hasText: 'Исходный ответ модели' }).click();
+    await expect(answer.locator('.fa-raw__text')).toHaveText(provider.answer);
+    await page.waitForTimeout(800);
+    expect(provider.requests).toHaveLength(before + 2);
+
+    // An explicit retry fills the question.
+    provider.answer = selectionsFor(rows, (text) => CAPITAL_OF[text]!);
+    await answer.getByRole('button', { name: 'Повторить запрос' }).click();
+    await expect.poll(actionTitle, { timeout: 15_000 }).toContain('Списки заполнены на странице');
+    expect(provider.requests).toHaveLength(before + 3);
+    const capitals = rows.map(({ text }) => CAPITAL_OF[text]!);
+    expect(await chosenLabels(CAPITALS)).toEqual(capitals);
+    expect(await chosenLabels(INCIDENTS)).toEqual(incidents);
+
+    await goToPage(3);
+    await goToPage(4);
+    expect(await chosenLabels(CAPITALS)).toEqual(capitals);
+    expect(await chosenLabels(INCIDENTS)).toEqual(incidents);
+  } finally {
+    await saveSettings({ answerTrigger: 'selection' });
+  }
 });
