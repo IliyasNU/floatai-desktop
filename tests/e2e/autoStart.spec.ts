@@ -20,7 +20,10 @@ test('automatic click mode works in new tabs and after a browser restart without
     const id = new URL(worker.url()).host;
     const options = await browser.newPage();
     await options.goto(`chrome-extension://${id}/options.html`);
-    // Declining Chrome's prompt must not silently enable the setting.
+    const defaults = await options.evaluate(async () => chrome.runtime.sendMessage({ type: 'OPT_GET' }));
+    expect(defaults.view.settings).toMatchObject({ autoStart: true, answerTrigger: 'click' });
+    // A user who turned auto-start off can decline a subsequent permission request.
+    await options.evaluate(async () => chrome.runtime.sendMessage({ type: 'OPT_SAVE_SETTINGS', settings: { autoStart: false } }));
     await options.evaluate(() => { chrome.permissions.request = async () => false; });
     await options.getByRole('button', { name: 'Включить автозапуск и режим «По клику»', exact: true }).click();
     await expect(options.getByRole('alert')).toContainText('Автозапуск не включён');

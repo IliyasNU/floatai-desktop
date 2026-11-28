@@ -87,7 +87,7 @@ export function AutoStartSection({ settings, onResult }: Props) {
         Сам запуск ничего не отправляет в API: вопрос отправляется после вашего клика.
         Исключённые сайты и служебные страницы пропускаются. Для ответов нужен сохранённый ключ API.
       </p>
-      <p role="status">{enabled ? 'Автозапуск включён · режим «По клику»' : 'Автозапуск выключен или нет доступа к сайтам'}</p>
+      <p role="status">{enabled ? 'Автозапуск включён · режим «По клику»' : settings.autoStart && !allowed ? 'Для автозапуска разрешите доступ к HTTPS-сайтам' : 'Автозапуск выключен'}</p>
       {error && <p role="alert">{error}</p>}
       <button type="button" className={`${styles.btn} ${styles.primary}`} disabled={busy || enabled} onClick={() => void enable()}>
         Включить автозапуск и режим «По клику»

@@ -48,24 +48,29 @@ describe('настройки', () => {
       exclusions: ['bank.example.com'],
     };
 
-    it('defaults to the shortcut on a selection', () => {
-      expect(defaultSettings('ru').answerTrigger).toBe('selection');
+    it('defaults to click and automatic startup', () => {
+      expect(defaultSettings('ru')).toMatchObject({ answerTrigger: 'click', autoStart: true });
     });
 
-    it('reads settings from an earlier version as selection and keeps every saved value', async () => {
+    it('reads settings from an earlier version with the new defaults and keeps every saved value', async () => {
       const kv = createMemoryKV({ settings: saved });
-      expect(await getSettings(kv)).toEqual({ ...saved, answerTrigger: 'selection', courseContext: '', autoStart: false, answerPolicy: 'best_effort', diagnostics: false });
+      expect(await getSettings(kv)).toEqual({ ...saved, answerTrigger: 'click', courseContext: '', autoStart: true, answerPolicy: 'best_effort', diagnostics: false });
     });
 
-    it.each([['hover'], [42], [null], ['']])('reads an unknown trigger %j as selection', async (answerTrigger) => {
+    it.each([['hover'], [42], [null], ['']])('reads an unknown trigger %j as click', async (answerTrigger) => {
       const kv = createMemoryKV({ settings: { ...saved, answerTrigger } });
-      expect((await getSettings(kv)).answerTrigger).toBe('selection');
+      expect((await getSettings(kv)).answerTrigger).toBe('click');
+    });
+
+    it('preserves an explicit disabled auto-start and selection mode', async () => {
+      const kv = createMemoryKV({ settings: { ...saved, answerTrigger: 'selection', autoStart: false } });
+      expect(await getSettings(kv)).toMatchObject({ answerTrigger: 'selection', autoStart: false });
     });
 
     it('saves click without dropping the other settings', async () => {
       const kv = createMemoryKV({ settings: saved, ui: { opacity: 80, geometry: null } });
       await saveSettings({ answerTrigger: 'click' }, kv);
-      expect(await getSettings(kv)).toEqual({ ...saved, answerTrigger: 'click', courseContext: '', autoStart: false, answerPolicy: 'best_effort', diagnostics: false });
+      expect(await getSettings(kv)).toEqual({ ...saved, answerTrigger: 'click', courseContext: '', autoStart: true, answerPolicy: 'best_effort', diagnostics: false });
       expect(await getUiPrefs(kv)).toEqual({ opacity: 80, geometry: null });
     });
 

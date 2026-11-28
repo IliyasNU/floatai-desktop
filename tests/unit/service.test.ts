@@ -163,7 +163,7 @@ describe('worker: путь запроса', () => {
   });
 
   it('sends a changed answer trigger to open windows with the other preferences intact', async () => {
-    await saveSettings({ template: 'summary', maxSelectionChars: 3000 });
+    await saveSettings({ template: 'summary', maxSelectionChars: 3000, answerTrigger: 'selection' });
     const geometry = { ax: 'l' as const, ay: 't' as const, dx: 24, dy: 24, width: 420, height: 500 };
     await saveUiPrefs({ opacity: 80, geometry });
     const conn = newConn();
@@ -179,10 +179,11 @@ describe('worker: путь запроса', () => {
     await handleOptions({ type: 'OPT_SAVE_SETTINGS', settings: { autoDelayMs: 500 } });
     expect(lastState(conn.events).prefs.answerTrigger).toBe('click');
     await handleOptions({ type: 'OPT_RESET' });
-    expect(lastState(conn.events).prefs.answerTrigger).toBe('selection');
+    expect(lastState(conn.events).prefs.answerTrigger).toBe('click');
   });
 
   it('refuses a click request when click mode is off and tells the page the current mode', async () => {
+    await saveSettings({ answerTrigger: 'selection' });
     const conn = newConn();
     const click = { ...quote('Which planet is red?'), template: 'custom' as const, choiceHint: 'question' as const, trigger: 'click' as const };
     await submitQuote(conn, click);
