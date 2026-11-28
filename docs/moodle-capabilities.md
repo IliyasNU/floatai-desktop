@@ -6,12 +6,12 @@ This file records what FloatAI does for each Moodle quiz question type, and the 
 
 | Item | Value |
 | --- | --- |
-| FloatAI | 0.3.2 |
+| FloatAI | 0.4.0 |
 | Moodle | 4.5.16+ (Build: 20261124), branch 405, source commit `b6b90b5d19ece6023872a652a457d110ae032f6c` |
 | Theme | Boost (default) |
 | Behaviour | Deferred feedback |
 | Stand | `tests/moodle-stand/` (Docker, `http://localhost:8765`), self-made questions only |
-| Browser | Chromium 1255 from Playwright, mock model provider |
+| Browser | Chromium 159.0.8154.6 (Playwright build 1255), mock model provider |
 
 "Both modes" means the answer shortcut on a selection (**По выделению**) and a click on the question text (**По клику**). "Saved" means the stand test went to another quiz page with Moodle's own buttons, came back, and found the answer rendered by the server.
 
@@ -106,3 +106,8 @@ Change this file in the same commit as `src/content/moodleTypes.ts`. Move a row 
 The Tiny adapter follows the installed Moodle `lib/editor/tiny/amd/src/editor.js` blur handler, which calls `editor.save()`. It changes only the same-origin editable body with text nodes and verifies the normal submitted textarea afterwards. It does not call editor code across worlds or write hidden fields. An unsupported save contract reports an unconfirmed visible draft. The supported baseline is Tiny 7.3.0 on the Moodle build above, not every editor version. [Moodle essay documentation](https://docs.moodle.org/405/en/Essay_question_type) describes response formats and response templates.
 
 Native visible MathML has a bounded structure reader (2,000 nodes, depth 64), guided by the [MathML Core structure](https://w3c.github.io/mathml-core/). DOM regressions cover fractions, powers, roots, indices, fences, matrix rows and excluded annotations/phantoms. A native fraction is checked through the real stand and saved. This does not certify arbitrary MathJax renderers. Visible SVG/canvas, MathJax, audio/video, object/embed and iframe condition content refuses automatic question requests before the API call, in both trigger modes. Shared loaded-image behavior is unchanged. CSS background media, audio transcription and remote attachments remain outside the supported pipeline.
+
+
+## Release 0.4.0 validation
+
+On 2026-11-28, `npm run check` passed (types, lint, 373 unit/DOM tests and production build). The final full Playwright run passed **83/83** tests with no skips, including **30/30** on the real local Moodle stand. It uses a mock API provider; this proves extraction, routing, browser interactions and native persistence, not model answer accuracy. The reusable stand has 46 slots on 21 pages. Its native MathML question has a separate bank category so it cannot change the random matching benchmark. Phase 7 remains deferred to 1.0.0.
