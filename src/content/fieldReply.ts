@@ -196,6 +196,8 @@ export type QuestionTarget =
   | { kind: 'gapselect' }
   | { kind: 'cloze' }
   | { kind: 'ordering' }
+  | { kind: 'imageDrop' }
+  | { kind: 'markers' }
   | { kind: 'error'; message: string };
 
 /**
@@ -216,6 +218,8 @@ export function questionTarget(question: Element): QuestionTarget {
   if (type.route === 'gapselect') return { kind: 'gapselect' };
   if (type.route === 'cloze') return { kind: 'cloze' };
   if (type.route === 'ordering') return { kind: 'ordering' };
+  if (type.route === 'imageDrop') return { kind: 'imageDrop' };
+  if (type.route === 'markers') return { kind: 'markers' };
   // A numerical or calculated question with a separate unit never falls back to the box alone.
   if (type.route === 'number' && question.querySelector(UNIT_CONTROLS)) return { kind: 'unit' };
   if (type.route !== 'generic' && type.route !== 'number') return { kind: 'unsupported' };

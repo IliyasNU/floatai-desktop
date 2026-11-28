@@ -19,6 +19,8 @@ import { BEHAVIOUR_CONTROLS } from './moodleTypes';
 import { applyGapSelect, readGapSelect, type GapSelectQuestion } from './gapSelect';
 import { applyCloze, readCloze, type ClozeQuestion } from './cloze';
 import { applyOrdering, readOrdering, watchOrderingEdits, type OrderingQuestion } from './ordering';
+import { applyImageDrop, readImageDrop, type ImageDropQuestion } from './imageDrop';
+import { applyMarkers, readMarkers, type MarkerQuestion } from './markers';
 import { applyNumberUnit, readNumberUnit, type NumberUnitQuestion } from './numberUnit';
 import { PortClient } from './port';
 import { PlainClickWatcher } from './questionClick';
@@ -114,10 +116,12 @@ type PageRequest = {
   id: string;
   timer: ReturnType<typeof setTimeout>;
   accepted: boolean;
-  target: FieldTarget | HighlightTarget | ChoiceTarget | MatchTarget | SelectTarget | UnitTarget | GapTarget | ClozeTarget | OrderingTarget;
+  target: FieldTarget | HighlightTarget | ChoiceTarget | MatchTarget | SelectTarget | UnitTarget | GapTarget | ClozeTarget | OrderingTarget | ImageTarget | MarkerTarget;
 };
 type ClozeTarget = { kind: 'cloze'; url: string; cloze: ClozeQuestion; changed: AbortController };
 type OrderingTarget = { kind: 'ordering'; url: string; ordering: OrderingQuestion; changed: AbortController };
+type ImageTarget = { kind: 'imageDrop'; url: string; dd: ImageDropQuestion; changed: AbortController };
+type MarkerTarget = { kind: 'markers'; url: string; markers: MarkerQuestion; changed: AbortController };
 
 /** How many failed questions keep a «Повторить запрос» button. */
 const RETRY_MAX = 10;
@@ -541,6 +545,8 @@ export class Controller {
     else if (target.kind === 'gapselect') this.submitQuestionGaps(question, limit, trigger);
     else if (target.kind === 'cloze') this.submitQuestionCloze(question, limit, trigger);
     else if (target.kind === 'ordering') this.submitQuestionOrdering(question, limit, trigger);
+    else if (target.kind === 'imageDrop') this.submitQuestionImage(question, limit, trigger);
+    else if (target.kind === 'markers') this.submitQuestionMarkers(question, limit, trigger);
     else this.submitQuestionChoice(question, limit, trigger);
     return true;
   }
@@ -626,6 +632,36 @@ export class Controller {
     this.startPageRequest(target, numberUnit.text, numberUnit.hiddenExcluded, encoded.data.length ? encoded.data : undefined, trigger);
   }
 
+  private submitQuestionMarkers(question: Element, limit: number, trigger: AnswerTrigger): void {
+    const markers = readMarkers(question, this.host);
+    if ('error' in markers) return this.reportChoiceStatus(markers.error);
+    if (Array.from(markers.text).length > limit) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
+    const encoded = encodeSelectedImages(markers.images, 'question');
+    if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
+    const changed = new AbortController();
+    const touched = (e: Event): void => { if (e.isTrusted && e.target instanceof Element && e.target.closest('.marker')) changed.abort(); };
+    for (const type of ['pointerdown', 'keydown', 'touchstart']) question.addEventListener(type, touched, { capture: true, passive: true, signal: changed.signal });
+    this.clearSelection();
+    this.startPageRequest({ kind: 'markers', url: location.href, markers, changed }, markers.text, markers.hiddenExcluded,
+      encoded.data.length ? encoded.data : undefined, trigger);
+  }
+
+  private submitQuestionImage(question: Element, limit: number, trigger: AnswerTrigger): void {
+    const dd = readImageDrop(question, this.host);
+    if ('error' in dd) return this.reportChoiceStatus(dd.error);
+    if (Array.from(dd.text).length > limit) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
+    const encoded = encodeSelectedImages(dd.images, 'question');
+    if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
+    const changed = new AbortController();
+    const touched = (e: Event): void => {
+      if (e.isTrusted && e.target instanceof Element && e.target.closest('.draghome,.dropzone')) changed.abort();
+    };
+    for (const type of ['pointerdown', 'keydown', 'touchstart']) question.addEventListener(type, touched, { capture: true, passive: true, signal: changed.signal });
+    this.clearSelection();
+    this.startPageRequest({ kind: 'imageDrop', url: location.href, dd, changed }, dd.text, dd.hiddenExcluded,
+      encoded.data.length ? encoded.data : undefined, trigger);
+  }
+
   private submitQuestionMatch(question: Element, limit: number, trigger: AnswerTrigger): void {
     const dd = readDdwtos(question, this.host);
     if ('error' in dd) return this.reportChoiceStatus(dd.error);
@@ -689,12 +725,13 @@ export class Controller {
     this.awaitingAck = true;
     const action = target.kind === 'field'
       ? { fieldReply: target.groups.length ? 'mixed' as const : true as const, fieldAnswer: target.answer }
-      : target.kind === 'match' ? { choiceHint: 'match' as const }
+      : target.kind === 'match' || target.kind === 'imageDrop' ? { choiceHint: 'match' as const }
       : target.kind === 'select' ? { choiceHint: 'select' as const }
       : target.kind === 'unit' ? { choiceHint: 'unit' as const }
       : target.kind === 'gapselect' ? { choiceHint: 'gapselect' as const }
       : target.kind === 'cloze' ? { choiceHint: 'cloze' as const }
       : target.kind === 'ordering' ? { choiceHint: 'ordering' as const }
+      : target.kind === 'markers' ? { choiceHint: 'markers' as const }
       : { choiceHint: target.kind === 'choice' ? (target.choice.multiple ? 'multiple' as const : 'question' as const) : true as const };
     // The worker refuses a click request if click mode is off in settings by now.
     const via = trigger === 'click' ? { trigger: 'click' as const } : {};
@@ -713,7 +750,7 @@ export class Controller {
       const { target } = this.pageRequest;
       if (target.kind === 'field') target.edited.abort();
       else if (target.kind === 'choice' || target.kind === 'match' || target.kind === 'select' || target.kind === 'unit' ||
-        target.kind === 'gapselect' || target.kind === 'cloze' || target.kind === 'ordering') target.changed.abort();
+        target.kind === 'gapselect' || target.kind === 'cloze' || target.kind === 'ordering' || target.kind === 'imageDrop' || target.kind === 'markers') target.changed.abort();
     }
     this.pageRequest = null;
     this.pendingHighlight = null;
@@ -725,12 +762,13 @@ export class Controller {
     this.resetPageRequest();
     if (target?.kind === 'highlight') this.reportChoiceStatus('Не удалось обработать вариант. Проверьте историю FloatAI');
     else if (target?.kind === 'choice') this.reportChoiceStatus(`Вариант не отмечен: ${message}`.slice(0, 160));
-    else if (target?.kind === 'match') this.reportChoiceStatus(`Элементы не расставлены: ${message}`.slice(0, 160));
+    else if (target?.kind === 'match' || target?.kind === 'imageDrop') this.reportChoiceStatus(`Элементы не расставлены: ${message}`.slice(0, 160));
     else if (target?.kind === 'select') this.reportChoiceStatus(`Списки не заполнены: ${message}`.slice(0, 160));
     else if (target?.kind === 'unit') this.reportChoiceStatus(`Ответ не вставлен: ${message}`.slice(0, 160));
     else if (target?.kind === 'gapselect') this.reportChoiceStatus(`Пропуски не заполнены: ${message}`.slice(0, 160));
     else if (target?.kind === 'cloze') this.reportChoiceStatus(`Cloze не заполнен: ${message}`.slice(0, 160));
     else if (target?.kind === 'ordering') this.reportChoiceStatus(`Порядок не изменён: ${message}`.slice(0, 160));
+    else if (target?.kind === 'markers') this.reportChoiceStatus(`Маркеры не размещены: ${message}`.slice(0, 160));
     else if (target?.source === 'command') this.reportChoiceStatus(`Ответ не вставлен: ${message}`.slice(0, 160));
     else this.toast(message, true);
   }
@@ -738,12 +776,13 @@ export class Controller {
   /** The Moodle question of a page action, if it has one. */
   private static questionOf(target: PageRequest['target']): Element | null {
     if (target.kind === 'choice') return target.choice.question;
-    if (target.kind === 'match') return target.dd.question;
+    if (target.kind === 'match' || target.kind === 'imageDrop') return target.dd.question;
     if (target.kind === 'select') return target.lists.question;
     if (target.kind === 'unit') return target.numberUnit.question;
     if (target.kind === 'gapselect') return target.gaps.question;
     if (target.kind === 'cloze') return target.cloze.question;
     if (target.kind === 'ordering') return target.ordering.question;
+    if (target.kind === 'markers') return target.markers.question;
     if (target.kind === 'field') return target.question;
     return null;
   }
@@ -812,7 +851,7 @@ export class Controller {
       this.applyQuestionChoice(target, turn, canApply);
       return;
     }
-    if (target.kind === 'match') {
+    if (target.kind === 'match' || target.kind === 'imageDrop') {
       this.applyQuestionMatch(target, turn, canApply);
       return;
     }
@@ -822,6 +861,27 @@ export class Controller {
     }
     if (target.kind === 'gapselect') {
       this.applyQuestionGaps(target, turn, canApply);
+      return;
+    }
+    if (target.kind === 'markers') {
+      const wasChanged = target.changed.signal.aborted;
+      this.resetPageRequest();
+      const reply = readQuestionReply(turn);
+      if (!reply?.ok || reply.value.kind !== 'markers') {
+        if (canApply && !wasChanged) this.offerRetry(turn.turnId, target.markers.question);
+        this.reportChoiceStatus(`${problemTitle(reply && !reply.ok ? reply.problem : 'bad_format')}. Ответ — в чате FloatAI`);
+      } else if (!canApply || wasChanged) {
+        this.reportChoiceStatus(`${!canApply ? 'Вкладка неактивна' : 'Маркеры изменены вручную'}. Ответ — в чате FloatAI`);
+      } else {
+        const touched = new AbortController(), listening = new AbortController();
+        for (const type of ['pointerdown', 'keydown', 'touchstart']) document.addEventListener(type, (e) => { if (e.isTrusted) touched.abort(); }, { capture: true, passive: true, signal: listening.signal });
+        this.applying = true;
+        void applyMarkers(target.markers, reply.value.placements, this.host, touched.signal).catch(() =>
+          ({ ok: false as const, message: 'Размещение маркеров прервано. Проверьте точки' })).then((result) => {
+          listening.abort(); this.applying = false;
+          this.reportChoiceStatus(result.ok ? 'Маркеры размещены на изображении' : `${result.message}. Ответ — в чате FloatAI`);
+        });
+      }
       return;
     }
     if (target.kind === 'ordering') {
@@ -908,7 +968,7 @@ export class Controller {
    * Fills the places of a drag-and-drop question through the Moodle widget. Every pair was checked against the question
    * before this point. Reports success only when the hidden answers Moodle saves hold the proposed items.
    */
-  private applyQuestionMatch(target: MatchTarget, turn: Turn, canApply: boolean): void {
+  private applyQuestionMatch(target: MatchTarget | ImageTarget, turn: Turn, canApply: boolean): void {
     const wasChanged = target.changed.signal.aborted;
     this.resetPageRequest();
     const { dd } = target;
@@ -928,10 +988,12 @@ export class Controller {
       if (e.isTrusted) touched.abort();
     };
     for (const type of ['pointerdown', 'keydown', 'touchstart']) {
-      dd.question.addEventListener(type, onTouch, { capture: true, passive: true, signal: listening.signal });
+      (target.kind === 'imageDrop' ? document : dd.question).addEventListener(type, onTouch, { capture: true, passive: true, signal: listening.signal });
     }
     this.applying = true;
-    void applyDdwtos(dd, reply.value.matches, this.host, touched.signal).then(
+    const task = target.kind === 'imageDrop' ? applyImageDrop(target.dd, reply.value.matches, this.host, touched.signal)
+      : applyDdwtos(target.dd, reply.value.matches, this.host, touched.signal);
+    void task.then(
       (result) => result,
       () => ({ ok: false as const, message: 'Не удалось расставить элементы' }),
     ).then((result) => {

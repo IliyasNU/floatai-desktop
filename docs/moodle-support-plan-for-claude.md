@@ -119,6 +119,8 @@ Exit: existing drafts are preserved; word limits, editable frames, unload/reload
 
 ## Phase 7 — third-party adapters and non-Quiz activities
 
+Deferred by the user to version 1.0.0. Do not implement this phase in the current release session.
+
 Only implement a plugin after pinning a supported plugin revision and collecting a self-made fixture. Suggested order: matrix/OU checkbox variants, Gapfill, Formulas, STACK, Combined, then code-editor workflows. Inspect each plugin's own documentation and source; the names in the research are a discovery backlog, not certification.
 
 Lesson, H5P, SCORM and LTI belong to separate milestones, with their own activity/frame detection and persistence mechanisms. They must not reuse Quiz dispatch solely because their labels look alike.

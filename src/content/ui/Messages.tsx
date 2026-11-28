@@ -132,6 +132,7 @@ function replyLines(reply: QuestionReply): string {
       return reply.answers.map(({ blank, label }) => `[${blank}] → ${label}`).join('\n');
     case 'cloze':
     case 'ordering':
+    case 'markers':
       return reply.lines.join('\n');
   }
 }

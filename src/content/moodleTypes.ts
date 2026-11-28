@@ -8,6 +8,8 @@
 export type QuestionRoute =
   | { route: 'cloze' }
   | { route: 'ordering' }
+  | { route: 'imageDrop' }
+  | { route: 'markers' }
   /** The existing generic path: one text box, or one group of radio buttons or checkboxes. */
   | { route: 'generic'; controls: 'field' | 'choice' }
   /**
@@ -30,7 +32,6 @@ const field = { route: 'generic', controls: 'field' } as const;
 const choice = { route: 'generic', controls: 'choice' } as const;
 const select = { route: 'select' } as const;
 const number = { route: 'number' } as const;
-const unsupported = (name: string) => ({ route: 'unsupported', name }) as const;
 
 export const MOODLE_TYPES: Readonly<Record<string, QuestionRoute>> = {
   multichoice: choice,
@@ -46,8 +47,8 @@ export const MOODLE_TYPES: Readonly<Record<string, QuestionRoute>> = {
   randomsamatch: select,
   gapselect: { route: 'gapselect' },
   multianswer: { route: 'cloze' },
-  ddimageortext: unsupported('Перетаскивание на изображение'),
-  ddmarker: unsupported('Перетаскивание маркеров'),
+  ddimageortext: { route: 'imageDrop' },
+  ddmarker: { route: 'markers' },
   ordering: { route: 'ordering' },
   description: { route: 'noAnswer' },
 };

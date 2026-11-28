@@ -1,6 +1,7 @@
 import type { QuoteInfo, Turn } from './types';
 import { parseCloze, quoteClozeSpec, type ClozeAnswer } from './clozeReply';
 import { parseOrder, quoteOrderSpec } from './orderingReply';
+import { parseMarkers, quoteMarkerSpec, type MarkerPlacement } from './markerReply';
 
 /**
  * Why a model reply cannot answer the question on the page. The chat and the page use the same checks, so both say the
@@ -525,6 +526,7 @@ export type QuestionReply =
   | { kind: 'gapselect'; answers: (GapAnswer & { label: string })[] }
   | { kind: 'cloze'; answers: ClozeAnswer[]; lines: string[] }
   | { kind: 'ordering'; order: string[]; lines: string[] }
+  | { kind: 'markers'; placements: MarkerPlacement[]; lines: string[] }
   | { kind: 'unit'; number: string; unit: string; label: string; unitPosition: UnitSpec['unitPosition'] };
 
 /** Whether the quote asked the model to answer a question on the page (and not to explain or translate a passage). */
@@ -542,6 +544,14 @@ export function readQuestionReply(turn: Turn): Parsed<QuestionReply> | null {
   const problem = providerProblem(turn);
   if (problem) return fail(problem);
   const raw = turn.answer ?? '';
+  if (quote.choiceHint === 'markers') {
+    const spec = quoteMarkerSpec(quote.text);
+    if (!spec) return fail('invalid_option', 'не найден список маркеров');
+    const parsed = parseMarkers(raw, spec);
+    if (!parsed.ok) return parsed;
+    return { ok: true, value: { kind: 'markers', placements: parsed.value, lines: parsed.value.map((p) =>
+      `${spec.markers.find((m) => m.id === p.markerId)?.text ?? p.markerId}: ${p.points.map((a) => `(${(a.x * 100).toFixed(1)}%, ${(a.y * 100).toFixed(1)}%)`).join(', ') || 'не используется'}`) } };
+  }
   if (quote.choiceHint === 'ordering') {
     const spec = quoteOrderSpec(quote.text);
     if (!spec) return fail('invalid_option', 'не найден список элементов Ordering');

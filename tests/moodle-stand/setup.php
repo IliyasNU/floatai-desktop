@@ -17,7 +17,7 @@ require_once($CFG->dirroot . '/question/engine/bank.php');
 use core_question\local\bank\question_version_status;
 
 /** The number of quiz slots this version of the script creates. A stand with another number is built again. */
-const FLOATAI_SLOTS = 35;
+const FLOATAI_SLOTS = 39;
 
 $password = $argv[1] ?? '';
 if ($password === '') {
@@ -28,10 +28,11 @@ if ($password === '') {
 // The stand loads nothing from other sites: MathJax would come from a CDN.
 require_once($CFG->libdir . '/filterlib.php');
 filter_set_global_state('mathjaxloader', TEXTFILTER_DISABLED);
+$fixtureRevision = 'floatai-' . substr(hash_file('sha256', __FILE__), 0, 16);
 $existing = $DB->get_record('course', ['shortname' => 'FLOATAI']);
 if ($existing) {
     $quiz = $DB->get_record('quiz', ['course' => $existing->id]);
-    if ($quiz && $DB->count_records('quiz_slots', ['quizid' => $quiz->id]) === FLOATAI_SLOTS) {
+    if ($quiz && $existing->idnumber === $fixtureRevision && $DB->count_records('quiz_slots', ['quizid' => $quiz->id]) === FLOATAI_SLOTS) {
         $cm = get_coursemodule_from_instance('quiz', $quiz->id, $existing->id, false, MUST_EXIST);
         echo json_encode(['courseid' => (int) $existing->id, 'cmid' => (int) $cm->id]), "\n";
         exit(0);
@@ -41,7 +42,7 @@ if ($existing) {
 }
 
 $generator = new testing_data_generator();
-$course = $generator->create_course(['fullname' => 'FloatAI stand course', 'shortname' => 'FLOATAI']);
+$course = $generator->create_course(['fullname' => 'FloatAI stand course', 'shortname' => 'FLOATAI', 'idnumber' => $fixtureRevision]);
 $student = $DB->get_record('user', ['username' => 'floatai-student']);
 if ($student) {
     update_internal_user_password($student, $password);
@@ -384,6 +385,46 @@ $makeorder = fn(string $name, array $items, int $layout) => floatai_save('orderi
 $ordervertical = $makeorder('Ordering vertical', ['1', '2', '3', '4'], qtype_ordering_question::LAYOUT_VERTICAL);
 $orderhorizontal = $makeorder('Ordering horizontal', ['10', '20', '30', '40'], qtype_ordering_question::LAYOUT_HORIZONTAL);
 
+/** Original diagram for visual questions, stored only in the dummy stand's draft area. */
+function floatai_shape_draft(): int {
+    global $USER;
+    $image = imagecreatetruecolor(400, 200);
+    imagefill($image, 0, 0, imagecolorallocate($image, 255, 255, 255));
+    imagefilledellipse($image, 100, 110, 80, 80, imagecolorallocate($image, 30, 100, 220));
+    imagefilledrectangle($image, 260, 70, 340, 150, imagecolorallocate($image, 220, 40, 40));
+    ob_start(); imagepng($image); $png = ob_get_clean(); imagedestroy($image);
+    $draft = 0; file_prepare_draft_area($draft, null, null, null, null);
+    get_file_storage()->create_file_from_string((object)[
+        'contextid' => context_user::instance($USER->id)->id, 'component' => 'user', 'filearea' => 'draft',
+        'itemid' => $draft, 'filepath' => '/', 'filename' => 'floatai-shapes.png',
+    ], $png);
+    return $draft;
+}
+$makeimage = fn(string $name, bool $reuse = false) => floatai_save('ddimageortext', $category, $name,
+    $reuse ? '<p>Put the reusable Shape label above both shapes in the image.</p>'
+        : '<p>Place Circle above the circle and Square above the square in the image.</p>', $feedback + [
+        'bgimage' => floatai_shape_draft(), 'shuffleanswers' => 0,
+        'drags' => $reuse ? [['dragitemtype' => 'word', 'draggroup' => '1', 'infinite' => '1'], ['dragitemtype' => 'word', 'draggroup' => '2', 'infinite' => '0']]
+            : array_fill(0, 3, ['dragitemtype' => 'word', 'draggroup' => '1', 'infinite' => '0']),
+        'dragitem' => $reuse ? [0, 0] : [0, 0, 0], 'draglabel' => $reuse ? ['Shape', 'Other'] : ['Circle', 'Square', 'Triangle'],
+        'drops' => [['xleft' => '60', 'ytop' => '20', 'choice' => '1', 'droplabel' => ''],
+                    ['xleft' => '260', 'ytop' => '20', 'choice' => $reuse ? '1' : '2', 'droplabel' => '']],
+    ]);
+$imageselection = $makeimage('Image labels selection');
+$imageclick = $makeimage('Image labels click', true);
+
+$makemarkers = fn(string $name, bool $reuse = false) => floatai_save('ddmarker', $category, $name,
+    $reuse ? '<p>Place the Centre marker at the centre of both shapes.</p>'
+        : '<p>Place Circle centre at the centre of the circle and Square centre at the centre of the square.</p>', $feedback + [
+        'bgimage' => floatai_shape_draft(), 'shuffleanswers' => 0, 'showmisplaced' => 0,
+        'drags' => $reuse ? [['label' => 'Centre', 'noofdrags' => 2]]
+            : [['label' => 'Circle centre', 'noofdrags' => 1], ['label' => 'Square centre', 'noofdrags' => 1]],
+        'drops' => [['shape' => 'circle', 'coords' => '100,110;20', 'choice' => 1],
+                    ['shape' => 'circle', 'coords' => '300,110;20', 'choice' => $reuse ? 1 : 2]],
+    ]);
+$markerselection = $makemarkers('Markers selection');
+$markerclick = $makemarkers('Markers click', true);
+
 $quiz = $generator->create_module('quiz', [
     'course' => $course->id,
     'name' => 'FloatAI stand quiz',
@@ -409,6 +450,10 @@ foreach ([
     9 => [$clozeselection, $clozeclick],
     10 => [$ordervertical],
     11 => [$orderhorizontal],
+    12 => [$imageselection],
+    13 => [$imageclick],
+    14 => [$markerselection],
+    15 => [$markerclick],
 ] as $number => $questions) {
     foreach ($questions as $question) {
         quiz_add_quiz_question($question->id, $quiz, $number);

@@ -63,7 +63,7 @@ FloatAI fills Moodle questions of the type **Drag and drop into text** (`ddwtos`
 
 The model must reply with JSON that names one item for each empty blank, for example `{"matches":{"S1":"I3","S2":"I1"}}`. FloatAI checks every pair before it touches the page: the blank and the item must exist, belong to the same group, and an item that Moodle allows only once must not be used twice. Then FloatAI places the items with the widget's own keyboard controls, the same way a student can with the Space and arrow keys. This updates the hidden answer that Moodle saves when you go to the next page. FloatAI reports success only after it has checked those saved values. If you drag an item or use the keyboard in the question while FloatAI waits for the reply, or Moodle replaces the question, FloatAI leaves it alone. The proposed matches stay in the chat, so you can place the items yourself.
 
-Other drag-and-drop types are not filled: **Drag and drop onto image** (`ddimageortext`), **Drag and drop markers** (`ddmarker`), and unknown drag-and-drop plugins. Core **Ordering** has its own adapter below. FloatAI names the type in the toolbar icon title and sends nothing.
+Core **Drag and drop onto image** and **Drag and drop markers** have separate image adapters below. Unknown drag-and-drop plugins remain unsupported.
 
 ## Answer a Moodle matching question
 
@@ -105,6 +105,14 @@ FloatAI presses the widget's own move buttons. It never rearranges the HTML or w
 
 A saved/resumed answer is preserved. Human widget interaction after FloatAI activates, including move-and-move-back, stops automatic filling. Unsaved changes made before FloatAI activates cannot be observed. A reply arriving after a manual move stays in chat. The extension does not press Next, Check or Submit; Moodle saves the order when you navigate yourself.
 
+## Answer a visual drag question
+
+For **Drag and drop onto image**, FloatAI sends the background and visible slots with positions relative to that image. It reads item labels/images, groups and reuse rules. The model matches local IDs. FloatAI uses the widget's keyboard controls, verifies visible placement and native responses, and keeps filled slots. It never reads the private grading mapping or initialization blob.
+
+For **Drag and drop markers**, the model proposes normalized background points. FloatAI moves the visible target anchors through the widget's arrow-key controls and verifies saved coordinates. It never reads hidden grading regions. Limits: six labels, eight total points, three copies for unlimited labels, 20 seconds and 12,000 keys. Precision follows the displayed widget scale. Existing placements are preserved by refusing automatic filling of that question.
+
+Both require image-capable models and use existing image budgets. Changed state, missing images or human interaction stop placement. Verified earlier placements stay on interruption, with a message to check them. No hidden response is written directly; Check, Next and Submit remain manual. Both modes and save-and-return are tested on the local stand.
+
 ## Answer a Moodle number with a unit
 
 In **Numerical**, **Calculated**, and **Simple calculated** questions, the teacher can ask for a unit. Sometimes you type the unit into the same box as the number, for example `150 mm`. Then FloatAI handles the question like any other text box and writes the reply as the model gave it. Sometimes the unit is a separate list or a row of buttons, before or after the box. Then FloatAI fills the number and the unit together, with one request.
@@ -124,12 +132,12 @@ FloatAI first reads the question type that Moodle prints on the question. It fil
 - **Multiple choice** with one answer or several, **True/False**, and **Calculated multichoice**: radio buttons or checkboxes. A question with checkboxes can have only one right answer: the model decides how many to pick.
 - **Short answer**, **Numerical**, **Calculated**, **Simple calculated**, and **Essay** with a plain text area: one text box.
 - **Numerical**, **Calculated**, and **Simple calculated** with a separate unit list or unit buttons: the number and its unit, as described above.
-- **Drag and drop into text**, **Matching** (also **Random short-answer matching**), **Select missing words**, supported **Embedded answers (Cloze)**, and core **Ordering**, as described above.
+- **Drag and drop into text**, **Matching** (also **Random short-answer matching**), **Select missing words**, supported **Embedded answers (Cloze)**, core **Ordering**, **Drag and drop onto image**, and **Drag and drop markers**, as described above.
 
 It sends nothing, and says why in the toolbar icon title, for:
 
 - question types it does not know, including question types from plugins, even if they show a plain text box or radio buttons;
-- **Drag and drop onto image** and **Drag and drop markers**;
+- visual widgets whose controls, images or supported limits cannot be verified;
 - a **Description**, which has nothing to answer;
 - a number you already typed without choosing its unit, so FloatAI never guesses the unit;
 - a question whose controls do not look like its type, for example a short-answer question with radio buttons;
@@ -222,4 +230,4 @@ The stand listens on `http://localhost:8765` only. Its test logins are in `tests
 
 ## Current limits
 
-FloatAI works in the main frame of regular web pages. It skips browser settings pages, PDFs, iframes, and editable fields. It expects an OpenAI-compatible Chat Completions API over HTTPS with a Bearer key. Responses arrive in one piece. Stopping or timing out ends the wait in FloatAI, though your provider may already have processed the request. In Moodle, FloatAI fills only the question types listed in [Which Moodle questions FloatAI fills](#which-moodle-questions-floatai-fills). Answer rich text editor, image drag-and-drop, and unknown plugin questions yourself. Cloze uses a separate passage reader because core Moodle does not wrap it in the usual question text block. The Moodle support was tested on Moodle 4.5.16+ (Build: 20261124) with the standard Boost theme and deferred feedback; [docs/moodle-capabilities.md](docs/moodle-capabilities.md) lists the variants each test covers. Essays with a plain text area use the same checks as the tested types, but were not run on the local Moodle stand. Other Moodle versions or themes that change these question types, for example by replacing the drop-down lists with their own widgets, may need manual answers. FloatAI does not search the web, and a model answers only from its own knowledge, the question, and your course context.
+FloatAI works in the main frame of regular web pages. It skips browser settings pages, PDFs, iframes, and editable fields. It expects an OpenAI-compatible Chat Completions API over HTTPS with a Bearer key. Responses arrive in one piece. Stopping or timing out ends the wait in FloatAI, though your provider may already have processed the request. In Moodle, FloatAI fills only the question types listed in [Which Moodle questions FloatAI fills](#which-moodle-questions-floatai-fills). Answer unsupported rich text editor layouts and unknown plugin questions yourself. Cloze uses a separate passage reader because core Moodle does not wrap it in the usual question text block. The Moodle support was tested on Moodle 4.5.16+ (Build: 20261124) with the standard Boost theme and deferred feedback; [docs/moodle-capabilities.md](docs/moodle-capabilities.md) lists the variants each test covers. Essays with a plain text area use the same checks as the tested types, but were not run on the local Moodle stand. Other Moodle versions or themes that change these question types, for example by replacing the drop-down lists with their own widgets, may need manual answers. FloatAI does not search the web, and a model answers only from its own knowledge, the question, and your course context.

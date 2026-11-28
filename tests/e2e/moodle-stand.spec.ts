@@ -1033,6 +1033,67 @@ for (const [number, slot, mode] of [[10, 34, 'selection'], [11, 35, 'click']] as
   });
 }
 
+for (const [number, slot, mode] of [[12, 36, 'selection'], [13, 37, 'click']] as const) {
+  test(`image drag labels use public slots in ${mode} mode and Moodle saves their native values`, async () => {
+    await goToPage(number);
+    const selector = `.que.ddimageortext[id$="-${slot}"]`;
+    await expect(page.locator(`${selector} .dropzone`)).toHaveCount(2);
+    await expect(page.locator(`${selector} .draghome.unplaced:not(.dragplaceholder)`)).toHaveCount(mode === 'selection' ? 3 : 2);
+    await saveSettings({ answerTrigger: mode });
+    if (mode === 'click') {
+      await page.evaluate(() => document.getSelection()?.removeAllRanges());
+      await pressShortcut(); await expect(page.locator('floatai-root')).toHaveCount(1);
+    }
+    const start = mode === 'selection' ? bySelection(selector, 'above the circle') : async (): Promise<void> => {
+      await page.evaluate(() => document.getSelection()?.removeAllRanges()); await byClick(selector)();
+    };
+    await answer(start, '{"matches":{"S1":"I1"}}', 'Модель указала несуществующий вариант');
+    await answer(start, mode === 'selection' ? '{"matches":{"S1":"I1","S2":"I2"}}' : '{"matches":{"S1":"I1","S2":"I1"}}', 'Элементы расставлены на странице');
+    expect(await placeValues(selector)).toEqual(mode === 'selection' ? ['1', '2'] : ['1', '1']);
+    const user = lastUserContent();
+    expect(user).toContain('Координаты x,y');
+    expect(user).not.toMatch(/fieldname|xleft|ytop|q\d+:\d+_p|correctresponse/);
+    const content = provider.requests.at(-1)!.body.messages!.find((m) => m.role === 'user')!.content;
+    expect(Array.isArray(content) && content.some((p: { type?: string }) => p.type === 'image_url')).toBe(true);
+    await goToPage(number - 1); await goToPage(number);
+    expect(await placeValues(selector)).toEqual(mode === 'selection' ? ['1', '2'] : ['1', '1']);
+    await saveSettings({ answerTrigger: 'selection' });
+  });
+}
+
+for (const [number, slot, mode] of [[14, 38, 'selection'], [15, 39, 'click']] as const) {
+  test(`markers use visible-image points in ${mode} mode and Moodle saves each native coordinate`, async () => {
+    await goToPage(number);
+    const selector = `.que.ddmarker[id$="-${slot}"]`;
+    await expect(page.locator(`${selector} .draghomes .marker.unneeded:not(.dragplaceholder)`)).toHaveCount(mode === 'selection' ? 2 : 1);
+    await saveSettings({ answerTrigger: mode });
+    if (mode === 'click') {
+      await page.evaluate(() => document.getSelection()?.removeAllRanges()); await pressShortcut();
+      await expect(page.locator('floatai-root')).toHaveCount(1);
+    }
+    const start = mode === 'selection' ? bySelection(selector, 'centre of the circle') : async (): Promise<void> => {
+      await page.evaluate(() => document.getSelection()?.removeAllRanges()); await byClick(selector)();
+    };
+    const placements = mode === 'selection' ? [{ markerId: 'M1', points: [{ x: 0.25, y: 0.55 }] }, { markerId: 'M2', points: [{ x: 0.75, y: 0.55 }] }]
+      : [{ markerId: 'M1', points: [{ x: 0.25, y: 0.55 }, { x: 0.75, y: 0.55 }] }];
+    await answer(start, '{"placements":[]}', 'Модель указала несуществующий вариант');
+    await answer(start, JSON.stringify({ placements }), 'Маркеры размещены на изображении');
+    const coords = async (): Promise<number[][]> => page.locator(`${selector} .ddform input.choices`).evaluateAll((inputs) =>
+      inputs.flatMap((input) => (input as HTMLInputElement).value.split(';').filter(Boolean).map((s) => s.split(',').map(Number))));
+    const actual = await coords();
+    expect(actual).toHaveLength(2);
+    for (const [i, p] of actual.entries()) {
+      expect(Math.abs(p[0]! - (i ? 300 : 100))).toBeLessThanOrEqual(3);
+      expect(Math.abs(p[1]! - 110)).toBeLessThanOrEqual(3);
+    }
+    expect(lastUserContent()).not.toMatch(/"shape"|"coords"|100,110|300,110|q\d+:\d+_c\d/);
+    await goToPage(number - 1); await goToPage(number);
+    const saved = await coords();
+    expect(saved).toEqual(actual);
+    await saveSettings({ answerTrigger: 'selection' });
+  });
+}
+
 // Runs last: it finishes the attempt, as the student would with Moodle's own buttons.
 test('on the review page a missing words question is read-only and FloatAI sends nothing', async () => {
   await goToPage(8);
