@@ -1,5 +1,8 @@
 import { SELECT_SPEC_HEADER, type Selection, type SelectSpec } from '../shared/answerReply';
-import { domProbe, extractSelectedContent, normalizeExtracted, type SelectedImage } from './extract';
+import { extractSelectedContent, normalizeExtracted, type SelectedImage } from './extract';
+import {
+  chooseOption, chosenOption, HIDDEN, interrupted, isVisible, QUESTION_CHROME, questionLists, readList, sameElements, type ReadError,
+} from './listControls';
 import { moodleQuestionType } from './moodleTypes';
 import { sameSelectedImages } from './selectionImages';
 
@@ -21,21 +24,8 @@ import { sameSelectedImages } from './selectionImages';
  */
 const QUESTION = '.que';
 const CONDITION = '.qtext';
-const QUESTION_CHROME = '.info, .im-controls, .outcome, .feedback, .history, .validationerror, .questionflag';
-const HIDDEN = '[hidden], [inert], [aria-hidden="true"]';
 const ROW_TEXT = 'td.text';
-/** Values of the "Choose…" placeholder: Moodle's "0" for matching, and the empty value most lists use. */
-const PLACEHOLDER_VALUES = ['0', ''];
 const MAX_ROWS = 60;
-const MAX_OPTIONS = 100;
-
-function isVisible(element: Element): boolean {
-  return element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible' &&
-    !element.closest(HIDDEN) && !domProbe().isHiddenSubtree(element);
-}
-
-const questionLists = (question: Element): HTMLSelectElement[] =>
-  Array.from(question.querySelectorAll('select')).filter((select) => !select.closest(QUESTION_CHROME));
 
 /**
  * Whether a Moodle question is a matching question FloatAI fills. The type comes from Moodle's class on `.que`, never
@@ -76,17 +66,6 @@ export interface SelectMatchQuestion {
   text: string;
   images: SelectedImage[];
   hiddenExcluded: boolean;
-}
-
-type ReadError = { error: string };
-
-const label = (option: HTMLOptionElement): string => normalizeExtracted(option.text).replace(/\s+/g, ' ');
-const sameLabel = (a: string, b: string): boolean => a.toLocaleLowerCase() === b.toLocaleLowerCase();
-
-function available(option: HTMLOptionElement): boolean {
-  const group = option.parentElement instanceof HTMLOptGroupElement ? option.parentElement : null;
-  return !option.disabled && !option.hidden && !group?.disabled && !group?.hidden && !option.closest(HIDDEN) &&
-    getComputedStyle(option).display !== 'none';
 }
 
 /** The row text of a list: its own table row, which must agree with the text that `aria-describedby` names. */
@@ -145,40 +124,18 @@ function readRows(question: Element, host: HTMLElement): Omit<SelectMatchQuestio
     if (cells.has(cell)) return { error: 'Не удалось связать список с текстом строки. Ответьте вручную' };
     cells.add(cell);
 
-    const all = Array.from(select.options);
-    const placeholder = all[0];
-    if (!placeholder || !PLACEHOLDER_VALUES.includes(placeholder.value)) {
-      return { error: `В списке строки ${n} нет пустого варианта «Выбрать». Ответьте вручную` };
-    }
-    const values = all.map(({ value }) => value);
-    if (new Set(values).size !== values.length || values.slice(1).some((value) => PLACEHOLDER_VALUES.includes(value))) {
-      return { error: `Варианты в списке строки ${n} неоднозначны. Ответьте вручную` };
-    }
-    const offered = all.slice(1).filter(available);
-    if (!offered.length) return { error: `В списке строки ${n} нет доступных вариантов. Ответьте вручную` };
-    if (offered.length > MAX_OPTIONS) return { error: 'В списке слишком много вариантов. Ответьте вручную' };
-    const options: SelectRow['options'] = [];
-    for (const option of offered) {
-      const text = label(option);
-      if (!text) return { error: `У варианта в строке ${n} нет текста. Ответьте вручную` };
-      const twin = options.find(({ option: other }) => sameLabel(label(other), text));
-      if (twin) return { error: `В списке строки ${n} вариант «${text.slice(0, 40)}» повторяется. Ответьте вручную` };
-      const key = `${option.value}\u0000${text}`;
+    // The same option keeps its ID in every list, even when Moodle shows the lists in another order.
+    const list = readList(select, { of: `строки ${n}`, in: `строке ${n}` }, (option, label) => {
+      const key = `${option.value}\u0000${label}`;
       let entry = ids.get(key);
       if (!entry) {
-        entry = { id: `O${ids.size + 1}`, text };
+        entry = { id: `O${ids.size + 1}`, text: label };
         ids.set(key, entry);
       }
-      options.push({ id: entry.id, option });
-    }
-
-    const current = select.selectedIndex >= 0 ? all[select.selectedIndex] : undefined;
-    let filled: string | undefined;
-    if (!current) return { error: `В списке строки ${n} ничего не выбрано. Ответьте вручную` };
-    if (current !== placeholder) {
-      filled = options.find(({ option }) => option === current)?.id;
-      if (!filled) return { error: `В строке ${n} выбран недоступный вариант. Ответьте вручную` };
-    }
+      return entry.id;
+    });
+    if ('error' in list) return list;
+    const { placeholder, options, all, filled } = list;
 
     const part = document.createRange();
     part.selectNodeContents(cell);
@@ -206,8 +163,6 @@ export function readSelectMatch(question: Element, host: HTMLElement): SelectMat
   return { ...rest, text };
 }
 
-const sameElements = <T>(a: readonly T[], b: readonly T[]): boolean => a.length === b.length && a.every((item, index) => item === b[index]);
-
 /** The rows, lists, options and answers are the same elements with the same values as when FloatAI read them. */
 function sameRows(saved: SelectRow[], current: SelectRow[]): boolean {
   return saved.length === current.length && saved.every((row, index) => {
@@ -225,10 +180,6 @@ export function sameSelectMatch(saved: SelectMatchQuestion, current: SelectMatch
 }
 
 export type SelectApplyResult = { ok: true } | { ok: false; message: string };
-
-const selectedIndex = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex')?.set;
-/** The chosen option, read through `selectedIndex`: some DOM implementations keep `selectedOptions` stale. */
-const chosen = (select: HTMLSelectElement): HTMLOptionElement | undefined => select.options[select.selectedIndex] ?? undefined;
 
 /**
  * Chooses one option in each empty list of the question and lets the page know, the way a user's choice does: the list
@@ -249,26 +200,9 @@ export function applySelectMatch(saved: SelectMatchQuestion, selections: Selecti
     empty.some((row) => !plan.some((step) => step.row === row))) {
     return { ok: false, message: 'Сопоставление не подходит к вопросу' };
   }
-  if (!selectedIndex) return { ok: false, message: 'Браузер не дал выбрать вариант' };
-
   let done = 0;
-  const interrupted = (): SelectApplyResult => ({
-    ok: false,
-    message: done ? `Страница изменила списки во время заполнения: выбрано ${done} из ${plan.length}. Проверьте ответ` : 'Страница изменила список во время заполнения',
-  });
-  for (const step of plan) {
-    const row = step.row!;
-    const option = step.option!;
-    const { select } = row;
-    if (!select.isConnected || chosen(select) !== row.placeholder || !select.contains(option) || !available(option)) {
-      return interrupted();
-    }
-    selectedIndex.call(select, option.index);
-    select.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-    if (!saved.question.isConnected || !select.isConnected || chosen(select) !== option || select.value !== option.value) {
-      return interrupted();
-    }
+  for (const { row, option } of plan) {
+    if (!chooseOption(row!.select, option!, row!.placeholder) || !saved.question.isConnected) return interrupted(done, plan.length);
     done++;
   }
 
@@ -279,7 +213,7 @@ export function applySelectMatch(saved: SelectMatchQuestion, selections: Selecti
     const before = current.rows[index];
     if (!before || row.select !== before.select || row.cell !== before.cell || !sameElements(row.all, before.all)) return false;
     const option = expected.get(row.select);
-    return option ? chosen(row.select) === option && row.value === option.value : row.value === before.value;
+    return option ? chosenOption(row.select) === option && row.value === option.value : row.value === before.value;
   });
-  return kept ? { ok: true } : interrupted();
+  return kept ? { ok: true } : interrupted(done, plan.length);
 }
