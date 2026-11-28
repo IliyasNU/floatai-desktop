@@ -1,13 +1,14 @@
 import { AutoScheduler, describeNotice, type Candidate } from '../shared/autoScheduler';
 import { clampRect, clampResize, resolveGeometry, toStored, type Rect, type ResolvedRect } from '../shared/geometry';
 import { DEFAULT_ANSWER_TRIGGER, DEFAULT_OPACITY, OPACITY_MAX, OPACITY_MIN } from '../shared/constants';
-import { parseChoiceText, problemTitle, providerProblem, readQuestionReply, type ReplyProblem } from '../shared/answerReply';
+import { parseChoiceText, problemTitle, providerProblem, readQuestionReply, type QuestionReply, type ReplyProblem } from '../shared/answerReply';
 import { randomId } from '../shared/hash';
 import type { ClientCommand } from '../shared/messages';
 import { imageMarker } from '../shared/selectionImage';
 import {
   isSystemicError, type AnswerTrigger, type ClientState, type FieldAnswerKind, type ServerEvent, type TemplateId, type Turn,
 } from '../shared/types';
+import { isReadError, type ApplyResult, type ApplySpec, type ReadSpec, type ReplyOf } from './adapterFlow';
 import { applyDdwtos, readDdwtos, type DdwtosQuestion } from './dragDrop';
 import type { SelectedImage } from './extract';
 import {
@@ -133,6 +134,47 @@ const sameRect = (a: ResolvedRect, b: ResolvedRect): boolean =>
   a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height && a.compact === b.compact;
 const samePoint = (a: { x: number; y: number } | null, b: { x: number; y: number } | null): boolean =>
   a === b || (!!a && !!b && a.x === b.x && a.y === b.y);
+
+const isReply = <K extends QuestionReply['kind']>(reply: QuestionReply, kind: K): reply is ReplyOf<K> => reply.kind === kind;
+
+/** Edit tracking for list questions: a choice in any list of the question while the model works wins over the reply. */
+function watchLists(question: Element, changed: AbortController): void {
+  const touched = (e: Event): void => {
+    if (e.target instanceof HTMLSelectElement) changed.abort();
+  };
+  for (const type of ['input', 'change']) question.addEventListener(type, touched, { capture: true, signal: changed.signal });
+}
+
+const SELECT_READ: ReadSpec<SelectMatchQuestion> = {
+  read: readSelectMatch,
+  text: (q) => q.text,
+  images: (q) => q.images,
+  hiddenExcluded: (q) => q.hiddenExcluded,
+  watch: (q, changed) => watchLists(q.question, changed),
+};
+
+const GAP_READ: ReadSpec<GapSelectQuestion> = {
+  read: readGapSelect,
+  text: (q) => q.text,
+  images: (q) => q.images,
+  hiddenExcluded: (q) => q.hiddenExcluded,
+  watch: (q, changed) => watchLists(q.question, changed),
+};
+
+const UNIT_READ: ReadSpec<NumberUnitQuestion> = {
+  read: readNumberUnit,
+  text: (q) => q.text,
+  images: (q) => q.images,
+  hiddenExcluded: (q) => q.hiddenExcluded,
+  // A number the user types or a unit the user picks while the model works wins over the reply, even if taken back.
+  watch: (q, changed) => {
+    const touched = (e: Event): void => {
+      const control = e.target;
+      if ((control instanceof HTMLInputElement || control instanceof HTMLSelectElement) && !control.closest(BEHAVIOUR_CONTROLS)) changed.abort();
+    };
+    for (const type of ['input', 'change']) q.question.addEventListener(type, touched, { capture: true, signal: changed.signal });
+  },
+};
 
 function sameRange(current: Range | null, saved: Range): boolean {
   return !!current && current.startContainer === saved.startContainer && current.startOffset === saved.startOffset &&
@@ -605,21 +647,28 @@ export class Controller {
     return true;
   }
 
-  private submitQuestionSelect(question: Element, limit: number, trigger: AnswerTrigger): void {
-    const lists = readSelectMatch(question, this.host);
-    if ('error' in lists) return this.reportChoiceStatus(lists.error);
-    if (Array.from(lists.text).length > limit) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
-    const encoded = encodeSelectedImages(lists.images, 'question');
+  /**
+   * The common request lifecycle of a question adapter (adapterFlow.ts): read the question, check the text budget,
+   * encode its images, start edit tracking, then send. Any refusal is reported and sends nothing.
+   */
+  private submitWith<T extends object>(
+    spec: ReadSpec<T>, question: Element, limit: number, trigger: AnswerTrigger,
+    target: (read: T, changed: AbortController) => PageRequest['target'],
+  ): void {
+    const read = spec.read(question, this.host);
+    if (isReadError(read)) return this.reportChoiceStatus(read.error);
+    const text = spec.text(read);
+    if (Array.from(text).length > limit) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
+    const encoded = encodeSelectedImages(spec.images(read), 'question');
     if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
     const changed = new AbortController();
-    // A choice the user makes in any list while the model works wins over the reply, even if the user takes it back.
-    const touched = (e: Event): void => {
-      if (e.target instanceof HTMLSelectElement) changed.abort();
-    };
-    for (const type of ['input', 'change']) question.addEventListener(type, touched, { capture: true, signal: changed.signal });
+    spec.watch(read, changed);
     this.clearSelection();
-    const target: SelectTarget = { kind: 'select', url: location.href, lists, changed };
-    this.startPageRequest(target, lists.text, lists.hiddenExcluded, encoded.data.length ? encoded.data : undefined, trigger);
+    this.startPageRequest(target(read, changed), text, spec.hiddenExcluded(read), encoded.data.length ? encoded.data : undefined, trigger);
+  }
+
+  private submitQuestionSelect(question: Element, limit: number, trigger: AnswerTrigger): void {
+    this.submitWith(SELECT_READ, question, limit, trigger, (lists, changed): SelectTarget => ({ kind: 'select', url: location.href, lists, changed }));
   }
 
   private submitQuestionEssay(question: Element, limit: number, trigger: AnswerTrigger): void {
@@ -665,38 +714,11 @@ export class Controller {
   }
 
   private submitQuestionGaps(question: Element, limit: number, trigger: AnswerTrigger): void {
-    const gaps = readGapSelect(question, this.host);
-    if ('error' in gaps) return this.reportChoiceStatus(gaps.error);
-    if (Array.from(gaps.text).length > limit) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
-    const encoded = encodeSelectedImages(gaps.images, 'question');
-    if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
-    const changed = new AbortController();
-    // A choice the user makes in any blank while the model works wins over the reply, even if the user takes it back.
-    const touched = (e: Event): void => {
-      if (e.target instanceof HTMLSelectElement) changed.abort();
-    };
-    for (const type of ['input', 'change']) question.addEventListener(type, touched, { capture: true, signal: changed.signal });
-    this.clearSelection();
-    const target: GapTarget = { kind: 'gapselect', url: location.href, gaps, changed };
-    this.startPageRequest(target, gaps.text, gaps.hiddenExcluded, encoded.data.length ? encoded.data : undefined, trigger);
+    this.submitWith(GAP_READ, question, limit, trigger, (gaps, changed): GapTarget => ({ kind: 'gapselect', url: location.href, gaps, changed }));
   }
 
   private submitQuestionUnit(question: Element, limit: number, trigger: AnswerTrigger): void {
-    const numberUnit = readNumberUnit(question, this.host);
-    if ('error' in numberUnit) return this.reportChoiceStatus(numberUnit.error);
-    if (Array.from(numberUnit.text).length > limit) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
-    const encoded = encodeSelectedImages(numberUnit.images, 'question');
-    if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
-    const changed = new AbortController();
-    // A number the user types or a unit the user picks while the model works wins over the reply, even if taken back.
-    const touched = (e: Event): void => {
-      const control = e.target;
-      if ((control instanceof HTMLInputElement || control instanceof HTMLSelectElement) && !control.closest(BEHAVIOUR_CONTROLS)) changed.abort();
-    };
-    for (const type of ['input', 'change']) question.addEventListener(type, touched, { capture: true, signal: changed.signal });
-    this.clearSelection();
-    const target: UnitTarget = { kind: 'unit', url: location.href, numberUnit, changed };
-    this.startPageRequest(target, numberUnit.text, numberUnit.hiddenExcluded, encoded.data.length ? encoded.data : undefined, trigger);
+    this.submitWith(UNIT_READ, question, limit, trigger, (numberUnit, changed): UnitTarget => ({ kind: 'unit', url: location.href, numberUnit, changed }));
   }
 
   private submitQuestionMarkers(question: Element, limit: number, trigger: AnswerTrigger): void {
@@ -1116,6 +1138,51 @@ export class Controller {
   }
 
   /**
+   * The common apply lifecycle of a question adapter (adapterFlow.ts). The reply is read with the same checks as the
+   * chat; a reply that cannot be used changes nothing and keeps «Повторить запрос». Nothing changes if the tab is not
+   * active or the user changed the answer while waiting. Then the adapter's native write runs, and its result is
+   * reported. An asynchronous write stops when the user touches the page, and nothing else starts meanwhile.
+   */
+  private applyWith<K extends QuestionReply['kind']>(spec: ApplySpec<K>, turn: Turn, canApply: boolean, wasChanged: boolean): void {
+    const reply = readQuestionReply(turn);
+    if (!reply?.ok || !isReply(reply.value, spec.kind)) {
+      if (canApply && !wasChanged) this.offerRetry(turn.turnId, spec.question);
+      this.reportChoiceStatus(`${problemTitle(reply && !reply.ok ? reply.problem : 'bad_format')}${spec.suffix.invalid}`);
+      return;
+    }
+    if (!canApply || wasChanged) {
+      this.reportChoiceStatus(`${!canApply ? 'Вкладка неактивна' : spec.changed}${spec.suffix.skipped}`);
+      return;
+    }
+    const report = (result: ApplyResult): void =>
+      this.reportChoiceStatus(result.ok ? spec.done(result) : `${result.message}${spec.suffix.failed}`.slice(0, 160));
+    const touched = new AbortController();
+    const listening = new AbortController();
+    for (const target of spec.listen?.targets ?? []) {
+      for (const type of spec.listen?.events ?? []) {
+        target.addEventListener(type, (e) => { if (e.isTrusted) touched.abort(); }, { capture: true, passive: true, signal: listening.signal });
+      }
+    }
+    let outcome: ApplyResult | Promise<ApplyResult>;
+    try {
+      outcome = spec.apply(reply.value, touched.signal);
+    } catch {
+      outcome = { ok: false, message: spec.interrupted };
+    }
+    if (!(outcome instanceof Promise)) {
+      listening.abort();
+      report(outcome);
+      return;
+    }
+    this.applying = true;
+    void outcome.catch((): ApplyResult => ({ ok: false, message: spec.interrupted })).then((result) => {
+      listening.abort();
+      this.applying = false;
+      report(result);
+    });
+  }
+
+  /**
    * Chooses the proposed option in each empty list of a matching question. Every row and option was checked against the
    * question before this point, and nothing changes if the user touched a list or the page replaced the question.
    */
@@ -1123,29 +1190,14 @@ export class Controller {
     const wasChanged = target.changed.signal.aborted;
     this.resetPageRequest();
     const { lists } = target;
-    const reply = readQuestionReply(turn);
-    if (!reply?.ok || reply.value.kind !== 'select') {
-      if (canApply && !wasChanged) this.offerRetry(turn.turnId, lists.question);
-      this.reportChoiceStatus(`${problemTitle(reply && !reply.ok ? reply.problem : 'bad_format')}. Ответ сохранён в чате FloatAI`);
-      return;
-    }
-    if (!canApply || wasChanged) {
-      this.reportChoiceStatus(`${!canApply ? 'Вкладка неактивна' : 'Ответ изменён вручную'}. Сопоставление — в чате FloatAI`);
-      return;
-    }
-    let result: ReturnType<typeof applySelectMatch>;
-    try {
-      result = applySelectMatch(lists, reply.value.selections, this.host);
-    } catch {
-      result = { ok: false, message: 'Не удалось выбрать варианты' };
-    }
-    this.reportChoiceStatus(result.ok ? 'Списки заполнены на странице' : `${result.message}. Сопоставление — в чате FloatAI`.slice(0, 160));
+    this.applyWith({
+      kind: 'select', question: lists.question, changed: 'Ответ изменён вручную',
+      suffix: { invalid: '. Ответ сохранён в чате FloatAI', skipped: '. Сопоставление — в чате FloatAI', failed: '. Сопоставление — в чате FloatAI' },
+      interrupted: 'Не удалось выбрать варианты', done: () => 'Списки заполнены на странице',
+      apply: (reply) => applySelectMatch(lists, reply.selections, this.host),
+    }, turn, canApply, wasChanged);
   }
 
-  /**
-   * Writes the proposed number and chooses the proposed unit. The reply was checked against the units the model saw, and
-   * nothing changes if the user typed in the box or picked a unit while waiting, or the page replaced the question.
-   */
   /**
    * Picks the proposed option in each empty blank of a "Select missing words" question. Every blank and option was checked
    * against the question before this point, and nothing changes if the user touched a list or the page replaced it.
@@ -1154,47 +1206,31 @@ export class Controller {
     const wasChanged = target.changed.signal.aborted;
     this.resetPageRequest();
     const { gaps } = target;
-    const reply = readQuestionReply(turn);
-    if (!reply?.ok || reply.value.kind !== 'gapselect') {
-      if (canApply && !wasChanged) this.offerRetry(turn.turnId, gaps.question);
-      this.reportChoiceStatus(`${problemTitle(reply && !reply.ok ? reply.problem : 'bad_format')}. Ответ сохранён в чате FloatAI`);
-      return;
-    }
-    if (!canApply || wasChanged) {
-      this.reportChoiceStatus(`${!canApply ? 'Вкладка неактивна' : 'Ответ изменён вручную'}. Ответ — в чате FloatAI`);
-      return;
-    }
-    let result: ReturnType<typeof applyGapSelect>;
-    try {
-      result = applyGapSelect(gaps, reply.value.answers, this.host);
-    } catch {
-      result = { ok: false, message: 'Не удалось выбрать варианты' };
-    }
-    this.reportChoiceStatus(result.ok ? 'Пропуски заполнены на странице' : `${result.message}. Ответ — в чате FloatAI`.slice(0, 160));
+    this.applyWith({
+      kind: 'gapselect', question: gaps.question, changed: 'Ответ изменён вручную',
+      suffix: { invalid: '. Ответ сохранён в чате FloatAI', skipped: '. Ответ — в чате FloatAI', failed: '. Ответ — в чате FloatAI' },
+      interrupted: 'Не удалось выбрать варианты', done: () => 'Пропуски заполнены на странице',
+      apply: (reply) => applyGapSelect(gaps, reply.answers, this.host),
+    }, turn, canApply, wasChanged);
   }
 
+  /**
+   * Writes the proposed number and chooses the proposed unit. The reply was checked against the units the model saw, and
+   * nothing changes if the user typed in the box or picked a unit while waiting, or the page replaced the question.
+   */
   private applyQuestionUnit(target: UnitTarget, turn: Turn, canApply: boolean): void {
     const wasChanged = target.changed.signal.aborted;
     this.resetPageRequest();
     const { numberUnit } = target;
-    const reply = readQuestionReply(turn);
-    if (!reply?.ok || reply.value.kind !== 'unit') {
-      if (canApply && !wasChanged) this.offerRetry(turn.turnId, numberUnit.question);
-      this.reportChoiceStatus(`${problemTitle(reply && !reply.ok ? reply.problem : 'bad_format')}. Ответ сохранён в чате FloatAI`);
-      return;
-    }
-    if (!canApply || wasChanged) {
-      this.reportChoiceStatus(`${!canApply ? 'Вкладка неактивна' : 'Ответ изменён вручную'}. Ответ сохранён в чате FloatAI`);
-      return;
-    }
-    let result: ReturnType<typeof applyNumberUnit>;
-    try {
-      result = applyNumberUnit(numberUnit, { number: reply.value.number, unit: reply.value.unit }, this.host);
-    } catch {
-      result = { ok: false, message: 'Не удалось вписать ответ' };
-    }
-    this.reportChoiceStatus(!result.ok ? `${result.message}. Ответ сохранён в чате FloatAI`.slice(0, 160)
-      : result.keptUnit ? 'Число вписано на странице, ваша единица оставлена' : 'Число и единица вписаны на странице');
+    this.applyWith({
+      kind: 'unit', question: numberUnit.question, changed: 'Ответ изменён вручную',
+      suffix: { invalid: '. Ответ сохранён в чате FloatAI', skipped: '. Ответ сохранён в чате FloatAI', failed: '. Ответ сохранён в чате FloatAI' },
+      interrupted: 'Не удалось вписать ответ', done: (result) => result.message ?? 'Число и единица вписаны на странице',
+      apply: (reply): ApplyResult => {
+        const result = applyNumberUnit(numberUnit, { number: reply.number, unit: reply.unit }, this.host);
+        return result.ok ? { ok: true, message: result.keptUnit ? 'Число вписано на странице, ваша единица оставлена' : 'Число и единица вписаны на странице' } : result;
+      },
+    }, turn, canApply, wasChanged);
   }
 
   private applyHighlight(target: HighlightTarget, reply: string): void {
