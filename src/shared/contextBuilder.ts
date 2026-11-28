@@ -1,6 +1,6 @@
 import type { Branch, QuoteInfo, Settings, Turn } from './types';
 import { CONTEXT_BUDGET_CHARS, CONTEXT_RECENT_PAIRS } from './constants';
-import { buildQuoteMessage, courseContextBlock, QUESTION_SYSTEM_PROMPT, templateInstruction } from './templates';
+import { buildQuoteMessage, courseContextBlock, questionSystemPrompt, templateInstruction } from './templates';
 import {
   CHOICE_HINT_INSTRUCTION, GAP_SELECT_INSTRUCTION, MATCH_INSTRUCTION, MULTIPLE_CHOICE_INSTRUCTION, QUESTION_CHOICE_INSTRUCTION, SELECT_MATCH_INSTRUCTION, UNIT_INSTRUCTION,
 } from './choiceHint';
@@ -95,9 +95,9 @@ export function buildQuoteMessages(systemPrompt: string, turn: Turn, nonce?: str
  * The request for a new quote. A question on the page gets the question instruction instead of the reading one, and the
  * course context if the user saved one. Reading actions keep the user's system instruction and never get the context.
  */
-export function buildQuoteRequest(settings: Pick<Settings, 'systemPrompt' | 'courseContext'>, turn: Turn, nonce?: string): ChatMessage[] {
+export function buildQuoteRequest(settings: Pick<Settings, 'systemPrompt' | 'courseContext' | 'answerPolicy'>, turn: Turn, nonce?: string): ChatMessage[] {
   if (!isQuestionQuote(turn.quote)) return buildQuoteMessages(settings.systemPrompt, turn, nonce);
-  return withSystem(QUESTION_SYSTEM_PROMPT, [userMessage(turn, nonce, settings.courseContext.trim())]);
+  return withSystem(questionSystemPrompt(settings.answerPolicy), [userMessage(turn, nonce, settings.courseContext.trim())]);
 }
 
 /**

@@ -108,6 +108,7 @@ function quoteRequest(settings: Settings, turn: Turn): ChatMessage[] {
   if (turn.quote) {
     const chars = isQuestionQuote(turn.quote) ? charLength(settings.courseContext.trim()) : 0;
     turn.quote.courseContextChars = chars || undefined;
+    turn.quote.answerPolicy = isQuestionQuote(turn.quote) ? settings.answerPolicy ?? 'best_effort' : undefined;
   }
   return buildQuoteRequest(settings, turn);
 }

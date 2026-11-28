@@ -32,6 +32,7 @@ export function defaultSettings(locale?: string): Settings {
     autoDelayMs: DEFAULT_AUTO_DELAY_MS,
     exclusions: [],
     answerTrigger: DEFAULT_ANSWER_TRIGGER,
+    answerPolicy: 'best_effort',
     courseContext: '',
     autoStart: false,
   };
@@ -86,6 +87,7 @@ export function sanitizeSettings(raw: unknown, base: Settings): Settings {
     exclusions: Array.isArray(r.exclusions) ? normalizeExclusions(r.exclusions) : base.exclusions,
     // Settings from earlier versions have no mode; `base` gives them the shortcut on a selection.
     answerTrigger: ANSWER_TRIGGERS.includes(r.answerTrigger as AnswerTrigger) ? (r.answerTrigger as AnswerTrigger) : base.answerTrigger,
+    answerPolicy: r.answerPolicy === 'strict' || r.answerPolicy === 'best_effort' ? r.answerPolicy : base.answerPolicy ?? 'best_effort',
     courseContext: typeof r.courseContext === 'string' ? r.courseContext.slice(0, COURSE_CONTEXT_MAX) : base.courseContext,
     autoStart: typeof r.autoStart === 'boolean' ? r.autoStart : base.autoStart,
   };

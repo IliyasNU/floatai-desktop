@@ -22,6 +22,8 @@ export interface Settings {
   exclusions: string[];
   /** Settings saved before this option existed read as `selection`. */
   answerTrigger: AnswerTrigger;
+  /** Missing legacy values default to best_effort on settings read. */
+  answerPolicy?: 'best_effort' | 'strict';
   /** Course definitions and rules the user pasted. Sent only with requests that answer a question on the page. */
   courseContext: string;
   /** Load quietly on permitted HTTPS pages, including after browser restarts. */
@@ -93,6 +95,7 @@ export interface QuoteInfo {
   choiceHint?: ChoiceHintKind;
   /** Length of the course context sent with this question, if any. */
   courseContextChars?: number;
+  answerPolicy?: 'best_effort' | 'strict';
 }
 
 export interface Turn {

@@ -6,7 +6,7 @@ This file records what FloatAI does for each Moodle quiz question type, and the 
 
 | Item | Value |
 | --- | --- |
-| FloatAI | 0.4.1 |
+| FloatAI | 0.4.2 |
 | Moodle | 4.5.16+ (Build: 20261124), branch 405, source commit `b6b90b5d19ece6023872a652a457d110ae032f6c` |
 | Theme | Boost (default) |
 | Behaviour | Deferred feedback |
@@ -116,3 +116,10 @@ On 2026-11-28, `npm run check` passed (types, lint, 373 unit/DOM tests and produ
 ## Release 0.4.1 instruction update
 
 Ordinary reasoning questions may use general knowledge even when they mention a policy. Missing context is required only when an unknown local rule materially changes the choice. No web search was added. `npm run check` passed with 373 unit/DOM tests; the widget browser baseline above remains 0.4.0. No live-model accuracy claim is made for this prompt update.
+
+
+## Release 0.4.2 answer policy
+
+Question requests default to `best_effort`, including migration of old settings. Users can save `strict` to retain insufficient-context behavior. The policy is stored with each question quote and shown in chat, so later settings changes do not relabel old requests. Reading actions and supported-widget validation are unchanged. Options preview uses the selected system prompt.
+
+Validation: types, lint, production build and 375 unit/DOM tests passed. Four targeted extension browser tests passed, including real options save/reload, strict null response preserving choices, best-effort policy reaching the next request, valid native choice application, malformed replies, multiple answers and field filling. Provider replies are mocked; this does not prove live-model correctness or guarantee that a model will never abstain. Web search and additional Moodle adapters are outside this change.

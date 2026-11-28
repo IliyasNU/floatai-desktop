@@ -80,6 +80,7 @@ export const SettingsPatchSchema = z
     autoDelayMs: z.number().finite(),
     exclusions: z.array(z.string().max(255)).max(200),
     answerTrigger: z.enum(ANSWER_TRIGGERS),
+    answerPolicy: z.enum(['best_effort', 'strict']),
     courseContext: z.string().max(COURSE_CONTEXT_MAX),
       autoStart: z.boolean(),
   })

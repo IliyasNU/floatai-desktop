@@ -45,6 +45,7 @@ function QuoteCard({ turn }: { turn: Turn }) {
         </span>
         <span className={`fa-badge fa-badge--${turn.kind}`}>{turn.kind === 'auto' ? 'авто' : 'вручную'}</span>
         <span className="fa-muted">{formatNumber(q.length)} симв.</span>
+        {q.answerPolicy === 'best_effort' && <span className="fa-muted" title="Модель может опираться на предположения. Проверьте ответ">Наиболее вероятный ответ</span>}
         {!!q.imageCount && <span className="fa-muted">{q.imageCount} изобр.</span>}
         {!!q.courseContextChars && (
           <span className="fa-muted" title="Вместе с вопросом отправлен контекст курса из настроек">

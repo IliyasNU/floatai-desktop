@@ -14,7 +14,7 @@ import {
 } from '../shared/constants';
 import { TEMPLATE_IDS, type AnswerTrigger, type OptionsResponse, type Settings } from '../shared/types';
 import {
-  buildQuoteMessage, courseContextBlock, DEFAULT_SYSTEM_PROMPT, LANGUAGES, QUESTION_SYSTEM_PROMPT, TEMPLATE_LABELS, templateInstruction,
+  buildQuoteMessage, courseContextBlock, DEFAULT_SYSTEM_PROMPT, LANGUAGES, questionSystemPrompt, TEMPLATE_LABELS, templateInstruction,
 } from '../shared/templates';
 import { QUESTION_CHOICE_INSTRUCTION } from '../shared/choiceHint';
 import { send } from './api';
@@ -131,6 +131,7 @@ export function BehaviorSection({ settings, onResult }: Props) {
       translateLang: d.translateLang,
       autoDelayMs: d.autoDelayMs,
       answerTrigger: d.answerTrigger,
+      answerPolicy: d.answerPolicy,
     };
     onResult(await send({ type: 'OPT_SAVE_SETTINGS', settings: patch }));
   };
@@ -142,6 +143,14 @@ export function BehaviorSection({ settings, onResult }: Props) {
         В Moodle он сам находит условие, варианты и картинки вопроса, отмечает варианты или вписывает ответ в единственное пустое поле. Форму FloatAI не отправляет.
         Для вопросов с картинками выберите модель с поддержкой изображений.
       </p>
+      <label className={styles.field}>
+        <span>Если данных недостаточно</span>
+        <select value={d.answerPolicy ?? 'best_effort'} onChange={(e) => set({ answerPolicy: e.target.value as Settings['answerPolicy'] })}>
+          <option value="best_effort">Выбрать наиболее вероятный ответ</option>
+          <option value="strict">Строгий режим — не угадывать</option>
+        </select>
+        <span className={styles.hint}>В вероятностном режиме модель может выбрать ответ на основе предположений, в том числе о правилах курса. Автоматически выбранный ответ может быть неверным — проверьте его. Режим не добавляет поиск в интернете.</span>
+      </label>
       <fieldset className={styles.choices}>
         <legend>Режим ответа на вопрос</legend>
         {ANSWER_TRIGGER_OPTIONS.map(({ value, label, hint }) => (
@@ -350,7 +359,7 @@ export function CompositionSection({ settings }: { settings: Settings }) {
     {
       model: '<модель>',
       messages: [
-        { role: 'system', content: QUESTION_SYSTEM_PROMPT },
+        { role: 'system', content: questionSystemPrompt(settings.answerPolicy) },
         { role: 'user', content: buildQuoteMessage('…вопрос и варианты…', QUESTION_CHOICE_INSTRUCTION + course, '7f3a') },
       ],
     },

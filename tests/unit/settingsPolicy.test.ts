@@ -54,7 +54,7 @@ describe('настройки', () => {
 
     it('reads settings from an earlier version as selection and keeps every saved value', async () => {
       const kv = createMemoryKV({ settings: saved });
-      expect(await getSettings(kv)).toEqual({ ...saved, answerTrigger: 'selection', courseContext: '', autoStart: false });
+      expect(await getSettings(kv)).toEqual({ ...saved, answerTrigger: 'selection', courseContext: '', autoStart: false, answerPolicy: 'best_effort' });
     });
 
     it.each([['hover'], [42], [null], ['']])('reads an unknown trigger %j as selection', async (answerTrigger) => {
@@ -65,7 +65,7 @@ describe('настройки', () => {
     it('saves click without dropping the other settings', async () => {
       const kv = createMemoryKV({ settings: saved, ui: { opacity: 80, geometry: null } });
       await saveSettings({ answerTrigger: 'click' }, kv);
-      expect(await getSettings(kv)).toEqual({ ...saved, answerTrigger: 'click', courseContext: '', autoStart: false });
+      expect(await getSettings(kv)).toEqual({ ...saved, answerTrigger: 'click', courseContext: '', autoStart: false, answerPolicy: 'best_effort' });
       expect(await getUiPrefs(kv)).toEqual({ opacity: 80, geometry: null });
     });
 
@@ -182,4 +182,16 @@ describe('system instruction and course context', () => {
     expect(SettingsPatchSchema.safeParse({ courseContext: 'ok' }).success).toBe(true);
     expect(SettingsPatchSchema.safeParse({ courseContext: 'x'.repeat(COURSE_CONTEXT_MAX + 1) }).success).toBe(false);
   });
+});
+
+
+it('migrates answer policy, preserves an explicit strict choice and rejects unknown patches', async () => {
+  const kv = createMemoryKV({ settings: { model: 'saved-model' } });
+  expect((await getSettings(kv)).answerPolicy).toBe('best_effort');
+  await saveSettings({ answerPolicy: 'strict' }, kv);
+  await saveSettings({ timeoutSec: 45 }, kv);
+  expect((await getSettings(kv)).answerPolicy).toBe('strict');
+  expect(SettingsPatchSchema.safeParse({ answerPolicy: 'always_correct' }).success).toBe(false);
+  await saveSettings({ answerPolicy: 'best_effort' }, kv);
+  expect((await getSettings(kv)).answerPolicy).toBe('best_effort');
 });

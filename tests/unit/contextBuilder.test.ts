@@ -109,7 +109,7 @@ describe('buildFollowupMessages', () => {
 });
 
 describe('course context and the instruction for questions', () => {
-  const settings = { systemPrompt: 'Не добавляй фактов, которых нет во фрагменте.', courseContext: '  Category B: reusing your own work without permission.  ' };
+  const settings = { answerPolicy: 'strict' as const, systemPrompt: 'Не добавляй фактов, которых нет во фрагменте.', courseContext: '  Category B: reusing your own work without permission.  ' };
   const withQuote = (patch: Partial<QuoteInfo>): Turn => {
     const turn = quoteTurn('Which category does submitting the same assignment twice fall under?');
     turn.quote = { ...turn.quote!, template: 'custom', ...patch };
@@ -158,4 +158,19 @@ describe('course context and the instruction for questions', () => {
     expect(marker).toBeTruthy();
     expect(marker).not.toBe('abcd');
   });
+});
+
+
+it('switches the question system policy without changing JSON instructions or reading requests', () => {
+  const turn = quoteTurn('Pick the most suitable category.');
+  turn.quote!.choiceHint = 'question';
+  const settings = { systemPrompt: 'Reading instruction', courseContext: '' };
+  const estimate = buildQuoteRequest({ ...settings, answerPolicy: 'best_effort' }, turn, 'abcd');
+  const strict = buildQuoteRequest({ ...settings, answerPolicy: 'strict' }, turn, 'abcd');
+  expect(estimate[0]?.content).not.toBe(strict[0]?.content);
+  expect(estimate[1]).toEqual(strict[1]);
+  expect(buildQuoteRequest(settings, turn, 'abcd')).toEqual(estimate);
+  turn.quote!.choiceHint = undefined;
+  expect(buildQuoteRequest({ ...settings, answerPolicy: 'best_effort' }, turn, 'abcd'))
+    .toEqual(buildQuoteRequest({ ...settings, answerPolicy: 'strict' }, turn, 'abcd'));
 });

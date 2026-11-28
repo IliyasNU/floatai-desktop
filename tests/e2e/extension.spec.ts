@@ -2282,3 +2282,35 @@ test('unreadable question media stops both answer modes before a request', async
     }
   } finally { await saveAnswerTrigger('selection'); await page.close(); }
 });
+
+
+test('answer policy persists through options and reaches question requests in an open quiz', async () => {
+  const page = await context.newPage(), options = await context.newPage();
+  const old = provider.answer;
+  try {
+    await saveAnswerTrigger('click'); await openMoodleQuiz(page); await loadFloatAIHidden(page);
+    await options.goto(`chrome-extension://${extensionId}/options.html`);
+    const policy = options.getByLabel(/^Если данных недостаточно/);
+    await policy.selectOption('strict');
+    await options.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    await expect(options.getByText('Настройки сохранены')).toBeVisible();
+    await options.reload(); await expect(policy).toHaveValue('strict');
+    await page.bringToFront(); provider.answer = '{"answer":null,"reason":"Missing local definition"}';
+    const before = chatRequests().length;
+    await conditionText(page, 'question-planet').click();
+    await expect.poll(() => chatRequests().length).toBe(before + 1);
+    await expect.poll(() => actionTitle(page.url())).toContain('Модели не хватило данных');
+    await expect(page.locator('#q3-mars')).not.toBeChecked();
+    expect(chatRequests().at(-1)!.body.messages![0]!.content).not.toContain('режиме «Наиболее вероятный ответ»');
+    await options.bringToFront(); await policy.selectOption('best_effort');
+    await options.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    await expect(options.getByText('Настройки сохранены')).toBeVisible();
+    await options.reload(); await expect(policy).toHaveValue('best_effort');
+    await page.bringToFront(); provider.answer = '{"answer":1}';
+    await conditionText(page, 'question-planet').click();
+    await expect(page.locator('#q3-mars')).toBeChecked();
+    expect(chatRequests()).toHaveLength(before + 2);
+    expect(chatRequests().at(-1)!.body.messages![0]!.content).toContain('режиме «Наиболее вероятный ответ»');
+    expect(await page.locator('#responseform').getAttribute('data-submitted')).toBeNull();
+  } finally { provider.answer = old; await saveAnswerTrigger('selection'); await options.close(); await page.close(); }
+});
