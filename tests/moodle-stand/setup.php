@@ -1,7 +1,10 @@
 <?php
 // Creates the test data of the FloatAI stand: one course, one student, and a quiz with self-written questions.
-// The quiz has four pages: two drag-and-drop questions, three classic questions, then two matching questions, a
-// "Select missing words" question, and a random short-answer matching question.
+// The quiz has seven pages: two drag-and-drop questions, three classic questions, then two matching questions, a
+// "Select missing words" question, and a random short-answer matching question. Pages 5 and 6 hold the same nine
+// simple variants twice, once for selection mode and once for click mode: true/false, calculated multichoice with one
+// and with several answers, calculated, simple calculated, a number with its unit typed in the box, unit radios, a unit
+// list, and checkboxes with one correct answer. Page 7 is a description.
 // Runs inside the stand container: php floatai_stand_setup.php <student password>. Prints JSON for the tests.
 define('CLI_SCRIPT', true);
 require(__DIR__ . '/config.php');
@@ -11,6 +14,9 @@ require_once($CFG->dirroot . '/mod/quiz/locallib.php');
 require_once($CFG->dirroot . '/question/engine/bank.php');
 
 use core_question\local\bank\question_version_status;
+
+/** The number of quiz slots this version of the script creates. A stand with another number is built again. */
+const FLOATAI_SLOTS = 28;
 
 $password = $argv[1] ?? '';
 if ($password === '') {
@@ -24,7 +30,7 @@ filter_set_global_state('mathjaxloader', TEXTFILTER_DISABLED);
 $existing = $DB->get_record('course', ['shortname' => 'FLOATAI']);
 if ($existing) {
     $quiz = $DB->get_record('quiz', ['course' => $existing->id]);
-    if ($quiz && $DB->count_records('quiz_slots', ['quizid' => $quiz->id]) === 9) {
+    if ($quiz && $DB->count_records('quiz_slots', ['quizid' => $quiz->id]) === FLOATAI_SLOTS) {
         $cm = get_coursemodule_from_instance('quiz', $quiz->id, $existing->id, false, MUST_EXIST);
         echo json_encode(['courseid' => (int) $existing->id, 'cmid' => (int) $cm->id]), "\n";
         exit(0);
@@ -167,6 +173,155 @@ $randommatch = floatai_save('randomsamatch', $category, 'Random matching',
     'subcats' => 0,
 ]);
 
+// ——— Simple types for pages 5 (selection mode) and 6 (click mode) ———
+
+$truefalse = fn (string $name, string $text, bool $true) => floatai_save('truefalse', $category, $name, $text, [
+    'correctanswer' => $true ? 1 : 0,
+    'feedbacktrue' => ['text' => '', 'format' => FORMAT_HTML],
+    'feedbackfalse' => ['text' => '', 'format' => FORMAT_HTML],
+    'showstandardinstruction' => 0,
+    'penalty' => 1,
+]);
+$truefalsea = $truefalse('Freezing point', '<p>Water freezes at 0 degrees Celsius at sea level.</p>', true);
+$truefalseb = $truefalse('Moon size', '<p>The Moon is larger than the Earth.</p>', false);
+
+/**
+ * Adds the values of the variables of a calculated question. Moodle shows one item per attempt: the `n`-th value of
+ * every variable. The editing wizard saves the same records on its last page.
+ */
+function floatai_dataset_items(stdClass $question, array $values): void {
+    global $DB;
+    $definitions = $DB->get_records_sql('SELECT d.* FROM {question_dataset_definitions} d
+        JOIN {question_datasets} q ON q.datasetdefinition = d.id WHERE q.question = ?', [$question->id]);
+    if (count($definitions) !== count($values)) {
+        cli_error("The question {$question->name} has other variables than " . implode(', ', array_keys($values)));
+    }
+    foreach ($definitions as $definition) {
+        foreach ($values[$definition->name] as $index => $value) {
+            $DB->insert_record('question_dataset_items',
+                ['definition' => $definition->id, 'itemnumber' => $index + 1, 'value' => $value]);
+        }
+        $definition->itemcount = count($values[$definition->name]);
+        $DB->update_record('question_dataset_definitions', $definition);
+    }
+}
+
+/**
+ * Unit options of a numerical or calculated question. `$display`: none, input (typed in the box), radio or select.
+ * The first unit has the multiplier 1: the answers are in that unit.
+ */
+function floatai_units(string $display, array $units = [], bool $before = false): array {
+    $role = $display === 'none' ? 3 : 1;
+    return [
+        'unitrole' => $role,
+        'unitpenalty' => 0.1,
+        'unitgradingtypes' => 1,
+        'unitsleft' => $before ? 1 : 0,
+        'multichoicedisplay' => ['none' => 0, 'input' => 0, 'radio' => 1, 'select' => 2][$display],
+        'unit' => array_keys($units),
+        'multiplier' => array_values($units),
+    ];
+}
+
+$none = [['text' => '', 'format' => FORMAT_HTML]];
+$numerical = fn (string $name, string $text, string $answer, array $units) => floatai_save('numerical', $category, $name, $text, [
+    'answer' => [$answer],
+    'fraction' => ['1.0'],
+    'tolerance' => [0],
+    'feedback' => $none,
+] + $units);
+
+/** A calculated or simple calculated question with one formula and the given values of its variables. */
+$calculated = function (string $qtype, string $name, string $text, string $formula, array $values, array $units) use ($category, $none) {
+    $question = floatai_save($qtype, $category, $name, $text, [
+        'answer' => [$formula],
+        'fraction' => ['1.0'],
+        'tolerance' => [0.01],
+        'tolerancetype' => [1],
+        'correctanswerlength' => [0],
+        'correctanswerformat' => [1],
+        'feedback' => $none,
+        'synchronize' => 0,
+        'answernumbering' => 'abc',
+        'shuffleanswers' => 0,
+        // Simple calculated reads its variables from the form, calculated finds them in the formula.
+        'datasetdef' => array_map(fn ($name) => "1-0-{$name}", array_keys($values)),
+        'definition' => [],
+        'number' => [],
+        'itemid' => [],
+    ] + $units);
+    floatai_dataset_items($question, $values);
+    return $question;
+};
+
+/** Calculated multichoice: each choice is a formula that Moodle evaluates with the values of the attempt. */
+$calculatedmulti = function (string $name, string $text, array $choices, bool $single, array $values) use ($category, $feedback) {
+    $question = floatai_save('calculatedmulti', $category, $name, $text, $feedback + [
+        'single' => $single ? 1 : 0,
+        'answernumbering' => 'abc',
+        'shuffleanswers' => 0,
+        'synchronize' => 0,
+        'answer' => array_map(fn ($formula) => ['text' => $formula, 'format' => FORMAT_PLAIN], array_keys($choices)),
+        'fraction' => array_values($choices),
+        'tolerance' => array_fill(0, count($choices), 0.01),
+        'tolerancetype' => array_fill(0, count($choices), 1),
+        'correctanswerlength' => array_fill(0, count($choices), 0),
+        'correctanswerformat' => array_fill(0, count($choices), 1),
+        'feedback' => array_fill(0, count($choices), ['text' => '', 'format' => FORMAT_HTML]),
+    ] + floatai_units('none'));
+    floatai_dataset_items($question, $values);
+    return $question;
+};
+
+$marblesa = $calculatedmulti('Marbles', '<p>A bag holds {r} red marbles and {g} green marbles. How many marbles are in the bag?</p>',
+    ['{={r} + {g}}' => '1.0', '{={r} * {g}}' => '0.0', '{={r} - {g}}' => '0.0'], true,
+    ['r' => [7, 8, 9, 6, 5], 'g' => [3, 4, 2, 5, 4]]);
+$multiplesa = $calculatedmulti('Multiples', '<p>Which of these numbers are multiples of {k}? Select all that apply.</p>',
+    ['{={k} * 2}' => '0.5', '{={k} * 3 + 1}' => '-0.5', '{={k} * 3}' => '0.5', '{={k} * 2 + 1}' => '-0.5'], false,
+    ['k' => [3, 4, 5, 6, 7]]);
+$seatsb = $calculatedmulti('Train seats', '<p>A train has {c} carriages with {s} seats each. How many seats does the train have?</p>',
+    ['{={c} + {s}}' => '0.0', '{={c} * {s}}' => '1.0', '{={c} * {s} + {c}}' => '0.0'], true,
+    ['c' => [4, 5, 6, 7, 8], 's' => [20, 24, 30, 16, 12]]);
+$greaterb = $calculatedmulti('Greater than', '<p>Which of these numbers are greater than {m}? Select all that apply.</p>',
+    ['{={m} - 3}' => '-0.5', '{={m} + 5}' => '0.5', '{={m} - 9}' => '-0.5', '{={m} + 12}' => '0.5'], false,
+    ['m' => [20, 30, 40, 50, 60]]);
+
+$areaa = $calculated('calculated', 'Rectangle area',
+    '<p>A rectangle is {w} cm long and {h} cm wide. What is its area in square centimetres? Give only the number.</p>',
+    '{w} * {h}', ['w' => [3, 4, 5, 6, 7], 'h' => [2, 3, 4, 5, 6]], floatai_units('none'));
+$tanka = $calculated('calculatedsimple', 'Water tank',
+    '<p>A tank holds {a} litres of water. Then {b} more litres are poured in. How much water is in the tank now?</p>',
+    '{a} + {b}', ['a' => [40, 55, 60, 75, 80], 'b' => [15, 20, 25, 30, 35]], floatai_units('radio', ['L' => '1.0', 'mL' => '1000']));
+$rideb = $calculated('calculated', 'Bike ride',
+    '<p>A cyclist rides at {v} km/h for {t} hours. How far does the cyclist ride?</p>',
+    '{v} * {t}', ['v' => [12, 15, 18, 20, 24], 't' => [2, 3, 2, 4, 3]], floatai_units('select', ['km' => '1.0', 'm' => '1000']));
+$productb = $calculated('calculatedsimple', 'Product',
+    '<p>What is {x} multiplied by {y}? Give only the number.</p>',
+    '{x} * {y}', ['x' => [6, 7, 8, 9, 12], 'y' => [3, 4, 6, 7, 8]], floatai_units('none'));
+
+$pencila = $numerical('Pencil', '<p>A pencil is 15 centimetres long. How long is it in millimetres? Write the number and the unit, for example 20 mm.</p>',
+    '150', floatai_units('input', ['mm' => '1.0', 'cm' => '0.1']));
+$tracka = $numerical('Running track', '<p>A running track is 2.5 kilometres long. How long is the track?</p>',
+    '2.5', floatai_units('radio', ['km' => '1.0', 'm' => '1000', 'cm' => '100000']));
+$ticketsa = $numerical('Museum tickets', '<p>Three museum tickets cost 12 euros each. What is the total price in euros?</p>',
+    '36', floatai_units('select', ['€' => '1.0', '$' => '1.1'], true));
+$notebookb = $numerical('Notebook and pen', '<p>A notebook costs 3 dollars and a pen costs 2 dollars. How much do they cost together? Write the amount with the dollar sign before the number, for example $ 7.</p>',
+    '5', floatai_units('input', ['$' => '1.0'], true));
+$bookb = $numerical('Book and bag', '<p>A book costs 8 pounds and a bag costs 15 pounds. How much do they cost together?</p>',
+    '23', floatai_units('radio', ['£' => '1.0', '€' => '1.15'], true));
+$carb = $numerical('Car trip', '<p>A car travels at 60 kilometres per hour for 2 hours. How far does it travel?</p>',
+    '120', floatai_units('select', ['km' => '1.0', 'm' => '1000', 'mi' => '0.621371']));
+
+// Checkboxes, but only one answer is right.
+$mammala = $multichoice('Mammal', 'Which of these animals is a mammal? Select all that apply.',
+    ['Shark', 'Dolphin', 'Eagle', 'Frog'], ['-0.5', '1.0', '-0.5', '-0.5'], false);
+$evenb = $multichoice('Even number', 'Which of these numbers are even? Select all that apply.',
+    ['3', '7', '8', '11'], ['-0.5', '-0.5', '1.0', '-0.5'], false);
+
+$description = floatai_save('description', $category, 'End', '<p>This is the end of the FloatAI stand quiz. There is nothing to answer here.</p>', [
+    'defaultmark' => 0,
+]);
+
 $quiz = $generator->create_module('quiz', [
     'course' => $course->id,
     'name' => 'FloatAI stand quiz',
@@ -184,6 +339,18 @@ quiz_add_quiz_question($incidents->id, $quiz, 4);
 quiz_add_quiz_question($capitals->id, $quiz, 4);
 quiz_add_quiz_question($gaps->id, $quiz, 4);
 quiz_add_quiz_question($randommatch->id, $quiz, 4);
+foreach ([
+    5 => [$truefalsea, $marblesa, $multiplesa, $areaa, $tanka, $pencila, $tracka, $ticketsa, $mammala],
+    6 => [$truefalseb, $seatsb, $greaterb, $rideb, $productb, $notebookb, $bookb, $carb, $evenb],
+    7 => [$description],
+] as $number => $questions) {
+    foreach ($questions as $question) {
+        quiz_add_quiz_question($question->id, $quiz, $number);
+    }
+}
+if ($DB->count_records('quiz_slots', ['quizid' => $quiz->id]) !== FLOATAI_SLOTS) {
+    cli_error('The quiz does not have ' . FLOATAI_SLOTS . ' slots.');
+}
 \mod_quiz\quiz_settings::create($quiz->id)->get_grade_calculator()->recompute_quiz_sumgrades();
 
 echo json_encode(['courseid' => (int) $course->id, 'cmid' => (int) $quiz->cmid]), "\n";
