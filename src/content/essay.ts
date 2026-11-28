@@ -68,7 +68,7 @@ export async function applyEssay(saved: EssayQuestion, text: string, host: HTMLE
   const bad = (message = 'Вопрос или черновик изменился'): { ok: false; message: string } => ({ ok: false, message });
   if (signal.aborted || !current || 'error' in current || current.field !== saved.field || current.name !== saved.name || current.form !== saved.form ||
     current.conditionNode !== saved.conditionNode || !sameQuestionCondition(current.condition, saved.condition) || !validEssayText(text, saved.spec)) return bad();
-  if (!saved.editor) return writeFieldReply(saved.field, text, [], host) ? { ok: true } : bad('Не удалось вписать черновик');
+  if (!saved.editor) return writeFieldReply(saved.field, { text, choices: [] }, [], host) ? { ok: true } : bad('Не удалось вписать черновик');
   const { iframe, body, snapshot } = saved.editor;
   if (current.editor?.iframe !== iframe || current.editor.body !== body || fingerprint(body) !== snapshot) return bad();
   const before = new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'insertText', data: text });

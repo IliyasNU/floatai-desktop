@@ -320,7 +320,7 @@ test('single choice, multiple choice and a text box still work on real Moodle ma
   await expect(multiple.locator('input[type="checkbox"]').nth(2)).toBeChecked();
   await expect(multiple.locator('input[type="checkbox"]').nth(1)).not.toBeChecked();
 
-  provider.answer = 'Paris';
+  provider.answer = '{"answer":"Paris"}';
   await selectWords(SHORT, 'capital of France');
   await pressShortcut();
   await expect(short.locator('input[type="text"]')).toHaveValue('Paris');

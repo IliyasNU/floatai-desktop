@@ -4,7 +4,7 @@ import type {
 } from '../shared/types';
 import { isSystemicError } from '../shared/types';
 import { ANSWER_MAX_CHARS, ANY_MAX_PER_MINUTE, AUTO_MAX_PER_MINUTE, QUESTION_MAX_CHARS } from '../shared/constants';
-import { isQuestionQuote } from '../shared/answerReply';
+import { FIELD_REPLY_CONTRACT, isQuestionQuote } from '../shared/answerReply';
 import { branchContext, buildFollowupMessages, buildQuoteRequest, contextFromSettings, type ChatMessage } from '../shared/contextBuilder';
 import { charLength, hashText, randomId } from '../shared/hash';
 import { chatCompletion, type AdapterResult } from './adapter';
@@ -308,6 +308,8 @@ export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> 
         fieldReply: cmd.fieldReply,
         fieldAnswer: cmd.fieldAnswer,
         choiceHint: cmd.choiceHint,
+        // A question box answers in the JSON contract; a plain draft stays plain text.
+        replyContract: cmd.fieldAnswer ? FIELD_REPLY_CONTRACT : undefined,
       },
       status: 'pending',
       startedAt: Date.now(),

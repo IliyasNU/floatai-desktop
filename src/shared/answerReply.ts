@@ -516,12 +516,94 @@ export function numberWithUnit(number: string, unit: string, position: UnitSpec[
   return position === 'before' ? `${unit} ${number}` : `${number} ${unit}`;
 }
 
+// ——— text boxes ———
+
+/**
+ * The reply contract of an automatic answer for the text box of a question (`fieldAnswer`): one JSON object.
+ * - `{"answer":"…"}`: the exact text for the box. It may itself be JSON, code or quoted text when the task asks for it:
+ *   it is a JSON string, so nothing in it is read as the contract.
+ * - `{"answer":null,"reason":"…"}`: the model cannot answer.
+ * A mixed reply (`fieldReply: 'mixed'`) is `{"text":"…","choices":[…]}`, and `{"text":null,"choices":[],"reason":"…"}`
+ * when the model cannot answer. A plain draft for a box without a question has no contract: its text is the draft.
+ * The quote records the contract it was asked with, so a turn saved before it existed is read as before.
+ */
+export const FIELD_REPLY_CONTRACT = 'field-json-1';
+/** No box FloatAI fills takes more than this. Moodle's own limits are lower. */
+const FIELD_ANSWER_MAX = 20000;
+
+/** Whether a quote asked for the JSON contract of a text box. */
+export function hasFieldContract(quote: QuoteInfo | undefined): boolean {
+  return !!quote?.fieldReply && (quote.fieldReply === 'mixed' || quote.replyContract === FIELD_REPLY_CONTRACT);
+}
+
+/** A reply to the field contract: the text for the box. */
+export function parseFieldAnswer(raw: string): Parsed<string> {
+  const reply = readReplyObject(raw);
+  if (!reply) return fail('bad_format', 'ответ не является JSON-объектом');
+  if (!('answer' in reply)) return fail('bad_format', 'в JSON нет поля answer');
+  const { answer } = reply;
+  if (answer === null) return fail('no_answer', undefined, reasonOf(reply));
+  const text = typeof answer === 'number' && Number.isFinite(answer) ? String(answer) : answer;
+  if (typeof text !== 'string') return fail('bad_format', 'answer не строка');
+  if (!text.trim()) return fail('bad_format', 'answer пустой');
+  if (text.length > FIELD_ANSWER_MAX) return fail('bad_format', `answer длиннее ${FIELD_ANSWER_MAX} символов`);
+  return { ok: true, value: text };
+}
+
+/** The heading before the option groups of a box with radio questions next to it (see readFieldContext). */
+export const FIELD_GROUPS_HEADER = 'Варианты по группам:';
+
+/** How many options each group of a mixed quote has, in order. Empty if the quote has no groups. */
+export function quoteGroupSizes(quote: string): number[] {
+  const lines = quote.split('\n');
+  const start = lines.lastIndexOf(FIELD_GROUPS_HEADER);
+  if (start < 0) return [];
+  const sizes: number[] = [];
+  for (const line of lines.slice(start + 1)) {
+    const group = /^Группа (\d+):/.exec(line);
+    if (group) {
+      if (Number(group[1]) !== sizes.length + 1) return [];
+      sizes.push(0);
+      continue;
+    }
+    const option = /^(\d+)\. /.exec(line);
+    const last = sizes.length - 1;
+    if (option && last >= 0 && Number(option[1]) === (sizes[last] ?? 0) + 1) sizes[last] = (sizes[last] ?? 0) + 1;
+  }
+  return sizes;
+}
+
+/** A mixed reply: the text for the box and one option number per group, checked against the groups of the quote. */
+export function parseMixedField(raw: string, groups: number[]): Parsed<{ text: string; choices: number[] }> {
+  const reply = readReplyObject(raw);
+  if (!reply) return fail('bad_format', 'ответ не является JSON-объектом');
+  if (!('text' in reply)) return fail('bad_format', 'в JSON нет поля text');
+  const { text, choices } = reply;
+  if (text === null || (Array.isArray(choices) && !choices.length && groups.length && reasonOf(reply))) {
+    return fail('no_answer', undefined, reasonOf(reply));
+  }
+  if (typeof text !== 'string' || !text.trim()) return fail('bad_format', 'text должен быть непустой строкой');
+  if (text.length > FIELD_ANSWER_MAX) return fail('bad_format', `text длиннее ${FIELD_ANSWER_MAX} символов`);
+  if (!Array.isArray(choices) || !choices.every((n: unknown) => Number.isSafeInteger(n))) {
+    return fail('bad_format', 'choices должен быть массивом целых номеров');
+  }
+  const numbers = choices as number[];
+  if (numbers.length !== groups.length) {
+    return numbers.length ? fail('invalid_option', `номеров ${numbers.length}, а групп ${groups.length}`) : fail('no_answer', undefined, reasonOf(reply));
+  }
+  const outside = numbers.findIndex((n, i) => n < 1 || n > (groups[i] ?? 0));
+  if (outside >= 0) return fail('invalid_option', `в группе ${outside + 1} нет варианта ${numbers[outside]}`);
+  return { ok: true, value: { text, choices: numbers } };
+}
+
 // ——— one reply, as the chat and the page read it ———
 
 export type QuestionReply =
   | { kind: 'choice'; number: number; label: string }
   | { kind: 'multiple'; options: { number: number; label: string }[] }
   | { kind: 'text'; text: string }
+  /** The text for a box and, in a mixed reply, one option number per group. `draft`: a plain draft without a contract. */
+  | { kind: 'field'; text: string; choices: number[]; draft: boolean }
   | { kind: 'match'; matches: (Match & { label: string })[] }
   | { kind: 'select'; selections: (Selection & { rowText: string; label: string })[] }
   | { kind: 'gapselect'; answers: (GapAnswer & { label: string })[] }
@@ -542,10 +624,19 @@ export function isQuestionQuote(quote: QuoteInfo | undefined): boolean {
  */
 export function readQuestionReply(turn: Turn): Parsed<QuestionReply> | null {
   const quote = turn.quote;
-  if (turn.status !== 'done' || !quote?.choiceHint) return null;
+  if (turn.status !== 'done' || !quote || (!quote.choiceHint && !quote.fieldReply)) return null;
   const problem = providerProblem(turn);
   if (problem) return fail(problem);
   const raw = turn.answer ?? '';
+  if (quote.fieldReply === 'mixed') {
+    const parsed = parseMixedField(raw, quoteGroupSizes(quote.text));
+    return parsed.ok ? { ok: true, value: { kind: 'field', ...parsed.value, draft: false } } : parsed;
+  }
+  if (quote.fieldReply) {
+    if (!hasFieldContract(quote)) return { ok: true, value: { kind: 'field', text: raw, choices: [], draft: true } };
+    const parsed = parseFieldAnswer(raw);
+    return parsed.ok ? { ok: true, value: { kind: 'field', text: parsed.value, choices: [], draft: false } } : parsed;
+  }
   if (quote.choiceHint === 'essay') {
     const spec = quoteEssaySpec(quote.text);
     if (!spec) return fail('invalid_option', 'не найдены требования к эссе');
@@ -647,9 +738,9 @@ export function problemText(result: { problem: ReplyProblem; detail?: string; re
       return `Модель сообщила, что данных недостаточно для ответа${result.reason ? `: ${result.reason}` : '.'} ` +
         'Если вопрос опирается на правила или определения курса, добавьте их в настройках в поле «Контекст курса».';
     case 'bad_format':
-      return `Ответ модели не в нужном формате${detail}. FloatAI ничего не выбрал.`;
+      return `Ответ модели не в нужном формате${detail}. FloatAI ничего не изменил на странице.`;
     case 'invalid_option':
-      return `Модель указала вариант, которого нет в вопросе${detail}. FloatAI ничего не выбрал.`;
+      return `Модель указала вариант, которого нет в вопросе${detail}. FloatAI ничего не изменил на странице.`;
   }
 }
 

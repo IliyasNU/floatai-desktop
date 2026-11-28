@@ -972,11 +972,16 @@ export class Controller {
     }
     const wasEdited = target.edited.signal.aborted;
     this.resetPageRequest();
+    // The same reading as the chat: a reply that says it has no answer, or is not the contract, is never written.
+    const reply = readQuestionReply(turn);
+    const field = reply?.ok && reply.value.kind === 'field' ? reply.value : null;
     const problem = !canApply ? 'Вкладка неактивна'
       : wasEdited ? 'Поле изменено вручную'
+      : !field ? problemTitle(reply && !reply.ok ? reply.problem : 'bad_format')
       : !this.questionUnchanged(target) ? 'Вопрос на странице изменился'
-      : !writeFieldReply(target.field, turn.answer, target.groups, this.host) ? 'Ответ не подходит для поля или поле уже заполнено'
+      : !writeFieldReply(target.field, field, target.groups, this.host) ? 'Ответ не подходит для поля или поле уже заполнено'
       : null;
+    if (!field && canApply && !wasEdited && reply && !reply.ok) this.offerRetry(turn.turnId, target.question);
     if (target.source === 'command') {
       this.reportChoiceStatus(problem ? `${problem}. Ответ сохранён в чате FloatAI` : 'Ответ вставлен в поле');
     } else if (problem) {

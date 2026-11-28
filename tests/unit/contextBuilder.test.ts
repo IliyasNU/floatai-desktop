@@ -45,11 +45,12 @@ describe('buildQuoteMessages', () => {
       return String(buildQuoteMessages('', turn)[0]?.content);
     };
     expect(field()).toContain('черновик ответа');
-    expect(field('text')).toContain('Верни только то, что нужно вписать в поле ответа');
+    expect(field('text')).toContain('Верни только JSON-объект {"answer":"…"}');
+    expect(field('text')).toContain('{"answer":null,"reason"');
     expect(field('text')).toContain('на языке самого задания');
     expect(field('text')).not.toMatch(/черновик|Поле принимает только число/);
     expect(field('number')).toContain('Поле принимает только число');
-    expect(field('number', 'mixed')).toMatch(/JSON.*только то, что нужно вписать.*Поле принимает только число/s);
+    expect(field('number', 'mixed')).toMatch(/JSON.*только то, что нужно вписать.*"text":null.*Поле принимает только число/s);
   });
 });
 

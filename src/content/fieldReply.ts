@@ -443,18 +443,6 @@ export function choicesUnchanged(groups: ChoiceGroup[], host: HTMLElement): bool
   });
 }
 
-export function parseMixedReply(raw: string): { text: string; choices: number[] } | null {
-  try {
-    const json = raw.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1');
-    const parsed = JSON.parse(json) as { text?: unknown; choices?: unknown } | null;
-    if (typeof parsed?.text !== 'string' || !parsed.text.trim() || !Array.isArray(parsed.choices) ||
-      !parsed.choices.every((choice: unknown) => Number.isSafeInteger(choice) && Number(choice) >= 1)) return null;
-    return { text: parsed.text, choices: parsed.choices as number[] };
-  } catch {
-    return null;
-  }
-}
-
 // The HTML "valid floating-point number" format that input[type=number] accepts.
 const NUMBER = /^-?(?:\d+|\d*\.\d+)(?:[eE][-+]?\d+)?$/;
 
@@ -466,10 +454,15 @@ function fieldValue(field: TextField, text: string): string | null {
   return NUMBER.test(number) ? number : null;
 }
 
-export function writeFieldReply(field: TextField, draft: string, groups: ChoiceGroup[], host: HTMLElement): boolean {
+/**
+ * Writes a reply that was already read and checked (see readQuestionReply): the text for the box and, next to it, one
+ * option per radio group. Writes nothing unless the box is still empty and every group is as FloatAI read it.
+ */
+export function writeFieldReply(
+  field: TextField, reply: { text: string; choices: readonly number[] }, groups: ChoiceGroup[], host: HTMLElement,
+): boolean {
   if (!isEmptyTextField(field)) return false;
-  const reply = groups.length ? parseMixedReply(draft) : { text: draft, choices: [] };
-  if (!reply || reply.choices.length !== groups.length || !choicesUnchanged(groups, host)) return false;
+  if (reply.choices.length !== groups.length || !choicesUnchanged(groups, host)) return false;
   const radios = groups.map(({ options }, index) => options[(reply.choices[index] ?? 0) - 1]?.input);
   if (radios.some((radio) => !radio)) return false;
   const multiline = field instanceof HTMLTextAreaElement;

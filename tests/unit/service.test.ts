@@ -133,7 +133,7 @@ describe('worker: путь запроса', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as { messages: Array<{ role: string; content: unknown }> };
     expect(body.messages.at(-1)?.content).toEqual([
-      { type: 'text', text: expect.stringContaining('Верни только то, что нужно вписать в поле ответа') },
+      { type: 'text', text: expect.stringContaining('Верни только JSON-объект {"answer":"…"}') },
       { type: 'text', text: '[Изображение 1]' },
       { type: 'image_url', image_url: { url: image } },
     ]);

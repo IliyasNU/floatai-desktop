@@ -95,6 +95,8 @@ export interface QuoteInfo {
   choiceHint?: ChoiceHintKind;
   /** Length of the course context sent with this question, if any. */
   courseContextChars?: number;
+  /** The reply contract the request asked for (FIELD_REPLY_CONTRACT). Missing in turns saved by earlier versions. */
+  replyContract?: string;
   answerPolicy?: 'best_effort' | 'strict';
 }
 

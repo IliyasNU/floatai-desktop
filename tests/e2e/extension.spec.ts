@@ -864,7 +864,7 @@ test('the answer shortcut fills each selected Moodle question in its own box', a
     const before = provider.requests.length;
 
     await selectContents(page, '#question-1 .qtext');
-    provider.answer = 'Paris';
+    provider.answer = '{"answer":"Paris"}';
     await invokeAnswerShortcut(page.url());
     await expect(first).toHaveValue('Paris');
     await expect(form).toHaveAttribute('data-events', 'input:q1-answer change:q1-answer');
@@ -874,7 +874,7 @@ test('the answer shortcut fills each selected Moodle question in its own box', a
 
     // The content script is already on the page for the second press.
     await selectContents(page, '#question-2 .qtext');
-    provider.answer = '5';
+    provider.answer = '{"answer":"5"}';
     await invokeAnswerShortcut(page.url());
     await expect(second).toHaveValue('5');
     await expect(first).toHaveValue('Paris');
@@ -884,7 +884,7 @@ test('the answer shortcut fills each selected Moodle question in its own box', a
     const [q1, q2] = [userContent(before), userContent(before + 1)];
     expect(quotedText(q1)).toBe('What is the capital of France? Write one word.');
     expect(quotedText(q2)).toBe('Solve for x: 3x + 5 = 20.');
-    expect(q1).toContain('Верни только то, что нужно вписать в поле ответа');
+    expect(q1).toContain('Верни только JSON-объект {"answer":"…"}');
     expect(q1).not.toContain('Поле принимает только число');
     expect(q2).toContain('Поле принимает только число');
     expect(JSON.stringify([q1, q2])).not.toMatch(/Quiz navigation|Question \d|Question text|Not yet answered|Marked out|Answer:|Check|Finish attempt|ATTEMPT-4242|Paris/);
@@ -904,7 +904,7 @@ test('a late Moodle answer stays out of a box the user typed in', async () => {
     await openMoodleQuiz(page);
     await selectContents(page, '#question-1 .qtext');
     const before = provider.requests.length;
-    provider.answer = 'Paris';
+    provider.answer = '{"answer":"Paris"}';
     provider.delayMs = 1500;
     await invokeAnswerShortcut(page.url());
     await expect.poll(() => provider.requests.length).toBe(before + 1);
@@ -917,10 +917,29 @@ test('a late Moodle answer stays out of a box the user typed in', async () => {
     await expect(pageOverlays(page)).toHaveCount(0);
     expect(provider.requests).toHaveLength(before + 1);
     await toggleFloatWindow(page);
-    await expect(page.locator('.fa-md')).toContainText('Paris');
+    await expect(page.locator('.fa-answer .fa-plain')).toContainText('Paris');
   } finally {
     provider.answer = previousAnswer;
     provider.delayMs = previousDelay;
+    await page.close();
+  }
+});
+
+test('a reply that says it has no answer is never written into a Moodle box, and the chat says why', async () => {
+  const page = await context.newPage();
+  const previousAnswer = provider.answer;
+  try {
+    await openMoodleQuiz(page);
+    await selectContents(page, '#question-1 .qtext');
+    provider.answer = '{"answer":null,"reason":"Missing data"}';
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => actionTitle(page.url())).toContain('Модели не хватило данных');
+    await expect(page.locator('#q1-answer')).toHaveValue('');
+    await toggleFloatWindow(page);
+    await expect(page.locator('.fa-warn-text')).toContainText('данных недостаточно для ответа: Missing data');
+    await expect(page.locator('.fa-raw__text')).toHaveText('{"answer":null,"reason":"Missing data"}');
+  } finally {
+    provider.answer = previousAnswer;
     await page.close();
   }
 });
@@ -1021,14 +1040,14 @@ test('the answer shortcut sends the picture from a Moodle question', async () =>
     });
     // Only the text is selected: the picture still belongs to the question.
     await selectContents(page, '#image-prompt');
-    provider.answer = 'Blue';
+    provider.answer = '{"answer":"Blue"}';
     const before = provider.requests.length;
     await invokeAnswerShortcut(page.url());
     await expect(page.locator('#image-answer')).toHaveValue('Blue');
     expect(provider.requests).toHaveLength(before + 1);
     const content = userContent(before);
     expect(content).toEqual([
-      { type: 'text', text: expect.stringContaining('Верни только то, что нужно вписать в поле ответа') },
+      { type: 'text', text: expect.stringContaining('Верни только JSON-объект {"answer":"…"}') },
       { type: 'text', text: '[Изображение 1]' },
       { type: 'image_url', image_url: { url: expect.stringMatching(/^data:image\/webp;base64,/) } },
     ]);
@@ -1081,7 +1100,7 @@ test('a field reply on Moodle previews only the chosen question', async () => {
     await expect(page.getByRole('textbox', { name: 'Текст для отправки' })).toHaveValue('Solve for x: 3x + 5 = 20.');
     await expect(page.getByRole('region', { name: 'Черновик для поля' })).toContainText('Отправится только текущий вопрос Moodle.');
     expect(provider.requests).toHaveLength(before);
-    provider.answer = '5';
+    provider.answer = '{"answer":"5"}';
     await page.getByRole('button', { name: 'Отправить и скрыть' }).click();
     await expect(page.locator('.fa-window')).toHaveCount(0);
     await expect(page.locator('#q2-answer')).toHaveValue('5');
@@ -1229,7 +1248,7 @@ test('a few selected words fill the Moodle box after the selection is gone', asy
     const box = page.locator('#q1-answer');
     await selectWords(page, '#question-1 .qtext p', 'capital of France');
     const before = provider.requests.length;
-    provider.answer = 'Paris';
+    provider.answer = '{"answer":"Paris"}';
     provider.delayMs = 1500;
     await invokeAnswerShortcut(page.url());
     await expect.poll(() => provider.requests.length).toBe(before + 1);
@@ -1380,7 +1399,7 @@ test('the settings page switches the answer mode and an open quiz follows it', a
 
     // The open quiz gets the new mode without a reload.
     await page.bringToFront();
-    provider.answer = 'Paris';
+    provider.answer = '{"answer":"Paris"}';
     await conditionText(page, 'question-1').click();
     await expect(page.locator('#q1-answer')).toHaveValue('Paris');
     await expect.poll(() => actionTitle(page.url())).toContain('Ответ вставлен в поле');
@@ -1438,7 +1457,7 @@ test('a click on a question text answers that question: box, radio, checkboxes a
     const form = page.locator('#responseform');
     const before = provider.requests.length;
 
-    provider.answer = '5';
+    provider.answer = '{"answer":"5"}';
     await conditionText(page, 'question-2').click();
     await expect(page.locator('#q2-answer')).toHaveValue('5');
     await expect.poll(() => actionTitle(page.url())).toContain('Ответ вставлен в поле');
@@ -1460,7 +1479,7 @@ test('a click on a question text answers that question: box, radio, checkboxes a
     await expect(page.locator('#square-blue')).toBeChecked();
     await expect(page.locator('#square-red')).not.toBeChecked();
 
-    provider.answer = 'Paris';
+    provider.answer = '{"answer":"Paris"}';
     await conditionText(page, 'question-1').click();
     await expect(page.locator('#q1-answer')).toHaveValue('Paris');
 
@@ -1549,7 +1568,7 @@ test('in click mode links, buttons, choices, fields, double clicks and drags kee
     await expect(page.locator('#q2-answer')).toHaveValue('');
 
     // A plain click on the same text still answers.
-    provider.answer = '5';
+    provider.answer = '{"answer":"5"}';
     await conditionText(page, 'question-2').click();
     await expect(page.locator('#q2-answer')).toHaveValue('5');
     expect(provider.requests).toHaveLength(before + 1);
@@ -1572,7 +1591,7 @@ test('in click mode repeated clicks wait for the reply, and a changed answer or 
     let before = provider.requests.length;
 
     // One request, however often the user clicks while it runs.
-    provider.answer = 'Paris';
+    provider.answer = '{"answer":"Paris"}';
     provider.delayMs = 3000;
     await conditionText(page, 'question-1').click();
     await expect.poll(() => provider.requests.length).toBe(before + 1);
@@ -1585,7 +1604,7 @@ test('in click mode repeated clicks wait for the reply, and a changed answer or 
     expect(provider.requests).toHaveLength(before + 1);
 
     // Typing in the box while waiting wins, even if the text is erased.
-    provider.answer = '5';
+    provider.answer = '{"answer":"5"}';
     provider.delayMs = 1500;
     before = provider.requests.length;
     await conditionText(page, 'question-2').click();
@@ -1767,7 +1786,7 @@ test('in click mode the shortcut without a selection loads FloatAI and says to c
     await invokeAnswerShortcut(page.url());
     await expect.poll(() => actionTitle(page.url())).toBe('FloatAI · Режим «По клику»: нажмите на текст вопроса');
     await expect(pageOverlays(page)).toHaveCount(0);
-    provider.answer = 'Paris';
+    provider.answer = '{"answer":"Paris"}';
     await conditionText(page, 'question-1').click();
     await expect(page.locator('#q1-answer')).toHaveValue('Paris');
   } finally {
@@ -1823,7 +1842,7 @@ test('a transparent question picture reaches the model on the background it has 
     }));
     await loadFloatAIHidden(page);
     const before = chatRequests().length;
-    provider.answer = 'Paris';
+    provider.answer = '{"answer":"Paris"}';
     await conditionText(page, 'question-1').click();
     await expect(page.locator('#q1-answer')).toHaveValue('Paris');
     expect(chatRequests()).toHaveLength(before + 1);
@@ -1861,14 +1880,14 @@ test('in click mode FloatAI loads itself again on the next quiz page of the tab 
     // The user loads FloatAI once with the shortcut and answers the first page.
     await invokeAnswerShortcut(page.url());
     await expect.poll(() => actionTitle(page.url())).toContain('нажмите на текст вопроса');
-    provider.answer = 'Paris';
+    provider.answer = '{"answer":"Paris"}';
     await page.locator('#question-1 .qtext p').click();
     await expect(page.locator('#q1-answer')).toHaveValue('Paris');
 
     // Next page: no icon and no shortcut, a click on the question answers it, and the window stays hidden.
     await page.locator('#next-page').click();
     await page.waitForURL(/page-2/);
-    provider.answer = '5';
+    provider.answer = '{"answer":"5"}';
     const before = chatRequests().length;
     await page.locator('#question-2 .qtext p').click();
     await expect(page.locator('#q2-answer')).toHaveValue('5');

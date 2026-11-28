@@ -2,9 +2,8 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { ApiView, Branch, Turn } from '../../shared/types';
 import { templateLabel } from '../../shared/templates';
 import { formatNumber } from '../../shared/hash';
-import { numberWithUnit, problemText, questionChoiceLine, readQuestionReply, type QuestionReply } from '../../shared/answerReply';
+import { hasFieldContract, numberWithUnit, problemText, questionChoiceLine, readQuestionReply, type QuestionReply } from '../../shared/answerReply';
 import type { ViewState } from '../controller';
-import { parseMixedReply } from '../fieldReply';
 import { useCtl, useTick } from './context';
 import { Markdown } from './Markdown';
 
@@ -124,6 +123,8 @@ function replyLines(reply: QuestionReply): string {
     case 'essay':
     case 'text':
       return reply.text;
+    case 'field':
+      return reply.choices.length ? `${reply.text}\nВарианты по группам: ${reply.choices.join(', ')}` : reply.text;
     case 'match':
       return reply.matches.map(({ slot, label }) => `${slot} → ${label}`).join('\n');
     case 'select':
@@ -187,16 +188,17 @@ function AnswerView({ turn, busy, retry }: { turn: Turn; busy: boolean; retry: b
       </div>
     );
   }
-  if (turn.status === 'done' && turn.quote?.choiceHint) return <QuestionAnswerView turn={turn} busy={busy} retry={retry} />;
+  // Replies that fill the page are read with the same checks the page uses. A plain draft stays Markdown.
+  if (turn.status === 'done' && (turn.quote?.choiceHint || hasFieldContract(turn.quote))) {
+    return <QuestionAnswerView turn={turn} busy={busy} retry={retry} />;
+  }
   if (turn.status === 'done') {
-    const mixed = turn.quote?.fieldReply === 'mixed' ? parseMixedReply(turn.answer ?? '') : null;
-    const answer = mixed?.text ?? turn.answer ?? '';
+    const answer = turn.answer ?? '';
     return (
       <div className="fa-answer">
         <div className="fa-md fa-selectable">
           <Markdown text={answer} />
         </div>
-        {mixed && mixed.choices.length > 0 && <p className="fa-muted">Варианты по группам: {mixed.choices.join(', ')}</p>}
         <div className="fa-answer__foot">
           {turn.truncated && <span className="fa-muted">Ответ обрезан провайдером (лимит длины)</span>}
           {turn.refusal && <span className="fa-muted">Отказ модели</span>}
