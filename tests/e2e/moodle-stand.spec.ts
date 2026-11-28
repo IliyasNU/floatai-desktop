@@ -161,7 +161,6 @@ const MULTIPLE = '.que.multichoice[id$="-4"]';
 const SHORT = '.que.shortanswer[id$="-5"]';
 const INCIDENTS = '.que.match[id$="-6"]';
 const CAPITALS = '.que.match[id$="-7"]';
-const GAPS = '.que.gapselect[id$="-8"]';
 const RANDOM_MATCH = '.que.randomsamatch[id$="-9"]';
 
 /** The quiz page shown, 1-based. Moodle puts `page=N` (0-based) into the URL from the second page on. */
@@ -430,12 +429,10 @@ test('in click mode a row text asks once, lists keep their clicks, a change whil
     const lists = page.locator(`${CAPITALS} select`);
     const before = provider.requests.length;
 
-    // Opening a list and clicking next to it send nothing. Another question type with lists is named, and nothing is sent.
+    // Opening a list and clicking next to it send nothing.
     await lists.first().click();
     await page.keyboard.press('Escape');
     await page.locator(`${CAPITALS} td.control`).first().click({ position: { x: 2, y: 2 } });
-    await page.locator(`${GAPS} .qtext p`).click({ position: { x: 4, y: 6 } });
-    await expect.poll(actionTitle, { timeout: 15_000 }).toContain('FloatAI не заполняет вопросы типа «Выбор пропущенных слов»');
     await page.waitForTimeout(1200);
     expect(provider.requests).toHaveLength(before);
     expect(await chosenLabels(CAPITALS)).toEqual(['', '', '']);
@@ -820,4 +817,160 @@ test('a description gets no request in either mode', async () => {
   } finally {
     await saveSettings({ answerTrigger: 'selection' });
   }
+});
+
+// ——— "Select missing words" (page 8) ———
+
+const SCIENCE = '.que.gapselect[id$="-29"]';
+const TRAVEL = '.que.gapselect[id$="-30"]';
+const CLOZE = '.que.multianswer[id$="-31"]';
+
+/** The right text for each blank of the science passage, in passage order. */
+const SCIENCE_RIGHT = ['100', '0', '2', '1', 'Mars'];
+const TRAVEL_RIGHT = ['Rome', 'Madrid', 'Pacific'];
+
+type ShownBlank = { options: string[]; chosen: string };
+
+/** The blanks of a missing words question as the student sees them: the texts of each list and the chosen text. */
+const shownBlanks = (question: string): Promise<ShownBlank[]> => page.locator(`${question} .qtext select`).evaluateAll((lists) => lists.map((list) => {
+  const select = list as HTMLSelectElement;
+  return {
+    options: Array.from(select.options).slice(1).map((option) => option.text.trim()),
+    chosen: select.selectedIndex > 0 ? select.options[select.selectedIndex]!.text.trim() : '',
+  };
+}));
+const chosenTexts = async (question: string): Promise<string[]> => (await shownBlanks(question)).map(({ chosen }) => chosen);
+
+/**
+ * The reply a correct model gives: FloatAI numbers blanks B1… in passage order and gives each text one option ID in
+ * the order the texts first appear. Moodle shuffles the lists for each attempt, so the test reads them from the page.
+ */
+function blanksFor(blanks: ShownBlank[], right: string[], skip: number[] = [], wrong: Record<number, string> = {}): string {
+  const ids = new Map<string, string>();
+  for (const { options } of blanks) for (const text of options) if (!ids.has(text)) ids.set(text, `O${ids.size + 1}`);
+  const entries = blanks.flatMap((_, index) => (skip.includes(index) ? [] : [{ blankId: `B${index + 1}`, optionId: ids.get(wrong[index] ?? right[index]!)! }]));
+  return JSON.stringify({ blanks: entries });
+}
+
+test('a missing words passage with groups and a table is filled from a few words, keeps the student’s blank, and Moodle keeps the choices', async () => {
+  await goToPage(8);
+  const blanks = await shownBlanks(SCIENCE);
+  expect(blanks.map(({ options }) => [...options].sort())).toEqual([
+    ['0', '100', '50'], ['0', '100', '50'], ['0', '1', '2'], ['0', '1', '2'], ['Mars', 'Venus'],
+  ]);
+  // The student has answered the freezing point already, wrongly. FloatAI keeps it.
+  await page.locator(`${SCIENCE} .qtext select`).nth(1).selectOption({ label: '50' });
+  const travel = await chosenTexts(TRAVEL);
+
+  // Malformed output, and an option that belongs to another blank (Mars for a temperature), change nothing.
+  await answer(bySelection(SCIENCE, 'water boils'), 'B1 is 100, B5 is Mars', 'Ответ модели не в нужном формате');
+  await answer(bySelection(SCIENCE, 'water boils'), blanksFor(blanks, SCIENCE_RIGHT, [1], { 0: 'Mars' }), 'Модель указала несуществующий вариант');
+  expect(await chosenTexts(SCIENCE)).toEqual(['', '50', '', '', '']);
+
+  await answer(bySelection(SCIENCE, 'water boils'), blanksFor(blanks, SCIENCE_RIGHT, [1]), 'Пропуски заполнены на странице');
+  const user = lastUserContent();
+  expect(user).toContain('At sea level, water boils at [B1] degrees Celsius and freezes at [B2] degrees Celsius.');
+  expect(user).toContain('Planet | Moons');
+  expect(user).toContain('Mars | [B3]');
+  expect(user).toContain('Earth | [B4]');
+  expect(user).toContain('The planet known as the Red Planet is [B5].');
+  expect(user).toMatch(/\{"id":"B2","options":\["O\d","O\d","O\d"\],"filled":"O\d"\}/);
+  expect(user).not.toMatch(/Blank \d|Flag question|Marked out of|Not yet answered|Capital of Italy|capital of France|sesskey|Finish attempt/i);
+
+  const expected = SCIENCE_RIGHT.map((text, index) => (index === 1 ? '50' : text));
+  expect(await chosenTexts(SCIENCE)).toEqual(expected);
+  expect(await chosenTexts(TRAVEL)).toEqual(travel);
+  expect(page.url()).toContain('attempt.php');
+  expect(currentPage()).toBe(8);
+
+  // The chat shows each blank with the chosen text.
+  await openChat();
+  const reply = page.locator('.fa-answer').last();
+  await expect(reply).toContainText('Пропуск → выбранный вариант.');
+  await expect(reply.locator('.fa-plain')).toHaveText('[B1] → 100\n[B3] → 2\n[B4] → 1\n[B5] → Mars');
+
+  // Moodle renders the saved choices on the server after the student leaves the page and comes back.
+  await goToPage(7);
+  await goToPage(8);
+  expect(await chosenTexts(SCIENCE)).toEqual(expected);
+});
+
+test('in click mode a missing words passage asks once, lists keep their clicks, a change while waiting wins, and Cloze is left alone', async () => {
+  await saveSettings({ answerTrigger: 'click' });
+  try {
+    await goToPage(8);
+    // The page came from "Next page" in selection mode, so FloatAI is not on it yet. The shortcut without a selection loads it.
+    await page.evaluate(() => document.getSelection()?.removeAllRanges());
+    await pressShortcut();
+    await expect.poll(actionTitle, { timeout: 15_000 }).toContain('Режим «По клику»: нажмите на текст вопроса');
+    const blanks = await shownBlanks(TRAVEL);
+    const science = await chosenTexts(SCIENCE);
+    const lists = page.locator(`${TRAVEL} .qtext select`);
+    const before = provider.requests.length;
+
+    // Opening a list sends nothing.
+    await lists.first().click();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(1200);
+    expect(provider.requests).toHaveLength(before);
+    // Moodle prints a Cloze question without `.qtext`, so a click on its text is not a click on a question text: nothing
+    // happens. A selection in it with the shortcut names the type. Either way nothing is sent and nothing changes.
+    await resetTitle();
+    await page.locator(`${CLOZE} .formulation`).click({ position: { x: 4, y: 6 } });
+    await page.waitForTimeout(1200);
+    expect(provider.requests).toHaveLength(before);
+    expect(await actionTitle()).toBe('FloatAI');
+    await answer(async () => {
+      await selectWords(CLOZE, 'capital of France', '.formulation');
+      await pressShortcut();
+    }, blanksFor(blanks, TRAVEL_RIGHT), 'FloatAI не заполняет вопросы типа «Вложенные ответы (Cloze)»', 0);
+    // FloatAI sent nothing, so the selection is still there, and a click that only clears a selection asks nothing.
+    await page.evaluate(() => document.getSelection()?.removeAllRanges());
+    expect(await page.locator(`${CLOZE} select`).evaluate((select) => (select as HTMLSelectElement).selectedIndex)).toBe(0);
+    await expect(page.locator(`${CLOZE} input[type="text"]`)).toHaveValue('');
+
+    // The student picks an option while the model works and takes it back: the reply is not applied.
+    provider.answer = blanksFor(blanks, TRAVEL_RIGHT);
+    provider.delayMs = 2500;
+    try {
+      await resetTitle();
+      await byClick(TRAVEL)();
+      await expect.poll(() => provider.requests.length, { timeout: 5000 }).toBe(before + 1);
+      await lists.nth(2).selectOption({ label: 'Atlantic' });
+      await lists.nth(2).selectOption({ index: 0 });
+      await expect.poll(actionTitle, { timeout: 15_000 }).toContain('Ответ изменён вручную');
+    } finally {
+      provider.delayMs = 0;
+    }
+    expect(await chosenTexts(TRAVEL)).toEqual(['', '', '']);
+
+    await answer(byClick(TRAVEL), blanksFor(blanks, TRAVEL_RIGHT), 'Пропуски заполнены на странице');
+    expect(await chosenTexts(TRAVEL)).toEqual(TRAVEL_RIGHT);
+    expect(await chosenTexts(SCIENCE)).toEqual(science);
+    expect(lastUserContent()).toContain('The capital of Italy is [B1], and the capital of Spain is [B2].\nThe largest ocean on Earth is the [B3] Ocean.');
+
+    await goToPage(7);
+    await goToPage(8);
+    expect(await chosenTexts(TRAVEL)).toEqual(TRAVEL_RIGHT);
+  } finally {
+    await saveSettings({ answerTrigger: 'selection' });
+  }
+});
+
+// Runs last: it finishes the attempt, as the student would with Moodle's own buttons.
+test('on the review page a missing words question is read-only and FloatAI sends nothing', async () => {
+  await goToPage(8);
+  const attempt = new URL(page.url()).searchParams.get('attempt');
+  await page.goto(`${stand.url}/mod/quiz/summary.php?attempt=${attempt}&cmid=${quizId}`);
+  await page.locator('button:has-text("Submit all and finish"), input[value="Submit all and finish"]').first().click();
+  await page.locator('.modal-footer button:has-text("Submit all and finish")').click();
+  await page.waitForURL((url) => url.pathname.endsWith('/review.php'));
+  await page.goto(`${stand.url}/mod/quiz/review.php?attempt=${attempt}&cmid=${quizId}&page=7`);
+  await expect(page.locator('body#page-mod-quiz-review')).toHaveCount(1);
+  const saved = await chosenTexts(SCIENCE);
+  expect(saved).toEqual(SCIENCE_RIGHT.map((text, index) => (index === 1 ? '50' : text)));
+  await expect(page.locator(`${SCIENCE} .qtext select`).first()).toBeDisabled();
+
+  await answer(bySelection(SCIENCE, 'water boils'), blanksFor(await shownBlanks(SCIENCE), SCIENCE_RIGHT), 'Вопрос открыт только для просмотра', 0);
+  expect(await chosenTexts(SCIENCE)).toEqual(saved);
 });

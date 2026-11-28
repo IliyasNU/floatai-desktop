@@ -4,7 +4,8 @@
 // "Select missing words" question, and a random short-answer matching question. Pages 5 and 6 hold the same nine
 // simple variants twice, once for selection mode and once for click mode: true/false, calculated multichoice with one
 // and with several answers, calculated, simple calculated, a number with its unit typed in the box, unit radios, a unit
-// list, and checkboxes with one correct answer. Page 7 is a description.
+// list, and checkboxes with one correct answer. Page 7 is a description. Page 8 holds two "Select missing words"
+// questions, one for each mode, and a Cloze question with a drop-down list that FloatAI must not fill.
 // Runs inside the stand container: php floatai_stand_setup.php <student password>. Prints JSON for the tests.
 define('CLI_SCRIPT', true);
 require(__DIR__ . '/config.php');
@@ -16,7 +17,7 @@ require_once($CFG->dirroot . '/question/engine/bank.php');
 use core_question\local\bank\question_version_status;
 
 /** The number of quiz slots this version of the script creates. A stand with another number is built again. */
-const FLOATAI_SLOTS = 28;
+const FLOATAI_SLOTS = 31;
 
 $password = $argv[1] ?? '';
 if ($password === '') {
@@ -150,7 +151,7 @@ $capitals = floatai_save('match', $category, 'Capitals',
     'noanswers' => 4,
 ]);
 
-// Drop-down lists inside the text: another question type that FloatAI does not fill.
+// A "Select missing words" question with one blank, next to the matching questions.
 $gaps = floatai_save('gapselect', $category, 'Boiling point',
     '<p>At sea level, water boils at [[1]] degrees Celsius.</p>', $feedback + [
     'shuffleanswers' => 0,
@@ -322,6 +323,46 @@ $description = floatai_save('description', $category, 'End', '<p>This is the end
     'defaultmark' => 0,
 ]);
 
+// ——— Page 8: "Select missing words" and a Cloze question that looks similar ———
+
+// Five blanks in two paragraphs and a table, three groups shuffled in each attempt, a distractor in every group, and
+// "0" as a choice of two groups. [[N]] names the right choice N of the blank.
+$science = floatai_save('gapselect', $category, 'Science passage',
+    '<p>At sea level, water boils at [[1]] degrees Celsius and freezes at [[2]] degrees Celsius.</p>' .
+    '<table><tbody><tr><th>Planet</th><th>Moons</th></tr><tr><td>Mars</td><td>[[3]]</td></tr>' .
+    '<tr><td>Earth</td><td>[[4]]</td></tr></tbody></table>' .
+    '<p>The planet known as the Red Planet is [[5]].</p>', $feedback + [
+    'shuffleanswers' => 1,
+    'choices' => [
+        ['answer' => '100', 'choicegroup' => 1],
+        ['answer' => '0', 'choicegroup' => 1],
+        ['answer' => '2', 'choicegroup' => 2],
+        ['answer' => '1', 'choicegroup' => 2],
+        ['answer' => 'Mars', 'choicegroup' => 3],
+        ['answer' => '50', 'choicegroup' => 1],
+        ['answer' => '0', 'choicegroup' => 2],
+        ['answer' => 'Venus', 'choicegroup' => 3],
+    ],
+]);
+
+// Three blanks in a paragraph and a list, two groups, shuffled, with a distractor in each group.
+$travel = floatai_save('gapselect', $category, 'Travel passage',
+    '<p>The capital of Italy is [[1]], and the capital of Spain is [[2]].</p>' .
+    '<ul><li>The largest ocean on Earth is the [[3]] Ocean.</li></ul>', $feedback + [
+    'shuffleanswers' => 1,
+    'choices' => [
+        ['answer' => 'Rome', 'choicegroup' => 1],
+        ['answer' => 'Madrid', 'choicegroup' => 1],
+        ['answer' => 'Pacific', 'choicegroup' => 2],
+        ['answer' => 'Lisbon', 'choicegroup' => 1],
+        ['answer' => 'Atlantic', 'choicegroup' => 2],
+    ],
+]);
+
+// Embedded answers with a drop-down list and a number box: a composite type for a later phase.
+$cloze = floatai_save('multianswer', $category, 'Cloze',
+    '<p>The capital of France is {1:MULTICHOICE:=Paris~Rome~Berlin}, and two plus two is {1:NUMERICAL:=4}.</p>', []);
+
 $quiz = $generator->create_module('quiz', [
     'course' => $course->id,
     'name' => 'FloatAI stand quiz',
@@ -343,6 +384,7 @@ foreach ([
     5 => [$truefalsea, $marblesa, $multiplesa, $areaa, $tanka, $pencila, $tracka, $ticketsa, $mammala],
     6 => [$truefalseb, $seatsb, $greaterb, $rideb, $productb, $notebookb, $bookb, $carb, $evenb],
     7 => [$description],
+    8 => [$science, $travel, $cloze],
 ] as $number => $questions) {
     foreach ($questions as $question) {
         quiz_add_quiz_question($question->id, $quiz, $number);
