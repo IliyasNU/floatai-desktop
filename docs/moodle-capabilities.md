@@ -6,7 +6,7 @@ This file records what FloatAI does for each Moodle quiz question type, and the 
 
 | Item | Value |
 | --- | --- |
-| FloatAI | 0.3.0 with the unreleased phase 1 changes (true/false, calculated types, number and unit adapter) |
+| FloatAI | 0.3.1 |
 | Moodle | 4.5.16+ (Build: 20261124), branch 405, source commit `b6b90b5d19ece6023872a652a457d110ae032f6c` |
 | Theme | Boost (default) |
 | Behaviour | Deferred feedback |
