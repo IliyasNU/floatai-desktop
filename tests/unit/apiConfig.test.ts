@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { apiView, configHash, deleteKey, getApiSession, saveApi, setVerified } from '../../src/background/apiConfig';
+import { apiView, deleteKey, getApiSession, saveApi, setVerified, stampOf } from '../../src/background/apiConfig';
 import { createMemoryKV } from '../../src/background/storage';
 import { installFakeChrome } from './fakeChrome';
 
@@ -70,7 +70,7 @@ describe('доверенная конфигурация API', () => {
     await saveApi({ baseUrl: 'https://api.openai.com/v1', model: 'm1', apiKey: 'sk-aaaaaaaa' }, kv);
     const s1 = await getApiSession(kv);
     if (!s1) throw new Error('no session');
-    await setVerified(configHash(s1), { ok: true, message: 'ok', at: 1 }, kv);
+    expect(await setVerified(stampOf(s1), { ok: true, message: 'ok', at: 1 }, kv)).toBe(true);
     expect((await getApiSession(kv))?.verified?.ok).toBe(true);
 
     const same = await saveApi({ baseUrl: 'https://api.openai.com/v1/', model: 'm1' }, kv);
@@ -87,9 +87,9 @@ describe('доверенная конфигурация API', () => {
     await saveApi({ baseUrl: 'https://api.openai.com/v1', model: 'm1', apiKey: 'sk-aaaaaaaa' }, kv);
     const s = await getApiSession(kv);
     if (!s) throw new Error('no session');
-    const hash = configHash(s);
+    const stamp = stampOf(s);
     await saveApi({ baseUrl: 'https://api.openai.com/v1', model: 'm2' }, kv);
-    await setVerified(hash, { ok: true, message: 'ok', at: 1 }, kv);
+    expect(await setVerified(stamp, { ok: true, message: 'ok', at: 1 }, kv)).toBe(false);
     expect((await getApiSession(kv))?.verified).toBeNull();
   });
 

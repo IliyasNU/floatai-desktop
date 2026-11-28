@@ -18,6 +18,10 @@ import { ANSWER_TRIGGERS, TEMPLATE_IDS, type AnswerTrigger, type Settings, type 
 import { currentSystemPrompt, DEFAULT_SYSTEM_PROMPT, isKnownLanguage, languageFromLocale } from '../shared/templates';
 import { clampOpacity, sanitizeGeometry } from '../shared/geometry';
 import { localKV, type KV } from './storage';
+import { withLock } from './mutex';
+
+/** Settings and window preferences are read, changed and written under one lock, so two saves never lose a change. */
+const SETTINGS_LOCK = 'settings';
 
 export function defaultSettings(locale?: string): Settings {
   return {
@@ -106,11 +110,13 @@ export async function getSettings(kv: KV = localKV()): Promise<Settings> {
   return sanitizeSettings(settings, defaultSettings(uiLocale()));
 }
 
-export async function saveSettings(patch: Partial<Settings>, kv: KV = localKV()): Promise<Settings> {
-  const cur = await getSettings(kv);
-  const next = sanitizeSettings({ ...cur, ...patch }, cur);
-  await kv.set({ settings: next });
-  return next;
+export function saveSettings(patch: Partial<Settings>, kv: KV = localKV()): Promise<Settings> {
+  return withLock(SETTINGS_LOCK, async () => {
+    const cur = await getSettings(kv);
+    const next = sanitizeSettings({ ...cur, ...patch }, cur);
+    await kv.set({ settings: next });
+    return next;
+  });
 }
 
 export async function getUiPrefs(kv: KV = localKV()): Promise<UiPrefs> {
@@ -119,16 +125,18 @@ export async function getUiPrefs(kv: KV = localKV()): Promise<UiPrefs> {
   return { geometry: sanitizeGeometry(u.geometry), opacity: u.opacity === undefined ? DEFAULT_OPACITY : clampOpacity(u.opacity) };
 }
 
-export async function saveUiPrefs(patch: Partial<UiPrefs>, kv: KV = localKV()): Promise<UiPrefs> {
-  const cur = await getUiPrefs(kv);
-  const next: UiPrefs = {
-    geometry: patch.geometry !== undefined ? sanitizeGeometry(patch.geometry) : cur.geometry,
-    opacity: patch.opacity !== undefined ? clampOpacity(patch.opacity) : cur.opacity,
-  };
-  await kv.set({ ui: next });
-  return next;
+export function saveUiPrefs(patch: Partial<UiPrefs>, kv: KV = localKV()): Promise<UiPrefs> {
+  return withLock(SETTINGS_LOCK, async () => {
+    const cur = await getUiPrefs(kv);
+    const next: UiPrefs = {
+      geometry: patch.geometry !== undefined ? sanitizeGeometry(patch.geometry) : cur.geometry,
+      opacity: patch.opacity !== undefined ? clampOpacity(patch.opacity) : cur.opacity,
+    };
+    await kv.set({ ui: next });
+    return next;
+  });
 }
 
-export async function resetSettings(kv: KV = localKV()): Promise<void> {
-  await kv.remove(['settings', 'ui']);
+export function resetSettings(kv: KV = localKV()): Promise<void> {
+  return withLock(SETTINGS_LOCK, () => kv.remove(['settings', 'ui']));
 }

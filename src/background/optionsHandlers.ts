@@ -6,13 +6,14 @@ import { normalizeBaseUrl } from '../shared/baseUrl';
 import { chatCompletion, listModels } from './adapter';
 import {
   apiView,
-  configHash,
   deleteKey,
   getApiSession,
   hasPermission,
   notReadyText,
   saveApi,
   setVerified,
+  stampOf,
+  verifiedFor,
 } from './apiConfig';
 import { clearAllDialogs } from './dialogStore';
 import { clearAllAuto, isExcluded, setAuto } from './policy';
@@ -24,7 +25,7 @@ import { autoStartOpenTabs } from './injection';
 export async function optionsView(): Promise<OptionsView> {
   const [settings, session] = await Promise.all([getSettings(), getApiSession()]);
   const permission = session ? await hasPermission(session.permissionPattern) : false;
-  const verified = session?.verified && session.verified.configHash === configHash(session) ? session.verified : null;
+  const verified = session ? verifiedFor(session) : null;
   return {
     settings,
     api: {
@@ -59,7 +60,8 @@ async function testConnection(): Promise<OptionsResponse> {
   const view = await apiView(session);
   if (!session || !view.ready) return fail(notReadyText(view));
   const settings = await getSettings();
-  const hash = configHash(session);
+  // The result belongs to this revision. The request runs outside the configuration lock.
+  const stamp = stampOf(session);
   const r = await withKeepAlive(() =>
     chatCompletion(
       { endpoint: session.endpoint, apiKey: session.apiKey, model: session.model, timeoutMs: settings.timeoutSec * 1000, host: session.host },
@@ -70,7 +72,9 @@ async function testConnection(): Promise<OptionsResponse> {
   const verified = r.ok
     ? { ok: true, message: `Соединение работает: модель ответила «${clip(r.content, 40)}»`, at: Date.now() }
     : { ok: false, message: r.error.message, at: Date.now() };
-  await setVerified(hash, verified);
+  if (!(await setVerified(stamp, verified))) {
+    return fail('Настройки API изменились во время проверки — результат не сохранён. Проверьте соединение снова');
+  }
   return r.ok ? ok(verified.message) : fail(verified.message);
 }
 
@@ -98,11 +102,10 @@ export async function handleOptions(cmd: OptionsCommand): Promise<OptionsRespons
       return ok('Настройки сохранены');
     }
     case 'OPT_SAVE_API': {
-      const before = await getApiSession();
       const r = await saveApi({ baseUrl: cmd.baseUrl, model: cmd.model, apiKey: cmd.apiKey });
       if (!r.ok) return fail(r.error);
       await saveSettings({ baseUrl: r.session.baseUrl, model: r.session.model });
-      if (before && r.changed) abortAll('config');
+      if (r.hadConfig && r.changed) abortAll('config');
       if (r.oldPattern) {
         try {
           await chrome.permissions.remove({ origins: [r.oldPattern] });
