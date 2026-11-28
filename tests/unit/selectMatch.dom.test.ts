@@ -96,8 +96,8 @@ describe('telling a matching question from other lists', () => {
     expect(questionTarget(el('#question-2'))).toEqual({ kind: 'select' });
     expect(questionTarget(el('#question-3'))).toEqual({ kind: 'error', message: 'FloatAI не заполняет вопросы типа «Выбор пропущенных слов». Ответьте вручную' });
     expect(questionTarget(el('#question-4'))).toEqual({ kind: 'error', message: 'FloatAI не заполняет вопросы типа «Вложенные ответы (Cloze)». Ответьте вручную' });
-    // A number with its own unit list waits for a unit-aware adapter, instead of getting only half an answer.
-    expect(questionTarget(el('#question-5'))).toEqual({ kind: 'error', message: expect.stringContaining('единиц измерения') });
+    // A number with its own unit list goes to the number and unit adapter, never to the matching lists.
+    expect(questionTarget(el('#question-5'))).toEqual({ kind: 'unit' });
     expect(questionTarget(el('#question-6'))).toEqual({ kind: 'error', message: 'FloatAI не знает этот тип вопроса Moodle («plugin»). Ответьте вручную' });
     expect(questionTarget(el('#question-7'))).toEqual({ kind: 'field', field: el('#capital') });
     // The type comes from Moodle's class on the question, not from a list alone.

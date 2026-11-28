@@ -175,15 +175,19 @@ describe('question types', () => {
     expect(questionTarget(el('#q2'))).toEqual({ kind: 'field', field: el('#a2') });
   });
 
-  it('does not fill a number without its separate unit', () => {
+  it('sends a number with its separate unit to the number and unit adapter, never to the box alone', () => {
     // question/type/numerical/renderer.php: unit radios in .unitchoices, or a list named …_unit.
+    const list = (name: string): string => `<select name="${name}_unit"><option value="">Choose...</option><option>m</option><option>cm</option></select>`;
+    const radios = (name: string): string => `<span class="unitchoices"><label><input type="radio" name="${name}_unit" value="m">m</label><label><input type="radio" name="${name}_unit" value="cm">cm</label></span>`;
     render(
-      question('q1', '<input type="text" id="a1"> <select name="q1:1_unit"><option value="">Choose...</option><option>m</option><option>cm</option></select>', 'How long?', 'numerical'),
-      question('q2', '<input type="text" id="a2"> <span class="unitchoices"><label><input type="radio" name="q2:1_unit" value="m">m</label><label><input type="radio" name="q2:1_unit" value="cm">cm</label></span>', 'How long?', 'calculated'),
+      question('q1', `<input type="text" id="a1" name="q1:1_answer"> ${list('q1:1')}`, 'How long?', 'numerical'),
+      question('q2', `<input type="text" id="a2" name="q2:1_answer"> ${radios('q2:1')}`, 'How long?', 'calculated'),
+      question('q3', `${radios('q3:1')} <input type="text" id="a3" name="q3:1_answer">`, 'How long?', 'calculatedsimple'),
+      question('q4', `<input type="text" id="a4"> ${list('q4:1')}`, 'How long?', 'shortanswer'),
     );
-    const message = 'В вопросе есть отдельный выбор единиц измерения. FloatAI пока не заполняет такие вопросы. Ответьте вручную';
-    expect(questionTarget(el('#q1'))).toEqual({ kind: 'error', message });
-    expect(questionTarget(el('#q2'))).toEqual({ kind: 'error', message });
+    for (const id of ['q1', 'q2', 'q3']) expect(questionTarget(el(`#${id}`))).toEqual({ kind: 'unit' });
+    // Other types have no unit control: a question that shows one is not what FloatAI expects.
+    expect(questionTarget(el('#q4'))).toEqual({ kind: 'error', message: 'В вопросе есть выбор единиц измерения, которого у вопросов этого типа не бывает. Ответьте вручную' });
   });
 
   it('treats a question with only disabled or read-only controls, or the review page, as read-only', () => {

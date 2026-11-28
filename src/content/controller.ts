@@ -15,6 +15,8 @@ import {
   readQuestionChoice, readQuestionCondition, readSelectedRadios, sameQuestionChoice, sameQuestionCondition, selectedQuestion,
   selectMatchedRadio, writeFieldReply, type ChoiceGroup, type FieldContext, type QuestionChoice, type QuestionCondition, type TextField,
 } from './fieldReply';
+import { BEHAVIOUR_CONTROLS } from './moodleTypes';
+import { applyNumberUnit, readNumberUnit, type NumberUnitQuestion } from './numberUnit';
 import { PortClient } from './port';
 import { PlainClickWatcher } from './questionClick';
 import { applySelectMatch, readSelectMatch, type SelectMatchQuestion } from './selectMatch';
@@ -89,11 +91,19 @@ type SelectTarget = {
   /** Aborts when any list of the question changes, even if the user puts it back. */
   changed: AbortController;
 };
+/** A Moodle numerical or calculated question with a separate unit control, read before the request. */
+type UnitTarget = {
+  kind: 'unit';
+  url: string;
+  numberUnit: NumberUnitQuestion;
+  /** Aborts when the user types in the box or picks a unit while waiting, even if the user takes it back. */
+  changed: AbortController;
+};
 type PageRequest = {
   id: string;
   timer: ReturnType<typeof setTimeout>;
   accepted: boolean;
-  target: FieldTarget | HighlightTarget | ChoiceTarget | MatchTarget | SelectTarget;
+  target: FieldTarget | HighlightTarget | ChoiceTarget | MatchTarget | SelectTarget | UnitTarget;
 };
 
 /** How many failed questions keep a «Повторить запрос» button. */
@@ -513,6 +523,7 @@ export class Controller {
     else if (target.kind === 'field') this.submitQuestionField(target.field, limit, trigger);
     else if (target.kind === 'match') this.submitQuestionMatch(question, limit, trigger);
     else if (target.kind === 'select') this.submitQuestionSelect(question, limit, trigger);
+    else if (target.kind === 'unit') this.submitQuestionUnit(question, limit, trigger);
     else this.submitQuestionChoice(question, limit, trigger);
     return true;
   }
@@ -532,6 +543,24 @@ export class Controller {
     this.clearSelection();
     const target: SelectTarget = { kind: 'select', url: location.href, lists, changed };
     this.startPageRequest(target, lists.text, lists.hiddenExcluded, encoded.data.length ? encoded.data : undefined, trigger);
+  }
+
+  private submitQuestionUnit(question: Element, limit: number, trigger: AnswerTrigger): void {
+    const numberUnit = readNumberUnit(question, this.host);
+    if ('error' in numberUnit) return this.reportChoiceStatus(numberUnit.error);
+    if (Array.from(numberUnit.text).length > limit) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
+    const encoded = encodeSelectedImages(numberUnit.images, 'question');
+    if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
+    const changed = new AbortController();
+    // A number the user types or a unit the user picks while the model works wins over the reply, even if taken back.
+    const touched = (e: Event): void => {
+      const control = e.target;
+      if ((control instanceof HTMLInputElement || control instanceof HTMLSelectElement) && !control.closest(BEHAVIOUR_CONTROLS)) changed.abort();
+    };
+    for (const type of ['input', 'change']) question.addEventListener(type, touched, { capture: true, signal: changed.signal });
+    this.clearSelection();
+    const target: UnitTarget = { kind: 'unit', url: location.href, numberUnit, changed };
+    this.startPageRequest(target, numberUnit.text, numberUnit.hiddenExcluded, encoded.data.length ? encoded.data : undefined, trigger);
   }
 
   private submitQuestionMatch(question: Element, limit: number, trigger: AnswerTrigger): void {
@@ -599,6 +628,7 @@ export class Controller {
       ? { fieldReply: target.groups.length ? 'mixed' as const : true as const, fieldAnswer: target.answer }
       : target.kind === 'match' ? { choiceHint: 'match' as const }
       : target.kind === 'select' ? { choiceHint: 'select' as const }
+      : target.kind === 'unit' ? { choiceHint: 'unit' as const }
       : { choiceHint: target.kind === 'choice' ? (target.choice.multiple ? 'multiple' as const : 'question' as const) : true as const };
     // The worker refuses a click request if click mode is off in settings by now.
     const via = trigger === 'click' ? { trigger: 'click' as const } : {};
@@ -616,7 +646,7 @@ export class Controller {
       clearTimeout(this.pageRequest.timer);
       const { target } = this.pageRequest;
       if (target.kind === 'field') target.edited.abort();
-      else if (target.kind === 'choice' || target.kind === 'match' || target.kind === 'select') target.changed.abort();
+      else if (target.kind === 'choice' || target.kind === 'match' || target.kind === 'select' || target.kind === 'unit') target.changed.abort();
     }
     this.pageRequest = null;
     this.pendingHighlight = null;
@@ -630,6 +660,7 @@ export class Controller {
     else if (target?.kind === 'choice') this.reportChoiceStatus(`Вариант не отмечен: ${message}`.slice(0, 160));
     else if (target?.kind === 'match') this.reportChoiceStatus(`Элементы не расставлены: ${message}`.slice(0, 160));
     else if (target?.kind === 'select') this.reportChoiceStatus(`Списки не заполнены: ${message}`.slice(0, 160));
+    else if (target?.kind === 'unit') this.reportChoiceStatus(`Ответ не вставлен: ${message}`.slice(0, 160));
     else if (target?.source === 'command') this.reportChoiceStatus(`Ответ не вставлен: ${message}`.slice(0, 160));
     else this.toast(message, true);
   }
@@ -639,6 +670,7 @@ export class Controller {
     if (target.kind === 'choice') return target.choice.question;
     if (target.kind === 'match') return target.dd.question;
     if (target.kind === 'select') return target.lists.question;
+    if (target.kind === 'unit') return target.numberUnit.question;
     if (target.kind === 'field') return target.question;
     return null;
   }
@@ -713,6 +745,10 @@ export class Controller {
     }
     if (target.kind === 'select') {
       this.applyQuestionSelect(target, turn, canApply);
+      return;
+    }
+    if (target.kind === 'unit') {
+      this.applyQuestionUnit(target, turn, canApply);
       return;
     }
     const wasEdited = target.edited.signal.aborted;
@@ -819,6 +855,34 @@ export class Controller {
       result = { ok: false, message: 'Не удалось выбрать варианты' };
     }
     this.reportChoiceStatus(result.ok ? 'Списки заполнены на странице' : `${result.message}. Сопоставление — в чате FloatAI`.slice(0, 160));
+  }
+
+  /**
+   * Writes the proposed number and chooses the proposed unit. The reply was checked against the units the model saw, and
+   * nothing changes if the user typed in the box or picked a unit while waiting, or the page replaced the question.
+   */
+  private applyQuestionUnit(target: UnitTarget, turn: Turn, canApply: boolean): void {
+    const wasChanged = target.changed.signal.aborted;
+    this.resetPageRequest();
+    const { numberUnit } = target;
+    const reply = readQuestionReply(turn);
+    if (!reply?.ok || reply.value.kind !== 'unit') {
+      if (canApply && !wasChanged) this.offerRetry(turn.turnId, numberUnit.question);
+      this.reportChoiceStatus(`${problemTitle(reply && !reply.ok ? reply.problem : 'bad_format')}. Ответ сохранён в чате FloatAI`);
+      return;
+    }
+    if (!canApply || wasChanged) {
+      this.reportChoiceStatus(`${!canApply ? 'Вкладка неактивна' : 'Ответ изменён вручную'}. Ответ сохранён в чате FloatAI`);
+      return;
+    }
+    let result: ReturnType<typeof applyNumberUnit>;
+    try {
+      result = applyNumberUnit(numberUnit, { number: reply.value.number, unit: reply.value.unit }, this.host);
+    } catch {
+      result = { ok: false, message: 'Не удалось вписать ответ' };
+    }
+    this.reportChoiceStatus(!result.ok ? `${result.message}. Ответ сохранён в чате FloatAI`.slice(0, 160)
+      : result.keptUnit ? 'Число вписано на странице, ваша единица оставлена' : 'Число и единица вписаны на странице');
   }
 
   private applyHighlight(target: HighlightTarget, reply: string): void {

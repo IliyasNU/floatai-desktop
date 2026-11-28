@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { ApiView, Branch, Turn } from '../../shared/types';
 import { templateLabel } from '../../shared/templates';
 import { formatNumber } from '../../shared/hash';
-import { problemText, questionChoiceLine, readQuestionReply, type QuestionReply } from '../../shared/answerReply';
+import { numberWithUnit, problemText, questionChoiceLine, readQuestionReply, type QuestionReply } from '../../shared/answerReply';
 import type { ViewState } from '../controller';
 import { parseMixedReply } from '../fieldReply';
 import { useCtl, useTick } from './context';
@@ -37,7 +37,8 @@ function QuoteCard({ turn }: { turn: Turn }) {
     <div className="fa-quote">
       <div className="fa-quote__meta">
         <span className="fa-chip">
-          {q.choiceHint === 'match' ? 'Перетаскивание' : q.choiceHint === 'select' ? 'Сопоставление' : q.choiceHint ? 'Подсказка'
+          {q.choiceHint === 'match' ? 'Перетаскивание' : q.choiceHint === 'select' ? 'Сопоставление'
+            : q.choiceHint === 'unit' ? 'Число и единица' : q.choiceHint ? 'Подсказка'
             : q.fieldAnswer ? 'Ответ для поля'
             : q.fieldReply ? 'Черновик для поля' : templateLabel(q.template, q.translateLang)}
         </span>
@@ -124,6 +125,8 @@ function replyLines(reply: QuestionReply): string {
       return reply.matches.map(({ slot, label }) => `${slot} → ${label}`).join('\n');
     case 'select':
       return reply.selections.map(({ rowText, label }) => `${rowText} → ${label}`).join('\n');
+    case 'unit':
+      return numberWithUnit(reply.number, reply.label, reply.unitPosition);
   }
 }
 
@@ -147,6 +150,7 @@ function QuestionAnswerView({ turn, busy, retry }: { turn: Turn; busy: boolean; 
     <div className="fa-answer">
       {reply.value.kind === 'match' && <p className="fa-muted">Место → элемент. Метки мест показаны в тексте вопроса выше.</p>}
       {reply.value.kind === 'select' && <p className="fa-muted">Строка → выбранный вариант.</p>}
+      {reply.value.kind === 'unit' && <p className="fa-muted">Число и единица измерения.</p>}
       <p className="fa-plain fa-selectable">{text}</p>
       <RawReply text={raw} />
       <div className="fa-answer__foot">

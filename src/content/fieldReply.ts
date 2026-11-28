@@ -3,6 +3,7 @@ import { imageMarker } from '../shared/selectionImage';
 import type { FieldAnswerKind } from '../shared/types';
 import { domProbe, extractSelectedContent, extractVisibleText, normalizeExtracted, type SelectedImage } from './extract';
 import { BEHAVIOUR_CONTROLS, moodleQuestionType, readOnlyQuestion, typeRefusal } from './moodleTypes';
+import { UNIT_CONTROLS } from './numberUnit';
 import { matchRowText } from './selectMatch';
 import { sameSelectedImages } from './selectionImages';
 
@@ -182,17 +183,17 @@ export type QuestionTarget =
   | { kind: 'choice' }
   | { kind: 'match' }
   | { kind: 'select' }
+  /** A number box with a separate unit control: see numberUnit.ts. */
+  | { kind: 'unit' }
   | { kind: 'error'; message: string };
-
-/** Lists of units next to a number box (question/type/numerical/renderer.php): radios or a drop-down list. */
-const UNIT_CONTROLS = '.unitchoices, select[name$="_unit"], input[type="radio"][name$="_unit"]';
 
 /**
  * What FloatAI answers in one Moodle question. The type comes first (see moodleTypes.ts): unknown types, types FloatAI
  * does not fill yet and descriptions are named, and nothing is sent. Then: the places of a "Drag and drop into text"
- * question, the drop-down lists of a matching question, or, for the simple types, the only empty text box, the one
- * unanswered radio group, or the checkboxes. The controls must fit the type, so a question that looks unusual for its
- * type is not filled by a looser rule. `unsupported` means a known type without controls FloatAI fills.
+ * question, the drop-down lists of a matching question, the number box and unit control of a numerical or calculated
+ * question, or, for the simple types, the only empty text box, the one unanswered radio group, or the checkboxes. The
+ * controls must fit the type, so a question that looks unusual for its type is not filled by a looser rule.
+ * `unsupported` means a known type without controls FloatAI fills.
  */
 export function questionTarget(question: Element): QuestionTarget {
   const type = moodleQuestionType(question);
@@ -201,14 +202,16 @@ export function questionTarget(question: Element): QuestionTarget {
   if (readOnlyQuestion(question)) return { kind: 'error', message: 'Вопрос открыт только для просмотра' };
   if (type.route === 'ddwtos') return { kind: 'match' };
   if (type.route === 'select') return { kind: 'select' };
-  if (type.route !== 'generic') return { kind: 'unsupported' };
+  // A numerical or calculated question with a separate unit never falls back to the box alone.
+  if (type.route === 'number' && question.querySelector(UNIT_CONTROLS)) return { kind: 'unit' };
+  if (type.route !== 'generic' && type.route !== 'number') return { kind: 'unsupported' };
   if (question.querySelector(UNIT_CONTROLS)) {
-    return { kind: 'error', message: 'В вопросе есть отдельный выбор единиц измерения. FloatAI пока не заполняет такие вопросы. Ответьте вручную' };
+    return { kind: 'error', message: 'В вопросе есть выбор единиц измерения, которого у вопросов этого типа не бывает. Ответьте вручную' };
   }
   const lists = Array.from(question.querySelectorAll('select')).filter((list) => !list.closest(BEHAVIOUR_CONTROLS) && isVisible(list));
   if (lists.length) return { kind: 'error', message: 'В вопросе есть выпадающий список, который FloatAI здесь не заполняет. Ответьте вручную' };
   const target = genericTarget(question);
-  const expected = type.controls === 'field' ? 'field' : 'choice';
+  const expected = type.route === 'number' || type.controls === 'field' ? 'field' : 'choice';
   if ((target.kind === 'field' || target.kind === 'choice') && target.kind !== expected) {
     return { kind: 'error', message: 'Вопрос устроен не так, как обычно для его типа. Ответьте вручную' };
   }

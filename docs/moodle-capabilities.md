@@ -21,7 +21,7 @@ This file records what FloatAI does for each Moodle quiz question type, and the 
 2. Unknown types get no request, even if they show a plain text box or radio buttons. A `.que` without a type is unknown too.
 3. Known types that FloatAI does not fill are named in the toolbar icon title, and nothing is sent. A description gets "no answer needed".
 4. Read-only questions (every answer control disabled or read-only, or the quiz review page) get no request.
-5. A known simple type must show the controls its type implies: a text box for short-answer, numerical, calculated and essay; radio buttons or checkboxes for multiple choice, true/false and calculated multichoice. Anything else is refused, instead of falling back to a looser rule.
+5. A known simple type must show the controls its type implies: a text box for short-answer and essay; a text box, or a text box with a separate unit list or unit radio buttons, for numerical, calculated and simple calculated; radio buttons or checkboxes for multiple choice, true/false and calculated multichoice. Anything else is refused, instead of falling back to a looser rule. A number with a separate unit control never falls back to the box alone.
 6. Behaviour controls (`.im-controls`: Check, Try again, the certainty choice of certainty-based marking) and the question status are never answer controls.
 7. In selection mode, a selected Moodle question that FloatAI cannot fill never falls back to highlighting text in the selection.
 
@@ -34,8 +34,8 @@ This file records what FloatAI does for each Moodle quiz question type, and the 
 | `truefalse` | generic radio | Routed, not certified | DOM test only | Not yet run on the stand (plan phase 1). |
 | `calculatedmulti` | generic radio or checkboxes | Routed, not certified | DOM test only | Not yet run on the stand (plan phase 1). |
 | `shortanswer` | generic text box | Supported | Stand: selection mode, saved. Fixture browser tests in both modes | One empty text box. |
-| `numerical` | generic text box | Supported without a unit control | Fixture browser tests in both modes | A separate unit list or unit radios: refused (plan phase 1). The reply must be a number. |
-| `calculated`, `calculatedsimple` | generic text box | Routed, not certified | DOM test only | Same unit rule as numerical. Not yet run on the stand (plan phase 1). |
+| `numerical` | box alone: generic text box. With a separate unit list or unit radios: number and unit adapter | Box alone: supported. Unit control: routed, not certified | Box alone: fixture browser tests in both modes. Unit control: DOM tests | See the number and unit adapter details below. Not yet run on the stand (plan phase 1). |
+| `calculated`, `calculatedsimple` | same routes as `numerical` | Routed, not certified | DOM tests only | Not yet run on the stand (plan phase 1). |
 | `essay` | generic text area | Plain text area: routed, not certified | DOM test only | Rich text editor, attachments and templates: not filled (plan phase 6). |
 | `ddwtos` | dedicated widget adapter | Supported | Stand: selection mode and retry fill and are saved; click mode asks once and leaves the widget's own clicks alone; user change while waiting; invalid reply | Uses the widget's keyboard controls. Groups and reusable items are checked. |
 | `match` | dedicated list adapter | Supported | Stand: selection mode and retry fill and are saved; click mode asks once from a row text, leaves list clicks alone, and respects a change and change back while waiting; prefilled row kept; shuffled options; distractor option; invalid reply; neighbouring questions untouched. Fixture browser test: click mode fills; replaced question; non-English placeholder; opaque values | Native `select` lists only. A theme that replaces the lists with its own widget is refused. |
@@ -56,6 +56,17 @@ This file records what FloatAI does for each Moodle quiz question type, and the 
 - The reply must name one option from the row's own list for every empty row and nothing else. The whole reply and the page are checked before the first change.
 - Any `input` or `change` event on a list of the question while FloatAI waits for the reply stops the reply from being applied, even if the user changes the list back.
 - Each list gets `input` and `change` events. FloatAI reads every list back afterwards. If the page changes or replaces a list during this, FloatAI stops and reports how many lists it filled.
+
+## Number and unit adapter details
+
+- Used for `numerical`, `calculated` and `calculatedsimple` when the question has a separate unit control: radio buttons in `.unitchoices` or a list named `…_unit` (question/type/numerical/renderer.php). A unit typed into the same box as the number has no separate control and stays on the plain text box path.
+- The number box must be the only text box of the question and be named `…_answer`. The unit control must carry the same name with `_unit`. Anything else in the question, or both kinds of unit control, stops the question.
+- Units are `U1`, `U2`, … in page order, with their visible labels. The list's "Choose…" entry is its first option with an empty value. Two units with the same label stop the question. FloatAI never reads the answer, the unit multipliers or the tolerance from anything hidden.
+- FloatAI sends the question text, the units, and whether the unit stands before or after the box on the page.
+- A unit the user already chose is sent as `filled`. The reply must keep it, and FloatAI writes only the number. A number the user already typed without a unit is refused with an explanation: FloatAI does not guess which unit the user meant. If both are filled, nothing is sent.
+- The reply must be `{"number":"12.5","unitId":"U1"}` and nothing else (a `reason` is allowed). The number is a string or a JSON number: digits, a point as the decimal separator, an optional sign and exponent. A comma, spaces, a unit or a currency sign in the number are refused. The whole reply and the page are checked before the first change.
+- Any `input` or `change` event on the box or a unit control while FloatAI waits for the reply stops the reply from being applied, even if the user changes it back.
+- The box gets `input` and `change` events, a unit radio gets a click, and a unit list gets `input` and `change` events. FloatAI reads both values back. If the page changes or replaces a control during this, FloatAI stops and says what it filled.
 
 ## Behaviours and states
 

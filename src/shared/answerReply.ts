@@ -341,6 +341,87 @@ export function parseSelectMatch(raw: string, spec: SelectSpec): Parsed<Selectio
   return { ok: true, value: result.sort((a, b) => order.indexOf(a.row) - order.indexOf(b.row)) };
 }
 
+// ——— a number with a separate unit control ———
+
+/** The heading before the JSON list of units of a numerical or calculated question. */
+export const UNIT_SPEC_HEADER = 'Единицы измерения (JSON):';
+
+export interface UnitSpec {
+  /** The units the question offers, in page order. */
+  units: SelectSpecOption[];
+  /** Where the unit control stands on the page: before or after the number box. */
+  unitPosition: 'before' | 'after';
+  /** The unit the user already chose. The reply must keep it. */
+  filled?: string;
+}
+
+export type NumberUnit = { number: string; unit: string };
+
+const UNIT_ID = /^U\d{1,2}$/;
+/**
+ * A number as Moodle's numerical answer reads it (question/type/numerical/questiontype.php, apply_units): an optional
+ * sign, digits with a point as the decimal separator, and an optional exponent. No thousands separators, spaces, units or
+ * currency signs. A comma is refused: in "1,250" it may separate decimals or thousands.
+ */
+export const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+const NUMBER_MAX = 40;
+
+/** The list of units inside a quote built by FloatAI, or null if the quote has none. */
+export function quoteUnitSpec(quote: string): UnitSpec | null {
+  const lines = quote.split('\n');
+  const start = lines.lastIndexOf(UNIT_SPEC_HEADER);
+  if (start < 0) return null;
+  try {
+    const value = JSON.parse(lines[start + 1] ?? '') as Partial<UnitSpec> | null;
+    if (!value || !Array.isArray(value.units) || !value.units.length) return null;
+    const units = value.units.filter((unit): unit is SelectSpecOption =>
+      !!unit && isString(unit.id) && UNIT_ID.test(unit.id) && isString(unit.text) && !!unit.text);
+    const known = new Set(units.map(({ id }) => id));
+    if (units.length !== value.units.length || known.size !== units.length) return null;
+    if (value.unitPosition !== 'before' && value.unitPosition !== 'after') return null;
+    if (value.filled !== undefined && !(isString(value.filled) && known.has(value.filled))) return null;
+    return { units, unitPosition: value.unitPosition, ...(value.filled ? { filled: value.filled } : {}) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A reply to UNIT_INSTRUCTION: `{"number":"12.5","unitId":"U2"}`. The number may also be a JSON number. Checks the whole
+ * reply before anything on the page changes: only these keys (and an optional reason), a plain number, a unit from the
+ * question's own list, and the unit the user already chose, if any.
+ */
+export function parseNumberUnit(raw: string, spec: UnitSpec): Parsed<NumberUnit> {
+  const reply = readReplyObject(raw);
+  if (!reply) return fail('bad_format', 'ответ не является JSON-объектом');
+  if (!('number' in reply)) return fail('bad_format', 'в JSON нет поля number');
+  if (reply.number === null) return fail('no_answer', undefined, reasonOf(reply));
+  const extra = Object.keys(reply).find((key) => key !== 'number' && key !== 'unitId' && key !== 'reason');
+  if (extra !== undefined) return fail('bad_format', `лишнее поле ${sample(extra)}`);
+  const { number, unitId } = reply;
+  let text: string;
+  if (typeof number === 'number') {
+    if (!Number.isFinite(number)) return fail('bad_format', 'number не конечное число');
+    text = String(number);
+  } else if (isString(number)) {
+    text = number.trim().replace(/^−/, '-');
+  } else {
+    return fail('bad_format', 'number должен быть числом или строкой с числом');
+  }
+  if (!text || text.length > NUMBER_MAX || !PLAIN_NUMBER.test(text)) {
+    return fail('bad_format', `«${text.slice(0, 20)}» не число с точкой в качестве десятичного разделителя`);
+  }
+  if (!isString(unitId)) return fail('bad_format', 'в JSON нет идентификатора единицы unitId');
+  if (!spec.units.some(({ id }) => id === unitId)) return fail('invalid_option', `единицы ${sample(unitId)} нет в вопросе`);
+  if (spec.filled && unitId !== spec.filled) return fail('invalid_option', `пользователь уже выбрал единицу ${spec.filled}`);
+  return { ok: true, value: { number: text, unit: unitId } };
+}
+
+/** The answer as the page shows it: the unit before or after the number. */
+export function numberWithUnit(number: string, unit: string, position: UnitSpec['unitPosition']): string {
+  return position === 'before' ? `${unit} ${number}` : `${number} ${unit}`;
+}
+
 // ——— one reply, as the chat and the page read it ———
 
 export type QuestionReply =
@@ -348,7 +429,8 @@ export type QuestionReply =
   | { kind: 'multiple'; options: { number: number; label: string }[] }
   | { kind: 'text'; text: string }
   | { kind: 'match'; matches: (Match & { label: string })[] }
-  | { kind: 'select'; selections: (Selection & { rowText: string; label: string })[] };
+  | { kind: 'select'; selections: (Selection & { rowText: string; label: string })[] }
+  | { kind: 'unit'; number: string; unit: string; label: string; unitPosition: UnitSpec['unitPosition'] };
 
 /** Whether the quote asked the model to answer a question on the page (and not to explain or translate a passage). */
 export function isQuestionQuote(quote: QuoteInfo | undefined): boolean {
@@ -401,6 +483,14 @@ export function readQuestionReply(turn: Turn): Parsed<QuestionReply> | null {
         selections: parsed.value.map((selection) => ({ ...selection, rowText: rows.get(selection.row) ?? '', label: labels.get(selection.option) ?? '' })),
       },
     };
+  }
+  if (quote.choiceHint === 'unit') {
+    const spec = quoteUnitSpec(quote.text);
+    if (!spec) return fail('invalid_option', 'в вопросе не найден список единиц');
+    const parsed = parseNumberUnit(raw, spec);
+    if (!parsed.ok) return parsed;
+    const label = spec.units.find(({ id }) => id === parsed.value.unit)?.text ?? '';
+    return { ok: true, value: { kind: 'unit', ...parsed.value, label, unitPosition: spec.unitPosition } };
   }
   const parsed = parseChoiceText(raw);
   return parsed.ok ? { ok: true, value: { kind: 'text', text: parsed.value } } : parsed;

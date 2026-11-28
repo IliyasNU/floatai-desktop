@@ -8,6 +8,11 @@
 export type QuestionRoute =
   /** The existing generic path: one text box, or one group of radio buttons or checkboxes. */
   | { route: 'generic'; controls: 'field' | 'choice' }
+  /**
+   * A number: one text box, through the generic path, or the box and a separate unit control (radios or a drop-down
+   * list), through the number and unit adapter in numberUnit.ts. A unit typed into the box needs no separate control.
+   */
+  | { route: 'number' }
   /** "Drag and drop into text": places and items through the Moodle widget. */
   | { route: 'ddwtos' }
   /** Matching: one drop-down list in each row. */
@@ -20,6 +25,7 @@ export type QuestionRoute =
 const field = { route: 'generic', controls: 'field' } as const;
 const choice = { route: 'generic', controls: 'choice' } as const;
 const select = { route: 'select' } as const;
+const number = { route: 'number' } as const;
 const unsupported = (name: string) => ({ route: 'unsupported', name }) as const;
 
 export const MOODLE_TYPES: Readonly<Record<string, QuestionRoute>> = {
@@ -27,9 +33,9 @@ export const MOODLE_TYPES: Readonly<Record<string, QuestionRoute>> = {
   truefalse: choice,
   calculatedmulti: choice,
   shortanswer: field,
-  numerical: field,
-  calculated: field,
-  calculatedsimple: field,
+  numerical: number,
+  calculated: number,
+  calculatedsimple: number,
   essay: field,
   ddwtos: { route: 'ddwtos' },
   match: select,
