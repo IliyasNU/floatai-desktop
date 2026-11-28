@@ -201,7 +201,7 @@ export function FloatWindow({ s, draft, onDraftChange }: { s: ViewState; draft: 
       {s.fieldReply ? <FieldReplyPanel s={s} /> : (
         <>
           {s.confirmAuto && <ConfirmAuto s={s} />}
-          <Messages s={s} />
+          <Messages srv={s.server} retryable={s.retryable} />
           <Composer s={s} draft={draft} onDraftChange={onDraftChange} />
         </>
       )}

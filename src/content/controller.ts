@@ -129,6 +129,11 @@ type MarkerTarget = { kind: 'markers'; url: string; markers: MarkerQuestion; cha
 /** How many failed questions keep a «Повторить запрос» button. */
 const RETRY_MAX = 10;
 
+const sameRect = (a: ResolvedRect, b: ResolvedRect): boolean =>
+  a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height && a.compact === b.compact;
+const samePoint = (a: { x: number; y: number } | null, b: { x: number; y: number } | null): boolean =>
+  a === b || (!!a && !!b && a.x === b.x && a.y === b.y);
+
 function sameRange(current: Range | null, saved: Range): boolean {
   return !!current && current.startContainer === saved.startContainer && current.startOffset === saved.startOffset &&
     current.endContainer === saved.endContainer && current.endOffset === saved.endOffset;
@@ -308,11 +313,16 @@ export class Controller {
   }
 
   setRect(r: Rect): void {
-    this.store.set({ rect: clampRect(r, innerWidth, innerHeight) });
+    this.setRectIfChanged(clampRect(r, innerWidth, innerHeight));
   }
 
   resizeRect(r: Rect): void {
-    this.store.set({ rect: clampResize(r, innerWidth, innerHeight) });
+    this.setRectIfChanged(clampResize(r, innerWidth, innerHeight));
+  }
+
+  /** Geometry updates keep the old object when the window did not move, so nothing renders for them. */
+  private setRectIfChanged(rect: ResolvedRect): void {
+    if (!sameRect(rect, this.store.get().rect)) this.store.set({ rect });
   }
 
   commitRect(): void {
@@ -1356,7 +1366,9 @@ export class Controller {
   private syncAuto(): void {
     const c = this.scheduler.candidate;
     const max = this.store.get().server?.prefs.maxSelectionChars ?? 10000;
-    this.store.set({ auto: { readyAt: c?.readyAt ?? null, queued: c?.queued ?? false, notice: describeNotice(this.scheduler.notice, max) } });
+    const auto = { readyAt: c?.readyAt ?? null, queued: c?.queued ?? false, notice: describeNotice(this.scheduler.notice, max) };
+    const cur = this.store.get().auto;
+    if (cur.readyAt !== auto.readyAt || cur.queued !== auto.queued || cur.notice !== auto.notice) this.store.set({ auto });
   }
 
   private syncScheduler(): void {
@@ -1442,11 +1454,17 @@ export class Controller {
     this.scheduler.cancel();
   }
 
+  /** Scroll and resize: only a window that really moves, or a selection button that moves, is a change. */
   private onViewportChange(): void {
     const s = this.store.get();
-    const patch: Partial<ViewState> = { rect: clampRect(s.rect, innerWidth, innerHeight) };
-    if (s.snapshot) patch.button = this.buttonPosition();
-    this.store.set(patch);
+    const patch: Partial<ViewState> = {};
+    const rect = clampRect(s.rect, innerWidth, innerHeight);
+    if (!sameRect(rect, s.rect)) patch.rect = rect;
+    if (s.snapshot) {
+      const button = this.buttonPosition();
+      if (!samePoint(button, s.button)) patch.button = button;
+    }
+    if (Object.keys(patch).length) this.store.set(patch);
   }
 
   private onVisibility(visible: boolean): void {

@@ -1,9 +1,8 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import type { ApiView, Branch, Turn } from '../../shared/types';
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ApiView, BranchView as BranchData, ClientState, QuoteInfo, Turn } from '../../shared/types';
 import { templateLabel } from '../../shared/templates';
 import { formatNumber } from '../../shared/hash';
 import { hasFieldContract, numberWithUnit, problemText, questionChoiceLine, readQuestionReply, type QuestionReply } from '../../shared/answerReply';
-import type { ViewState } from '../controller';
 import { useCtl, useTick } from './context';
 import { Markdown } from './Markdown';
 
@@ -143,7 +142,9 @@ function replyLines(reply: QuestionReply): string {
 /** A reply to a question on the page: what the model chose, or why FloatAI could not use it, and the raw reply. */
 function QuestionAnswerView({ turn, busy, retry }: { turn: Turn; busy: boolean; retry: boolean }) {
   const ctl = useCtl();
-  const reply = readQuestionReply(turn);
+  // Parsed again only when the reply or the quote it is checked against changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const reply = useMemo(() => readQuestionReply(turn), [turn.status, turn.answer, turn.truncated, turn.refusal, turn.quote]);
   if (!reply) return null;
   const raw = turn.answer ?? '';
   if (!reply.ok) {
@@ -200,7 +201,11 @@ function AnswerView({ turn, busy, retry }: { turn: Turn; busy: boolean; retry: b
           <Markdown text={answer} />
         </div>
         <div className="fa-answer__foot">
-          {turn.truncated && <span className="fa-muted">Ответ обрезан провайдером (лимит длины)</span>}
+          {turn.truncated && (
+            <span className="fa-muted">
+              {turn.storageTrimmed ? 'Ответ сокращён, чтобы история уложилась в лимит хранения' : 'Ответ обрезан провайдером (лимит длины)'}
+            </span>
+          )}
           {turn.refusal && <span className="fa-muted">Отказ модели</span>}
           <button type="button" className="fa-btn fa-btn--sm" onClick={() => void ctl.copy(answer)}>
             Копировать
@@ -225,7 +230,35 @@ function AnswerView({ turn, busy, retry }: { turn: Turn; busy: boolean; retry: b
   );
 }
 
-function BranchView({ branch, first, busy, retryable }: { branch: Branch; first: boolean; busy: boolean; retryable: string[] }) {
+const sameQuote = (a: QuoteInfo | undefined, b: QuoteInfo | undefined): boolean =>
+  a === b || (!!a && !!b && a.text === b.text && a.length === b.length && a.imageCount === b.imageCount &&
+    a.courseContextChars === b.courseContextChars && a.answerPolicy === b.answerPolicy && a.hiddenExcluded === b.hiddenExcluded &&
+    a.template === b.template && a.translateLang === b.translateLang && a.choiceHint === b.choiceHint &&
+    a.fieldReply === b.fieldReply && a.fieldAnswer === b.fieldAnswer && a.replyContract === b.replyContract && a.storageTrimmed === b.storageTrimmed);
+
+/**
+ * Every worker state carries new turn objects, even for turns that did not change. A turn renders again only when what
+ * it shows changed: its status, text, error, or the busy and retry controls under it.
+ */
+function sameTurn(a: Turn, b: Turn): boolean {
+  return a === b || (a.turnId === b.turnId && a.status === b.status && a.answer === b.answer && a.question === b.question &&
+    a.truncated === b.truncated && a.refusal === b.refusal && a.storageTrimmed === b.storageTrimmed && a.startedAt === b.startedAt &&
+    a.finishedAt === b.finishedAt && a.error?.message === b.error?.message && a.error?.retryable === b.error?.retryable &&
+    a.error?.retryAfterSec === b.error?.retryAfterSec && a.error?.openOptions === b.error?.openOptions && sameQuote(a.quote, b.quote));
+}
+
+type TurnProps = { turn: Turn; busy: boolean; retry: boolean };
+
+const TurnView = memo(function TurnView({ turn, busy, retry }: TurnProps) {
+  return (
+    <article className="fa-turn">
+      {turn.quote ? <QuoteCard turn={turn} /> : <div className="fa-question fa-selectable">{turn.question}</div>}
+      <AnswerView turn={turn} busy={busy} retry={retry} />
+    </article>
+  );
+}, (a: TurnProps, b: TurnProps) => a.busy === b.busy && a.retry === b.retry && sameTurn(a.turn, b.turn));
+
+function BranchView({ branch, first, busy, retryable }: { branch: BranchData; first: boolean; busy: boolean; retryable: string[] }) {
   return (
     <section className="fa-branch">
       {!first && (
@@ -233,21 +266,19 @@ function BranchView({ branch, first, busy, retryable }: { branch: Branch; first:
           <span>{branch.source === 'chat' ? 'Новый вопрос' : 'Новая цитата'}</span>
         </div>
       )}
-      {branch.turns.map((t) => (
-        <article key={t.turnId} className="fa-turn">
-          {t.quote ? <QuoteCard turn={t} /> : <div className="fa-question fa-selectable">{t.question}</div>}
-          <AnswerView turn={t} busy={busy} retry={retryable.includes(t.turnId)} />
-        </article>
-      ))}
+      {branch.turns.map((t) => <TurnView key={t.turnId} turn={t} busy={busy} retry={retryable.includes(t.turnId)} />)}
     </section>
   );
 }
 
-export function Messages({ s }: { s: ViewState }) {
+/**
+ * The history. It takes only the worker state and the retry list, so moving the window, scrolling the page or typing
+ * a draft never renders it again.
+ */
+export const Messages = memo(function Messages({ srv, retryable }: { srv: ClientState | null; retryable: string[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
   const [showJump, setShowJump] = useState(false);
-  const srv = s.server;
   const branches = srv?.dialog.branches ?? [];
   const last = branches[branches.length - 1]?.turns.at(-1);
   const marker = `${branches.length}:${last?.turnId ?? ''}:${last?.status ?? ''}`;
@@ -296,7 +327,7 @@ export function Messages({ s }: { s: ViewState }) {
           <p className="fa-hint">Выделите текст на странице и нажмите «Спросить FloatAI» — или задайте вопрос ниже.</p>
         )}
         {branches.map((b, i) => (
-          <BranchView key={b.branchId} branch={b} first={i === 0} busy={busy} retryable={s.retryable} />
+          <BranchView key={b.branchId} branch={b} first={i === 0} busy={busy} retryable={retryable} />
         ))}
       </div>
       {showJump && branches.length > 0 && (
@@ -306,4 +337,4 @@ export function Messages({ s }: { s: ViewState }) {
       )}
     </div>
   );
-}
+});

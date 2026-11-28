@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
@@ -38,11 +39,14 @@ const components: Components = {
     ),
 };
 
-export function Markdown({ text }: { text: string }) {
+const plugins = [remarkGfm];
+
+/** Parsing is the costly part of the chat. The same text is parsed once, however often its turn renders. */
+export const Markdown = memo(function Markdown({ text }: { text: string }) {
   // Сырой HTML react-markdown без rehype-raw превращает в обычный текст.
   return (
-    <ReactMarkdown remarkPlugins={[remarkGfm]} urlTransform={safeUrl} components={components}>
+    <ReactMarkdown remarkPlugins={plugins} urlTransform={safeUrl} components={components}>
       {text}
     </ReactMarkdown>
   );
-}
+});
