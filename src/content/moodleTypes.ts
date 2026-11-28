@@ -54,6 +54,18 @@ export const MOODLE_TYPES: Readonly<Record<string, QuestionRoute>> = {
   description: { route: 'noAnswer' },
 };
 
+/**
+ * A cheap selector for "this page has a Moodle question FloatAI may answer": `.que` with the class of a type from the
+ * table above that has an answer route. It reads no text and works for layouts without `.qtext`, such as Cloze.
+ * Used where only presence matters, for example before loading FloatAI again on the next quiz page.
+ */
+export function answerableQuestionSelector(): string {
+  return Object.entries(MOODLE_TYPES)
+    .filter(([, route]) => route.route !== 'noAnswer' && route.route !== 'unsupported')
+    .map(([type]) => `.que.${type}`)
+    .join(', ');
+}
+
 export type QuestionType =
   | ({ type: string } & QuestionRoute)
   | { route: 'unknown'; type: string | null };

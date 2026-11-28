@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import https from 'node:https';
+import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import selfsigned from 'selfsigned';
 import type { ChatMessage } from '../../src/shared/contextBuilder';
@@ -62,7 +64,15 @@ const QUIZ_PAGE_2 = quizPage(`
     <div class="qtext"><p>Solve for x: 3x + 5 = 20.</p></div>
     <div class="ablock"><label for="q2-answer">Answer:</label> <input type="text" id="q2-answer" name="q2:1_answer"></div>
   </div></div>
-</div>`);
+</div>
+<a id="next-page" href="/quiz/page-3.html">Next page</a>`);
+
+/** A page with only a Moodle 4.5 Cloze question, which has no `.qtext` (the C01 renderer fixture). */
+const CLOZE_PAGE = (() => {
+  const html = fs.readFileSync(path.resolve('tests/fixtures/cloze/C01-empty.html'), 'utf8');
+  const body = /<body[^>]*>([\s\S]*)<\/body>/i.exec(html)?.[1] ?? html;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Quiz</title></head><body>${body}</body></html>`;
+})();
 
 export async function startMockProvider(): Promise<MockProvider> {
   const pems = selfsigned.generate([{ name: 'commonName', value: 'localhost' }], {
@@ -79,11 +89,11 @@ export async function startMockProvider(): Promise<MockProvider> {
       res.end(`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="${image[1]}"/></svg>`);
       return;
     }
-    const quizMatch = /^\/quiz\/page-(1|2)\.html$/.exec(req.url ?? '');
+    const quizMatch = /^\/quiz\/page-(1|2|3)\.html$/.exec(req.url ?? '');
     if (req.method === 'GET' && quizMatch) {
-      // Two pages of a Moodle quiz with its questions in the HTML, as Moodle serves them.
+      // Pages of a Moodle quiz with its questions in the HTML, as Moodle serves them. Page 3 holds only a Cloze question.
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(quizMatch[1] === '1' ? QUIZ_PAGE_1 : QUIZ_PAGE_2);
+      res.end(quizMatch[1] === '1' ? QUIZ_PAGE_1 : quizMatch[1] === '2' ? QUIZ_PAGE_2 : CLOZE_PAGE);
       return;
     }
     if (req.method === 'GET' && req.url === '/fixture-glyph.svg') {

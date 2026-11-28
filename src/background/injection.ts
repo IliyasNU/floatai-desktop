@@ -3,6 +3,7 @@ import { diag } from './diag';
 import { precheckUrl, type UnsupportedReason } from './policy';
 import { getSettings } from './settingsStore';
 import { withLock } from './mutex';
+import { answerableQuestionSelector } from '../content/moodleTypes';
 
 export const REASON_TEXT: Record<UnsupportedReason, string> = {
   internal: 'Это служебная страница браузера — расширения на ней не работают.',
@@ -18,8 +19,11 @@ type UserActivation = 'toggle' | 'choice-hint';
 /** `resume` reuses activeTab; `auto` uses the persistent site access granted in settings. */
 type Activation = UserActivation | 'resume' | 'auto';
 
-/** Выполняется в изолированном мире страницы. */
-function probe(activation: Activation): { html: boolean; handled: boolean } {
+/**
+ * Выполняется в изолированном мире страницы. Chrome serializes this function, so it uses only its arguments.
+ * `questions` is the selector of answerable Moodle questions (see answerableQuestionSelector).
+ */
+export function probe(activation: Activation, questions: string): { html: boolean; handled: boolean } {
   const ct = document.contentType;
   const html = ct === 'text/html' || ct === 'application/xhtml+xml';
   if (!html) return { html, handled: false };
@@ -30,7 +34,7 @@ function probe(activation: Activation): { html: boolean; handled: boolean } {
   }
   if (activation === 'resume' || activation === 'auto') {
     // Manual continuation needs a Moodle question. Automatic launch also handles questions added later.
-    if (activation === 'resume' && !document.querySelector('.que .qtext')) return { html, handled: true };
+    if (activation === 'resume' && !document.querySelector(questions)) return { html, handled: true };
     globalThis.__floatAIResume = true;
     return { html, handled: false };
   }
@@ -91,7 +95,9 @@ async function injectDocument(tabId: number, activation: Activation): Promise<bo
     return false;
   };
   try {
-    const [res] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, func: probe, args: [activation] });
+    const [res] = await chrome.scripting.executeScript({
+      target: { tabId, frameIds: [0] }, func: probe, args: [activation, answerableQuestionSelector()],
+    });
     const r = res?.result;
     if (!r || !res.documentId) return fail('blocked');
     if (!r.html) return fail('doctype');

@@ -1894,6 +1894,17 @@ test('in click mode FloatAI loads itself again on the next quiz page of the tab 
     expect(chatRequests()).toHaveLength(before + 1);
     await expect(pageOverlays(page)).toHaveCount(0);
 
+    // A page with only a Cloze question has no .qtext. FloatAI still loads again there, and a click on the passage asks.
+    // The test build has host access to localhost, so this checks the resume probe, not how long Chrome keeps activeTab.
+    await page.locator('#next-page').click();
+    await page.waitForURL(/page-3/);
+    await expect(page.locator('floatai-root')).toHaveCount(1);
+    expect(await page.locator('.que .qtext').count()).toBe(0);
+    provider.answer = '{"parts":[]}';
+    await page.locator('.que.multianswer .formulation p').first().click({ position: { x: 4, y: 6 } });
+    await expect.poll(() => chatRequests().length).toBe(before + 2);
+    await expect(pageOverlays(page)).toHaveCount(0);
+
     // A tab where the user never loaded FloatAI stays without it.
     await other.goto(`${provider.origin}/quiz/page-2.html`);
     await other.bringToFront();
@@ -1908,7 +1919,7 @@ test('in click mode FloatAI loads itself again on the next quiz page of the tab 
     await page.goto(`${provider.origin}/quiz/page-1.html`);
     await page.waitForTimeout(CLICK_SETTLE_WAIT);
     await expect(page.locator('floatai-root')).toHaveCount(0);
-    expect(chatRequests()).toHaveLength(before + 1);
+    expect(chatRequests()).toHaveLength(before + 2);
   } finally {
     provider.answer = previousAnswer;
     await saveAnswerTrigger('selection');
