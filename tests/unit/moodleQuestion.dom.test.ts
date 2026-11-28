@@ -99,9 +99,9 @@ describe('questionTarget', () => {
     expect(questionTarget(el('#q2'))).toEqual({ kind: 'unsupported' });
   });
 
-  it('reports a question without a box or choices as unsupported', () => {
+  it('reports a question without a box or choices as unsupported, and names a list of an unknown question type', () => {
     render(question('q1', '<select><option>Red</option><option>Blue</option></select>'), question('q2', ''));
-    expect(questionTarget(el('#q1'))).toEqual({ kind: 'unsupported' });
+    expect(questionTarget(el('#q1'))).toEqual({ kind: 'error', message: 'FloatAI не знает этот тип вопроса с выпадающими списками. Ответьте вручную' });
     expect(questionTarget(el('#q2'))).toEqual({ kind: 'unsupported' });
   });
 });

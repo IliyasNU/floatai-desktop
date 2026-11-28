@@ -1665,7 +1665,7 @@ test('in click mode an unclear question is reported and nothing is sent', async 
     const cases: Array<[string, string]> = [
       ['question-boxes', 'несколько полей'],
       ['question-groups', 'несколько групп'],
-      ['question-menu', 'нет поля или вариантов'],
+      ['question-menu', 'Не найдены строки вопроса на сопоставление'],
       ['question-parts', 'структура неоднозначна'],
       ['question-planet', 'Вариант уже выбран'],
     ];
@@ -1881,6 +1881,122 @@ test('in click mode FloatAI loads itself again on the next quiz page of the tab 
     provider.answer = previousAnswer;
     await saveAnswerTrigger('selection');
     await other.close();
+    await page.close();
+  }
+});
+
+// ——— Moodle matching with drop-down lists ———
+
+/**
+ * A Moodle 4.5 matching question (question/type/match/renderer.php) added to the quiz of `openMoodleQuiz`.
+ * Option values are opaque, as in a shuffled attempt, and the placeholder is not in English.
+ */
+async function addMatchingQuestion(page: Page, id: string, condition: string, rows: string[], options: Array<[string, string]>): Promise<void> {
+  await page.evaluate(({ id, condition, rows, options }) => {
+    const list = (key: number): string => `<select id="menu${id}_sub${key}" class="select custom-select ms-1" name="${id}:1_sub${key}"
+      aria-describedby="${key === 0 ? `${id}_qtext ` : ''}${id}_sub${key}_itemtext"><option value="0" selected>Выбрать...</option>
+      ${options.map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}</select>`;
+    document.querySelector('#responseform .submitbtns')!.insertAdjacentHTML('beforebegin', `
+      <div class="que match deferredfeedback notyetanswered" id="question-${id}">
+        <div class="info"><h3 class="no">Question <span class="qno">9</span></h3><div class="state">Not yet answered</div></div>
+        <div class="content"><div class="formulation">
+          <div class="qtext" id="${id}_qtext"><p>${condition}</p></div>
+          <div class="ablock"><table class="answer" role="presentation"><tbody>
+            ${rows.map((text, key) => `<tr class="r${key % 2}"><td class="text" id="${id}_sub${key}_itemtext"><p>${text}</p></td>
+              <td class="control"><label class="accesshide" for="menu${id}_sub${key}">Answer ${key + 1}</label>${list(key)}</td></tr>`).join('')}
+          </tbody></table></div>
+        </div></div>
+      </div>`);
+  }, { id, condition, rows, options });
+}
+
+const listValues = (page: Page, question: string): Promise<string[]> =>
+  page.locator(`#question-${question} select`).evaluateAll((lists) => lists.map((list) => (list as HTMLSelectElement).value));
+
+const INCIDENT_ROWS = [
+  'A forklift tips over in the warehouse.',
+  'A phishing email collects staff passwords.',
+  'A wet floor makes a visitor slip in the lobby.',
+  'Someone copies exam files from an unlocked laptop.',
+  'An overheated battery starts a small fire in the lab.',
+];
+
+test('a Moodle matching question gets one request for all its lists in both modes, without submitting the form', async () => {
+  const page = await context.newPage();
+  const previousAnswer = provider.answer;
+  const previousDelay = provider.delayMs;
+  try {
+    await openMoodleQuiz(page);
+    // Security comes first in the lists, and the values say nothing about the answer.
+    await addMatchingQuestion(page, 'incidents', 'Decide whether each incident is a safety issue or a security issue.', INCIDENT_ROWS, [['k7', 'Security'], ['b2', 'Safety']]);
+    await addMatchingQuestion(page, 'capitals', 'Match each country with its capital.', ['France', 'Italy'], [['31', 'Rome'], ['12', 'Paris'], ['55', 'Berlin']]);
+    // The student has answered the third row already.
+    await page.locator('#menuincidents_sub2').selectOption('k7');
+    const before = chatRequests().length;
+
+    // Selection mode: a few words of one row are enough to name the whole question.
+    provider.answer = '{"selections":[{"rowId":"R1","optionId":"O2"},{"rowId":"R2","optionId":"O1"},{"rowId":"R4","optionId":"O1"},{"rowId":"R5","optionId":"O2"}]}';
+    await selectWords(page, '#incidents_sub1_itemtext p', 'phishing email');
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => actionTitle(page.url())).toContain('Списки заполнены на странице');
+    expect(chatRequests()).toHaveLength(before + 1);
+    expect(await listValues(page, 'incidents')).toEqual(['b2', 'k7', 'k7', 'k7', 'b2']);
+    expect(await listValues(page, 'capitals')).toEqual(['0', '0']);
+    const events = (await page.locator('#responseform').getAttribute('data-events')) ?? '';
+    expect(events).toContain(['sub0', 'sub1', 'sub3', 'sub4'].map((sub) => `input:menuincidents_${sub} change:menuincidents_${sub}`).join(' '));
+    expect(await page.locator('#responseform').getAttribute('data-submitted')).toBeNull();
+    expect(await selectedText(page)).toBe('');
+
+    const quoted = quotedText(userContent(provider.requests.indexOf(chatRequests().at(-1)!)));
+    expect(quoted).toBe(`Decide whether each incident is a safety issue or a security issue.\n\nСтроки и варианты (JSON):\n${JSON.stringify({
+      rows: INCIDENT_ROWS.map((text, index) => ({ id: `R${index + 1}`, text, options: ['O1', 'O2'], ...(index === 2 ? { filled: 'O1' } : {}) })),
+      options: [{ id: 'O1', text: 'Security' }, { id: 'O2', text: 'Safety' }],
+    })}`);
+    expect(JSON.stringify(userContent(provider.requests.indexOf(chatRequests().at(-1)!)))).not.toMatch(/Выбрать|Answer 1|Not yet answered|Question 9|k7|b2|Match each country|France|ATTEMPT-4242|Finish attempt/);
+
+    // A question the page replaces while the model works is left alone.
+    provider.answer = '{"selections":[{"rowId":"R1","optionId":"O2"},{"rowId":"R2","optionId":"O1"}]}';
+    provider.delayMs = 1500;
+    await selectWords(page, '#capitals_qtext p', 'Match each country');
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => chatRequests().length).toBe(before + 2);
+    await page.evaluate(() => {
+      const question = document.querySelector('#question-capitals')!;
+      question.replaceWith(question.cloneNode(true));
+    });
+    await expect.poll(() => actionTitle(page.url()), { timeout: 8000 }).toContain('Вопрос или ответ на странице изменился');
+    expect(await listValues(page, 'capitals')).toEqual(['0', '0']);
+    provider.delayMs = 0;
+
+    // Click mode: a click on a list is the student's own, a click on a row text asks once for the whole question.
+    // FloatAI is already on the page. Coming back to the tab brings it the new mode.
+    await saveAnswerTrigger('click');
+    await page.bringToFront();
+    await page.waitForTimeout(500);
+    await resetActionTitle(page.url());
+    await page.locator('#menucapitals_sub0').click();
+    await page.keyboard.press('Escape');
+    await page.locator('#question-capitals label').first().click();
+    await page.waitForTimeout(CLICK_SETTLE_WAIT);
+    expect(chatRequests()).toHaveLength(before + 2);
+    expect(await actionTitle(page.url())).toBe('FloatAI');
+
+    await page.locator('#capitals_sub1_itemtext p').click();
+    await expect.poll(() => actionTitle(page.url())).toContain('Списки заполнены на странице');
+    expect(chatRequests()).toHaveLength(before + 3);
+    expect(await listValues(page, 'capitals')).toEqual(['12', '31']);
+    expect(await listValues(page, 'incidents')).toEqual(['b2', 'k7', 'k7', 'k7', 'b2']);
+    expect(await page.locator('#responseform').getAttribute('data-submitted')).toBeNull();
+    await expect(pageOverlays(page)).toHaveCount(0);
+
+    // A filled question sends nothing.
+    await page.locator('#capitals_qtext p').click();
+    await expect.poll(() => actionTitle(page.url())).toContain('Все списки уже заполнены');
+    expect(chatRequests()).toHaveLength(before + 3);
+  } finally {
+    provider.answer = previousAnswer;
+    provider.delayMs = previousDelay;
+    await saveAnswerTrigger('selection');
     await page.close();
   }
 });

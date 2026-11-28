@@ -17,6 +17,7 @@ import {
 } from './fieldReply';
 import { PortClient } from './port';
 import { PlainClickWatcher } from './questionClick';
+import { applySelectMatch, readSelectMatch, type SelectMatchQuestion } from './selectMatch';
 import { SelectionWatcher, type SelectionSnapshot, type SnapCause } from './selection';
 import { encodeSelectedImages, sameSelectedImages } from './selectionImages';
 import { createStore, type Store } from './store';
@@ -80,11 +81,19 @@ type MatchTarget = {
   /** Aborts when the user drags an item or uses the keyboard in the question. */
   changed: AbortController;
 };
+/** A Moodle matching question with a drop-down list in each row, read before the request. */
+type SelectTarget = {
+  kind: 'select';
+  url: string;
+  lists: SelectMatchQuestion;
+  /** Aborts when any list of the question changes, even if the user puts it back. */
+  changed: AbortController;
+};
 type PageRequest = {
   id: string;
   timer: ReturnType<typeof setTimeout>;
   accepted: boolean;
-  target: FieldTarget | HighlightTarget | ChoiceTarget | MatchTarget;
+  target: FieldTarget | HighlightTarget | ChoiceTarget | MatchTarget | SelectTarget;
 };
 
 /** How many failed questions keep a «Повторить запрос» button. */
@@ -497,8 +506,26 @@ export class Controller {
     if (target.kind === 'error') this.reportChoiceStatus(target.message);
     else if (target.kind === 'field') this.submitQuestionField(target.field, limit, trigger);
     else if (target.kind === 'match') this.submitQuestionMatch(question, limit, trigger);
+    else if (target.kind === 'select') this.submitQuestionSelect(question, limit, trigger);
     else this.submitQuestionChoice(question, limit, trigger);
     return true;
+  }
+
+  private submitQuestionSelect(question: Element, limit: number, trigger: AnswerTrigger): void {
+    const lists = readSelectMatch(question, this.host);
+    if ('error' in lists) return this.reportChoiceStatus(lists.error);
+    if (Array.from(lists.text).length > limit) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
+    const encoded = encodeSelectedImages(lists.images, 'question');
+    if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
+    const changed = new AbortController();
+    // A choice the user makes in any list while the model works wins over the reply, even if the user takes it back.
+    const touched = (e: Event): void => {
+      if (e.target instanceof HTMLSelectElement) changed.abort();
+    };
+    for (const type of ['input', 'change']) question.addEventListener(type, touched, { capture: true, signal: changed.signal });
+    this.clearSelection();
+    const target: SelectTarget = { kind: 'select', url: location.href, lists, changed };
+    this.startPageRequest(target, lists.text, lists.hiddenExcluded, encoded.data.length ? encoded.data : undefined, trigger);
   }
 
   private submitQuestionMatch(question: Element, limit: number, trigger: AnswerTrigger): void {
@@ -565,6 +592,7 @@ export class Controller {
     const action = target.kind === 'field'
       ? { fieldReply: target.groups.length ? 'mixed' as const : true as const, fieldAnswer: target.answer }
       : target.kind === 'match' ? { choiceHint: 'match' as const }
+      : target.kind === 'select' ? { choiceHint: 'select' as const }
       : { choiceHint: target.kind === 'choice' ? (target.choice.multiple ? 'multiple' as const : 'question' as const) : true as const };
     // The worker refuses a click request if click mode is off in settings by now.
     const via = trigger === 'click' ? { trigger: 'click' as const } : {};
@@ -582,7 +610,7 @@ export class Controller {
       clearTimeout(this.pageRequest.timer);
       const { target } = this.pageRequest;
       if (target.kind === 'field') target.edited.abort();
-      else if (target.kind === 'choice' || target.kind === 'match') target.changed.abort();
+      else if (target.kind === 'choice' || target.kind === 'match' || target.kind === 'select') target.changed.abort();
     }
     this.pageRequest = null;
     this.pendingHighlight = null;
@@ -595,6 +623,7 @@ export class Controller {
     if (target?.kind === 'highlight') this.reportChoiceStatus('Не удалось обработать вариант. Проверьте историю FloatAI');
     else if (target?.kind === 'choice') this.reportChoiceStatus(`Вариант не отмечен: ${message}`.slice(0, 160));
     else if (target?.kind === 'match') this.reportChoiceStatus(`Элементы не расставлены: ${message}`.slice(0, 160));
+    else if (target?.kind === 'select') this.reportChoiceStatus(`Списки не заполнены: ${message}`.slice(0, 160));
     else if (target?.source === 'command') this.reportChoiceStatus(`Ответ не вставлен: ${message}`.slice(0, 160));
     else this.toast(message, true);
   }
@@ -603,6 +632,7 @@ export class Controller {
   private static questionOf(target: PageRequest['target']): Element | null {
     if (target.kind === 'choice') return target.choice.question;
     if (target.kind === 'match') return target.dd.question;
+    if (target.kind === 'select') return target.lists.question;
     if (target.kind === 'field') return target.question;
     return null;
   }
@@ -673,6 +703,10 @@ export class Controller {
     }
     if (target.kind === 'match') {
       this.applyQuestionMatch(target, turn, canApply);
+      return;
+    }
+    if (target.kind === 'select') {
+      this.applyQuestionSelect(target, turn, canApply);
       return;
     }
     const wasEdited = target.edited.signal.aborted;
@@ -752,6 +786,33 @@ export class Controller {
       this.applying = false;
       this.reportChoiceStatus(result.ok ? 'Элементы расставлены на странице' : `${result.message}. Соответствие — в чате FloatAI`);
     });
+  }
+
+  /**
+   * Chooses the proposed option in each empty list of a matching question. Every row and option was checked against the
+   * question before this point, and nothing changes if the user touched a list or the page replaced the question.
+   */
+  private applyQuestionSelect(target: SelectTarget, turn: Turn, canApply: boolean): void {
+    const wasChanged = target.changed.signal.aborted;
+    this.resetPageRequest();
+    const { lists } = target;
+    const reply = readQuestionReply(turn);
+    if (!reply?.ok || reply.value.kind !== 'select') {
+      if (canApply && !wasChanged) this.offerRetry(turn.turnId, lists.question);
+      this.reportChoiceStatus(`${problemTitle(reply && !reply.ok ? reply.problem : 'bad_format')}. Ответ сохранён в чате FloatAI`);
+      return;
+    }
+    if (!canApply || wasChanged) {
+      this.reportChoiceStatus(`${!canApply ? 'Вкладка неактивна' : 'Ответ изменён вручную'}. Сопоставление — в чате FloatAI`);
+      return;
+    }
+    let result: ReturnType<typeof applySelectMatch>;
+    try {
+      result = applySelectMatch(lists, reply.value.selections, this.host);
+    } catch {
+      result = { ok: false, message: 'Не удалось выбрать варианты' };
+    }
+    this.reportChoiceStatus(result.ok ? 'Списки заполнены на странице' : `${result.message}. Сопоставление — в чате FloatAI`.slice(0, 160));
   }
 
   private applyHighlight(target: HighlightTarget, reply: string): void {

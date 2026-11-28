@@ -3,6 +3,7 @@ import { imageMarker } from '../shared/selectionImage';
 import type { FieldAnswerKind } from '../shared/types';
 import { dragDropType, unsupportedDragDrop } from './dragDrop';
 import { domProbe, extractSelectedContent, extractVisibleText, normalizeExtracted, type SelectedImage } from './extract';
+import { matchRowText, selectQuestionKind } from './selectMatch';
 import { sameSelectedImages } from './selectionImages';
 
 export type TextField = HTMLInputElement | HTMLTextAreaElement;
@@ -156,11 +157,12 @@ export function selectedQuestion(range: Range): SelectedQuestion {
 }
 
 /**
- * The Moodle question whose text was clicked. `none` means the click is outside the text of every question.
- * FloatAI sends the first `.qtext` of a question, so several texts or a nested question make the target unclear.
+ * The Moodle question whose text was clicked: its condition, or the text of a row in a matching question. `none` means
+ * the click is outside these texts. FloatAI sends the only `.qtext` of a question, so several texts or a nested question
+ * make the target unclear.
  */
 export function clickedQuestion(target: Element): SelectedQuestion {
-  const condition = target.closest(CONDITION);
+  const condition = target.closest(CONDITION) ?? matchRowText(target);
   const question = condition?.closest(QUESTION);
   if (!condition || !question) return { kind: 'none' };
   const nested = target.closest(QUESTION) !== question || !!question.querySelector(QUESTION) || !!question.parentElement?.closest(QUESTION);
@@ -175,17 +177,22 @@ export type QuestionTarget =
   | { kind: 'field'; field: TextField }
   | { kind: 'choice' }
   | { kind: 'match' }
+  | { kind: 'select' }
   | { kind: 'error'; message: string };
 
 /**
  * What FloatAI answers in one Moodle question: its only empty text box, its one unanswered radio group, its checkboxes,
- * or the places of a "Drag and drop into text" question. `unsupported` means the question has none of these.
- * Other drag-and-drop types are named, so the user knows why nothing was sent.
+ * the places of a "Drag and drop into text" question, or the drop-down lists of a matching question. `unsupported` means
+ * the question has none of these. Other drag-and-drop types and other questions with drop-down lists are named, so the
+ * user knows why nothing was sent.
  */
 export function questionTarget(question: Element): QuestionTarget {
   const dragDrop = dragDropType(question);
   if (dragDrop === 'ddwtos') return { kind: 'match' };
   if (dragDrop) return { kind: 'error', message: unsupportedDragDrop(dragDrop) };
+  const lists = selectQuestionKind(question);
+  if (lists?.kind === 'match') return { kind: 'select' };
+  if (lists) return { kind: 'error', message: lists.message };
   const fields = questionFields(question);
   const [field] = fields;
   if (!field) {

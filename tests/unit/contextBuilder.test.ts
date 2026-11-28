@@ -119,7 +119,8 @@ describe('course context and the instruction for questions', () => {
 
   it('answers a question with general knowledge and the course context, not with the reading instruction', () => {
     for (const patch of [{ choiceHint: 'question' as const }, { choiceHint: 'multiple' as const }, { choiceHint: 'match' as const },
-      { choiceHint: true as const }, { fieldReply: true as const, fieldAnswer: 'text' as const }, { fieldReply: 'mixed' as const }]) {
+      { choiceHint: 'select' as const }, { choiceHint: true as const }, { fieldReply: true as const, fieldAnswer: 'text' as const },
+      { fieldReply: 'mixed' as const }]) {
       const messages = buildQuoteRequest(settings, withQuote(patch), 'abcd');
       expect(messages[0]).toEqual({ role: 'system', content: QUESTION_SYSTEM_PROMPT });
       expect(text(messages)).not.toContain('Не добавляй фактов');
