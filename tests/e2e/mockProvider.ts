@@ -3,6 +3,7 @@ import https from 'node:https';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import selfsigned from 'selfsigned';
+import type { Page, Worker } from '@playwright/test';
 import type { ChatMessage } from '../../src/shared/contextBuilder';
 
 export interface RecordedRequest {
@@ -160,4 +161,23 @@ export async function startMockProvider(): Promise<MockProvider> {
     },
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
+}
+
+/**
+ * What FloatAI has loaded in the page's isolated world, which the page cannot see: nothing, the click-mode bootstrap,
+ * or the engine. Read through the worker, which has host access to localhost in the test build.
+ */
+export async function floatAILoaded(worker: Worker, page: Page): Promise<'none' | 'bootstrap' | 'engine'> {
+  return worker.evaluate(async (url) => {
+    const tab = (await chrome.tabs.query({})).find((t) => t.url === url);
+    if (tab?.id === undefined) return 'none';
+    const [res] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id, frameIds: [0] },
+      func: () => {
+        const g = globalThis as { __floatAI?: unknown; __floatAIBoot?: unknown };
+        return g.__floatAI ? 'engine' : g.__floatAIBoot ? 'bootstrap' : 'none';
+      },
+    });
+    return (res?.result ?? 'none') as 'none' | 'bootstrap' | 'engine';
+  }, page.url());
 }

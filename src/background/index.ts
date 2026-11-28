@@ -1,7 +1,8 @@
 import { onConnect } from './clientHandlers';
 import { deleteDialogsForTab, newDialog, saveDialog } from './dialogStore';
 import { forgetTab } from './clickTabs';
-import { activateTab, autoStartOpenTabs, autoStartTab, injectInto, resumeClickMode } from './injection';
+import { activateTab, autoStartOpenTabs, autoStartTab, injectInto, loadCore, resumeClickMode } from './injection';
+import { LOAD_CORE_MESSAGE } from '../content/globals';
 import { onMessage } from './optionsHandlers';
 import { removeAutoForTab, setAuto } from './policy';
 import { abortDocument, abortHost, connections } from './runtime';
@@ -31,6 +32,12 @@ chrome.commands.onCommand.addListener(onCommand);
 
 chrome.runtime.onConnect.addListener(onConnect);
 chrome.runtime.onMessage.addListener(onMessage);
+// The click-mode bootstrap asks for the engine. Pages cannot send this: only our own content scripts can.
+chrome.runtime.onMessage.addListener((msg: unknown, sender, sendResponse: (r: { ok: boolean }) => void) => {
+  if (!msg || typeof msg !== 'object' || (msg as { type?: unknown }).type !== LOAD_CORE_MESSAGE) return undefined;
+  loadCore(sender).then((ok) => sendResponse({ ok }), () => sendResponse({ ok: false }));
+  return true;
+});
 
 chrome.permissions.onRemoved.addListener((removed) => {
   void (async () => {

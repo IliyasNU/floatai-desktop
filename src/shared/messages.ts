@@ -65,6 +65,8 @@ export const ClientCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('EXCLUDE_THIS_SITE') }),
   z.object({ type: z.literal('OPEN_OPTIONS') }),
   z.object({ type: z.literal('LEAVING') }),
+  /** content.js needs the window: the worker loads ui.js into the same document. */
+  z.object({ type: z.literal('LOAD_UI') }),
 ]);
 
 export type ClientCommand = z.infer<typeof ClientCommandSchema>;

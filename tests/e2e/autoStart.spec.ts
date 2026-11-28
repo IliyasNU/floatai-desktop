@@ -2,7 +2,7 @@ import { chromium, expect, test, type BrowserContext } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { startMockProvider } from './mockProvider';
+import { floatAILoaded, startMockProvider } from './mockProvider';
 
 test('automatic click mode works in new tabs and after a browser restart without the shortcut', async () => {
   const provider = await startMockProvider();
@@ -40,16 +40,21 @@ test('automatic click mode works in new tabs and after a browser restart without
     await expect(page.locator('floatai-root')).toHaveCount(0);
     const configured = await options.evaluate(async () => chrome.runtime.sendMessage({ type: 'OPT_SAVE_SETTINGS', settings: { autoStart: true, answerTrigger: 'click' } }));
     expect(configured.ok).toBe(true);
-    await expect(page.locator('floatai-root')).toHaveCount(1); // Already open tab, no refresh needed.
-    await expect(page.locator('.fa-window')).toBeHidden();
+    // Already open tab, no refresh needed. Only the small bootstrap loads: nothing is added to the page yet.
+    await expect.poll(() => floatAILoaded(worker, page)).toBe('bootstrap');
+    await expect(page.locator('floatai-root')).toHaveCount(0);
     expect(provider.requests.filter(r => r.path.endsWith('/chat/completions'))).toHaveLength(0);
-    provider.answer = 'Paris';
+    provider.answer = '{"answer":"Paris"}';
     await page.bringToFront();
+    // The first click loads the engine, which answers this same click.
     await page.locator('#question-1 .qtext p').click();
     await expect(page.locator('#q1-answer')).toHaveValue('Paris');
+    expect(await floatAILoaded(worker, page)).toBe('engine');
+    await expect(page.locator('.fa-window')).toHaveCount(0);
     await page.locator('#next-page').click();
-    await expect(page.locator('floatai-root')).toHaveCount(1);
-    provider.answer = '5';
+    await page.waitForURL(/page-2/);
+    await expect.poll(() => floatAILoaded(worker, page)).toBe('bootstrap');
+    provider.answer = '{"answer":"5"}';
     await page.locator('#question-2 .qtext p').click();
     await expect(page.locator('#q2-answer')).toHaveValue('5');
     await expect(page.locator('.fa-window')).toBeHidden();
@@ -59,7 +64,7 @@ test('automatic click mode works in new tabs and after a browser restart without
     worker = browser.serviceWorkers()[0] ?? await browser.waitForEvent('serviceworker');
     const restarted = await browser.newPage();
     await restarted.goto(`${provider.origin}/quiz/page-2.html`);
-    await expect(restarted.locator('floatai-root')).toHaveCount(1);
+    await expect.poll(() => floatAILoaded(worker, restarted)).toBe('bootstrap');
     await restarted.bringToFront();
     await restarted.locator('#question-2 .qtext p').click();
     await expect(restarted.locator('#q2-answer')).toHaveValue('5');
@@ -69,11 +74,11 @@ test('automatic click mode works in new tabs and after a browser restart without
     const excluded = await browser.newPage();
     await excluded.goto(`${provider.origin}/quiz/page-1.html`);
     await excluded.waitForTimeout(700);
-    await expect(excluded.locator('floatai-root')).toHaveCount(0);
+    expect(await floatAILoaded(worker, excluded)).toBe('none');
     await settings.evaluate(async () => chrome.runtime.sendMessage({ type: 'OPT_SAVE_SETTINGS', settings: { exclusions: [], autoStart: false } }));
     await excluded.reload();
     await excluded.waitForTimeout(700);
-    await expect(excluded.locator('floatai-root')).toHaveCount(0);
+    expect(await floatAILoaded(worker, excluded)).toBe('none');
   } finally {
     await browser?.close();
     await provider.close();

@@ -20,6 +20,7 @@ import {
   submitQuote,
 } from './service';
 import { getSettings, saveSettings, saveUiPrefs } from './settingsStore';
+import { loadUi } from './injection';
 
 type Sender = chrome.runtime.MessageSender & { documentId?: string; documentLifecycle?: string; origin?: string };
 
@@ -136,6 +137,9 @@ async function dispatch(conn: Conn, cmd: ClientCommand): Promise<void> {
     }
     case 'OPEN_OPTIONS':
       await chrome.runtime.openOptionsPage();
+      return;
+    case 'LOAD_UI':
+      await loadUi(conn.tabId, conn.documentId);
       return;
     case 'LEAVING':
       await documentLeft(conn);

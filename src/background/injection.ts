@@ -33,11 +33,15 @@ export function probe(activation: Activation, questions: string): { html: boolea
     return { html, handled: true };
   }
   if (activation === 'resume' || activation === 'auto') {
-    // Manual continuation needs a Moodle question. Automatic launch also handles questions added later.
+    // The bootstrap is already listening, or there is nothing to answer on this page yet. Manual continuation needs a
+    // Moodle question. Automatic launch also handles questions added later.
+    if (globalThis.__floatAIBoot) return { html, handled: true };
     if (activation === 'resume' && !document.querySelector(questions)) return { html, handled: true };
-    globalThis.__floatAIResume = true;
     return { html, handled: false };
   }
+  // The icon or the shortcut opens FloatAI as the user asked, whatever a bootstrap click left behind.
+  globalThis.__floatAIResume = undefined;
+  globalThis.__floatAIPendingClick = undefined;
   // Фиксируем границы до загрузки content script. undefined — обычное открытие окна.
   if (activation === 'choice-hint') {
     const selection = document.getSelection();
@@ -84,6 +88,8 @@ async function explain(tabId: number, reason: UnsupportedReason, activation: Use
 
 /**
  * Runs FloatAI in the tab. Returns false if the page could not be reached. Automatic activations stay quiet.
+ * The icon and the shortcut load the engine (content.js); its window (ui.js) follows when shown. Automatic start and
+ * the next quiz page of a tab load only the click-mode bootstrap (bootstrap.js), which asks for the engine on a click.
  */
 export async function injectInto(tabId: number, activation: Activation = 'toggle'): Promise<boolean> {
   return withLock(`inject:${tabId}`, () => injectDocument(tabId, activation));
@@ -102,12 +108,48 @@ async function injectDocument(tabId: number, activation: Activation): Promise<bo
     if (!r || !res.documentId) return fail('blocked');
     if (!r.html) return fail('doctype');
     if (r.handled) return true;
-    await chrome.scripting.executeScript({ target: { tabId, documentIds: [res.documentId] }, files: ['content.js'] });
+    const file = activation === 'resume' || activation === 'auto' ? 'bootstrap.js' : 'content.js';
+    await chrome.scripting.executeScript({ target: { tabId, documentIds: [res.documentId] }, files: [file] });
     return true;
   } catch (e) {
     if (activation === 'toggle' || activation === 'choice-hint') diag({ event: 'inject_error' });
     return fail(classifyInjectionError(e));
   }
+}
+
+/** Loads the chat window into a document whose engine asked for it. Quiet if the page is gone or access ended. */
+export async function loadUi(tabId: number, documentId: string): Promise<void> {
+  await withLock(`inject:${tabId}`, async () => {
+    try {
+      await chrome.scripting.executeScript({ target: { tabId, documentIds: [documentId] }, files: ['ui.js'] });
+    } catch {
+      diag({ event: 'inject_error' });
+    }
+  });
+}
+
+type ContentSender = chrome.runtime.MessageSender & { documentId?: string; documentLifecycle?: string };
+
+/**
+ * The bootstrap saw a click on a question and asks for the engine. Only our own content script in the main frame of an
+ * active document may ask, only in click mode, and never on an excluded site. The engine goes into that document only.
+ */
+export async function loadCore(sender: ContentSender): Promise<boolean> {
+  const tabId = sender.tab?.id;
+  const documentId = sender.documentId;
+  if (sender.id !== chrome.runtime.id || tabId === undefined || sender.frameId !== 0 || !documentId) return false;
+  if (sender.documentLifecycle && sender.documentLifecycle !== 'active') return false;
+  const settings = await getSettings();
+  if (settings.answerTrigger !== 'click' || precheckUrl(sender.url, settings.exclusions)) return false;
+  return withLock(`inject:${tabId}`, async () => {
+    try {
+      await chrome.scripting.executeScript({ target: { tabId, documentIds: [documentId] }, files: ['content.js'] });
+      return true;
+    } catch {
+      diag({ event: 'inject_error' });
+      return false;
+    }
+  });
 }
 
 /** Значок или команда Chrome предоставляют доступ к текущей вкладке через activeTab. */

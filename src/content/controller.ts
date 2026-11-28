@@ -156,12 +156,17 @@ export class Controller {
   private applying = false;
   /** Questions whose reply could not be used, by turn. The user may ask again with an explicit button. */
   private readonly retryQuestions = new Map<string, Element>();
+  /** A click the bootstrap saw before this engine loaded. Answered once, when the worker state arrives. */
+  private pendingClick: { target: Element; url: string; at: number } | null = null;
+  private uiAskedAt = 0;
 
   constructor(
     private readonly host: HTMLElement,
     private readonly container: HTMLElement,
     visible: boolean,
     private readonly teardown: () => void,
+    /** Whether ui.js has drawn the window. Without it the engine works with the window hidden. */
+    private readonly uiReady: () => boolean = () => true,
   ) {
     this.store = createStore<ViewState>({
       visible,
@@ -226,9 +231,40 @@ export class Controller {
   }
 
   start(): void {
+    this.store.subscribe(this.checkUi);
     this.watcher.start();
     this.port.ensure();
     this.watcher.emitInitial();
+    this.checkUi();
+  }
+
+  /**
+   * Asks the worker for ui.js once the window or a message shown with the window hidden is needed. At most every two
+   * seconds while it has not arrived, for example after a worker restart.
+   */
+  private checkUi = (): void => {
+    if (this.disposed || this.uiReady()) return;
+    const s = this.store.get();
+    if (!s.visible && !(s.toast && s.toastInHiddenWindow)) return;
+    const now = Date.now();
+    if (now - this.uiAskedAt < 2000) return;
+    this.uiAskedAt = now;
+    if (!this.send({ type: 'LOAD_UI' })) this.uiAskedAt = 0;
+  };
+
+  /** The bootstrap's click on a question, from before this engine loaded. It counts only on the same page and soon. */
+  answerPendingClick(click: { target: Element; url: string; at: number }): void {
+    if (Date.now() - click.at > 10_000) return;
+    this.pendingClick = click;
+    if (this.store.get().server) this.takePendingClick();
+  }
+
+  private takePendingClick(): void {
+    const click = this.pendingClick;
+    this.pendingClick = null;
+    if (click && click.target.isConnected && location.href === click.url && Date.now() - click.at <= 10_000) {
+      this.answerClickedQuestion(click.target, click.url);
+    }
   }
 
   // ——— окно ———
@@ -1363,6 +1399,7 @@ export class Controller {
     }
     this.store.set(patch);
     this.syncClickTrigger();
+    if (this.pendingClick) this.takePendingClick();
     if (this.noSelectionPending) this.reportNoSelection();
     this.applyPageReply(st);
     const pending = this.pendingHighlight;

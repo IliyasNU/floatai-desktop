@@ -15,6 +15,8 @@ function load(file: string): void {
 afterEach(() => {
   document.body.textContent = '';
   globalThis.__floatAIResume = undefined;
+  globalThis.__floatAIBoot = undefined;
+  globalThis.__floatAIPendingClick = undefined;
 });
 
 describe('click mode resumes on the next quiz page', () => {
@@ -24,8 +26,8 @@ describe('click mode resumes on the next quiz page', () => {
     it(`loads FloatAI again on a Cloze-only page without .qtext (${file})`, () => {
       load(file);
       expect(document.querySelector('.que .qtext')).toBeNull();
+      // Not handled: the worker loads the click-mode bootstrap there.
       expect(probe('resume', selector)).toEqual({ html: true, handled: false });
-      expect(globalThis.__floatAIResume).toBe(true);
     });
   }
 
@@ -38,6 +40,18 @@ describe('click mode resumes on the next quiz page', () => {
     expect(globalThis.__floatAIResume).toBeUndefined();
     document.body.innerHTML = '<div class="que someplugin"><div class="qtext">Plugin</div></div>';
     expect(probe('resume', selector).handled).toBe(true);
+  });
+
+  it('leaves a page alone where the bootstrap already listens, and the icon clears what a bootstrap click left', () => {
+    document.body.innerHTML = '<div class="que shortanswer"><div class="qtext">Q?</div><input type="text"></div>';
+    globalThis.__floatAIBoot = { dispose: () => undefined };
+    expect(probe('resume', selector).handled).toBe(true);
+    expect(probe('auto', selector).handled).toBe(true);
+    globalThis.__floatAIResume = true;
+    globalThis.__floatAIPendingClick = { target: document.body, url: location.href, at: 0 };
+    expect(probe('toggle', selector).handled).toBe(false);
+    expect(globalThis.__floatAIResume).toBeUndefined();
+    expect(globalThis.__floatAIPendingClick).toBeUndefined();
   });
 
   it('takes the answerable types from the one type table', () => {

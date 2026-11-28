@@ -5,8 +5,8 @@
   "type": "module",
   "description": "Ask AI about selected text in a floating window for Chrome and Edge.",
   "scripts": {
-    "build": "vite build && vite build --config vite.content.config.ts",
-    "build:test": "vite build --mode test-build && vite build --config vite.content.config.ts --mode test-build",
+    "build": "vite build && node scripts/build-content.mjs",
+    "build:test": "vite build --mode test-build && node scripts/build-content.mjs --test",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",

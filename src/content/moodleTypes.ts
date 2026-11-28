@@ -66,6 +66,12 @@ export function answerableQuestionSelector(): string {
     .join(', ');
 }
 
+/**
+ * Where a click on question text may start an answer in click mode: a superset of what `clickedQuestion`
+ * (fieldReply.ts) accepts, cheap enough for the bootstrap. The full check runs after content.js has loaded.
+ */
+export const QUESTION_TEXT_HINT = '.que .qtext, .que.multianswer .formulation, .que table.answer td.text';
+
 export type QuestionType =
   | ({ type: string } & QuestionRoute)
   | { route: 'unknown'; type: string | null };

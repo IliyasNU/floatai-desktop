@@ -2,7 +2,7 @@ import { chromium, expect, test, type BrowserContext, type Page, type Worker } f
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { startMockProvider, type MockProvider } from './mockProvider';
+import { floatAILoaded, startMockProvider, type MockProvider } from './mockProvider';
 
 const DIST = path.resolve('dist-test');
 const API_KEY = 'sk-e2e-secret-key-0042';
@@ -1898,7 +1898,7 @@ test('in click mode FloatAI loads itself again on the next quiz page of the tab 
     // The test build has host access to localhost, so this checks the resume probe, not how long Chrome keeps activeTab.
     await page.locator('#next-page').click();
     await page.waitForURL(/page-3/);
-    await expect(page.locator('floatai-root')).toHaveCount(1);
+    await expect.poll(() => floatAILoaded(sw, page)).toBe('bootstrap');
     expect(await page.locator('.que .qtext').count()).toBe(0);
     provider.answer = '{"parts":[]}';
     await page.locator('.que.multianswer .formulation p').first().click({ position: { x: 4, y: 6 } });
@@ -1910,7 +1910,7 @@ test('in click mode FloatAI loads itself again on the next quiz page of the tab 
     await other.bringToFront();
     await other.locator('#question-2 .qtext p').click();
     await other.waitForTimeout(CLICK_SETTLE_WAIT);
-    await expect(other.locator('floatai-root')).toHaveCount(0);
+    expect(await floatAILoaded(sw, other)).toBe('none');
     await expect(other.locator('#q2-answer')).toHaveValue('');
 
     // In selection mode the next page stays without FloatAI.
@@ -1918,7 +1918,7 @@ test('in click mode FloatAI loads itself again on the next quiz page of the tab 
     await page.bringToFront();
     await page.goto(`${provider.origin}/quiz/page-1.html`);
     await page.waitForTimeout(CLICK_SETTLE_WAIT);
-    await expect(page.locator('floatai-root')).toHaveCount(0);
+    expect(await floatAILoaded(sw, page)).toBe('none');
     expect(chatRequests()).toHaveLength(before + 2);
   } finally {
     provider.answer = previousAnswer;
