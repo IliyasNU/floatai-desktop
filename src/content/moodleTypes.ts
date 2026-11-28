@@ -7,6 +7,7 @@
  */
 export type QuestionRoute =
   | { route: 'cloze' }
+  | { route: 'ordering' }
   /** The existing generic path: one text box, or one group of radio buttons or checkboxes. */
   | { route: 'generic'; controls: 'field' | 'choice' }
   /**
@@ -47,7 +48,7 @@ export const MOODLE_TYPES: Readonly<Record<string, QuestionRoute>> = {
   multianswer: { route: 'cloze' },
   ddimageortext: unsupported('Перетаскивание на изображение'),
   ddmarker: unsupported('Перетаскивание маркеров'),
-  ordering: unsupported('Упорядочивание'),
+  ordering: { route: 'ordering' },
   description: { route: 'noAnswer' },
 };
 

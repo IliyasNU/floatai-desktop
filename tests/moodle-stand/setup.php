@@ -5,7 +5,7 @@
 // simple variants twice, once for selection mode and once for click mode: true/false, calculated multichoice with one
 // and with several answers, calculated, simple calculated, a number with its unit typed in the box, unit radios, a unit
 // list, and checkboxes with one correct answer. Page 7 is a description. Page 8 holds two "Select missing words"
-// questions and a Cloze neighbour. Page 9 certifies Cloze mixed parts in both modes.
+// questions and a Cloze neighbour. Page 9 certifies Cloze mixed parts in both modes; pages 10 and 11 hold vertical and horizontal Ordering.
 // Runs inside the stand container: php floatai_stand_setup.php <student password>. Prints JSON for the tests.
 define('CLI_SCRIPT', true);
 require(__DIR__ . '/config.php');
@@ -17,7 +17,7 @@ require_once($CFG->dirroot . '/question/engine/bank.php');
 use core_question\local\bank\question_version_status;
 
 /** The number of quiz slots this version of the script creates. A stand with another number is built again. */
-const FLOATAI_SLOTS = 33;
+const FLOATAI_SLOTS = 35;
 
 $password = $argv[1] ?? '';
 if ($password === '') {
@@ -372,6 +372,18 @@ $clozetext = '<p>Complete all parts. The capital of France is {1:SHORTANSWER:=Pa
 $clozeselection = floatai_save('multianswer', $category, 'Cloze selection', $clozetext, []);
 $clozeclick = floatai_save('multianswer', $category, 'Cloze click', $clozetext, []);
 
+question_bank::get_qtype('ordering');
+question_bank::load_question_definition_classes('ordering');
+$makeorder = fn(string $name, array $items, int $layout) => floatai_save('ordering', $category, $name,
+    '<p>Put these numbers in ascending order, from smallest to largest.</p>', $feedback + [
+        'layouttype' => $layout, 'selecttype' => qtype_ordering_question::SELECT_ALL,
+        'selectcount' => 4, 'gradingtype' => qtype_ordering_question::GRADING_RELATIVE_ALL_PREVIOUS_AND_NEXT,
+        'showgrading' => 1, 'numberingstyle' => qtype_ordering_question::NUMBERING_STYLE_DEFAULT,
+        'countanswers' => count($items), 'answer' => array_map(fn($text) => ['text' => $text, 'format' => FORMAT_HTML], $items),
+    ]);
+$ordervertical = $makeorder('Ordering vertical', ['1', '2', '3', '4'], qtype_ordering_question::LAYOUT_VERTICAL);
+$orderhorizontal = $makeorder('Ordering horizontal', ['10', '20', '30', '40'], qtype_ordering_question::LAYOUT_HORIZONTAL);
+
 $quiz = $generator->create_module('quiz', [
     'course' => $course->id,
     'name' => 'FloatAI stand quiz',
@@ -395,6 +407,8 @@ foreach ([
     7 => [$description],
     8 => [$science, $travel, $cloze],
     9 => [$clozeselection, $clozeclick],
+    10 => [$ordervertical],
+    11 => [$orderhorizontal],
 ] as $number => $questions) {
     foreach ($questions as $question) {
         quiz_add_quiz_question($question->id, $quiz, $number);

@@ -2079,6 +2079,42 @@ test('Cloze delayed reply loses to a manual edit and clear', async () => {
   }
 });
 
+test('Ordering preserves a human move during the request and refuses another automatic attempt on that widget', async () => {
+  const page = await context.newPage();
+  const old = provider.answer;
+  try {
+    await saveAnswerTrigger('selection');
+    await openMoodleQuiz(page);
+    await page.evaluate(() => {
+      const keys = ['a', 'b', 'c'].map((c) => `ordering_item_${c.repeat(32)}`);
+      document.querySelector('#responseform')!.insertAdjacentHTML('beforeend', `<div id="order-human" class="que ordering notyetanswered"><div class="qtext"><p>Put numbers in ascending order.</p><div class="ablock"><div class="answer ordering"><ul class="sortablelist active">${['3', '1', '2'].map((text, i) => `<li class="sortableitem" id="${keys[i]}"><span data-itemcontent>${text}</span><button type="button" data-action="move-backward">Up</button><button type="button" data-action="move-forward">Down</button></li>`).join('')}</ul></div></div><input type="hidden" name="qhuman:1_response_42" value="${keys.join(',')}"></div></div>`);
+      const q = document.querySelector('#order-human')!;
+      const list = q.querySelector('ul')!;
+      list.addEventListener('click', (e) => {
+        const button = (e.target as Element).closest('button');
+        const li = button?.closest('li');
+        if (li?.previousElementSibling && button?.dataset.action === 'move-backward') {
+          list.insertBefore(li, li.previousElementSibling);
+          q.querySelector<HTMLInputElement>('input')!.value = [...list.children].map((n) => n.id).join(',');
+        }
+      });
+    });
+    await loadFloatAIHidden(page);
+    provider.answer = '{"order":["I2","I3","I1"]}';
+    provider.delayMs = 2000;
+    const before = chatRequests().length;
+    await selectWords(page, '#order-human .qtext p', 'ascending order');
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => chatRequests().length).toBe(before + 1);
+    await page.locator('#order-human li').last().locator('button[data-action="move-backward"]').click();
+    await expect.poll(() => actionTitle(page.url()), { timeout: 10000 }).toContain('Порядок изменён вручную');
+    expect(await page.locator('#order-human [data-itemcontent]').allTextContents()).toEqual(['3', '2', '1']);
+    await selectWords(page, '#order-human .qtext p', 'ascending order'); await invokeAnswerShortcut(page.url());
+    await expect.poll(() => actionTitle(page.url())).toContain('Порядок уже изменён');
+    expect(chatRequests()).toHaveLength(before + 1);
+  } finally { provider.answer = old; provider.delayMs = 0; await page.close(); }
+});
+
 // ——— Moodle "Select missing words" ———
 
 type GapOption = [value: string, label: string];

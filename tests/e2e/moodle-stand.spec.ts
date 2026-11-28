@@ -999,6 +999,40 @@ for (const [selector, mode] of [[CLOZE_SELECTION, 'selection'], [CLOZE_CLICK, 'c
   });
 }
 
+for (const [number, slot, mode] of [[10, 34, 'selection'], [11, 35, 'click']] as const) {
+  test(`core Ordering moves through its ${mode === 'selection' ? 'vertical' : 'horizontal'} widget and Moodle saves the order`, async () => {
+    await goToPage(number);
+    await saveSettings({ answerTrigger: mode });
+    const selector = `.que.ordering[id$="-${slot}"]`;
+    await expect(page.locator(`${selector} ul.sortablelist.active`)).toHaveCount(1);
+    if (mode === 'click') {
+      await page.evaluate(() => document.getSelection()?.removeAllRanges());
+      await pressShortcut();
+      await expect(page.locator('floatai-root')).toHaveCount(1);
+    }
+    const shown = await page.locator(`${selector} ul.sortablelist > li [data-itemcontent]`).allTextContents();
+    const wanted = [...shown].sort((a, b) => Number(a) - Number(b));
+    const reply = JSON.stringify({ order: wanted.map((text) => `I${shown.indexOf(text) + 1}`) });
+    const start = mode === 'selection' ? bySelection(selector, 'ascending order') : async (): Promise<void> => {
+      await page.evaluate(() => document.getSelection()?.removeAllRanges());
+      await page.locator(`${selector} .qtext p`).first().click({ position: { x: 4, y: 6 } });
+    };
+    await answer(start, '{"order":["I1","I1","I1","I1"]}', 'Модель указала несуществующий вариант');
+    expect(await page.locator(`${selector} [data-itemcontent]`).allTextContents()).toEqual(shown);
+    await answer(start, reply, 'Элементы упорядочены на странице');
+    expect(await page.locator(`${selector} [data-itemcontent]`).allTextContents()).toEqual(wanted);
+    const serialized = await page.locator(selector).evaluate((root) => ({
+      ids: Array.from(root.querySelectorAll('ul.sortablelist > li'), (li) => li.id).join(','),
+      response: Array.from(root.querySelectorAll<HTMLInputElement>('input[type="hidden"]')).find((c) => /_response_\d+$/.test(c.name))!.value,
+    }));
+    expect(serialized.response).toBe(serialized.ids);
+    expect(lastUserContent()).not.toMatch(/ordering_item_|sequencecheck|sesskey|q\d+:\d+_response/);
+    await goToPage(number - 1); await goToPage(number);
+    expect(await page.locator(`${selector} [data-itemcontent]`).allTextContents()).toEqual(wanted);
+    await saveSettings({ answerTrigger: 'selection' });
+  });
+}
+
 // Runs last: it finishes the attempt, as the student would with Moodle's own buttons.
 test('on the review page a missing words question is read-only and FloatAI sends nothing', async () => {
   await goToPage(8);

@@ -111,7 +111,6 @@ describe('questionTarget', () => {
 
 describe('question types', () => {
   const unknown = (name: string): string => `FloatAI не знает этот тип вопроса Moodle («${name}»). Ответьте вручную`;
-  const refused = (name: string): string => `FloatAI не заполняет вопросы типа «${name}». Ответьте вручную`;
 
   it('fills the known simple types through the generic path', () => {
     render(
@@ -147,7 +146,7 @@ describe('question types', () => {
     expect(questionTarget(el('#q1'))).toEqual({ kind: 'cloze' });
     // "Select missing words" has its own adapter (gapSelect.ts), which checks the passage and its lists.
     expect(questionTarget(el('#q2'))).toEqual({ kind: 'gapselect' });
-    expect(questionTarget(el('#q3'))).toEqual({ kind: 'error', message: refused('Упорядочивание') });
+    expect(questionTarget(el('#q3'))).toEqual({ kind: 'ordering' });
     expect(questionTarget(el('#q4'))).toEqual({ kind: 'error', message: 'Это описание, а не вопрос: отвечать на него не нужно' });
   });
 

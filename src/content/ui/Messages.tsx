@@ -131,6 +131,7 @@ function replyLines(reply: QuestionReply): string {
     case 'gapselect':
       return reply.answers.map(({ blank, label }) => `[${blank}] → ${label}`).join('\n');
     case 'cloze':
+    case 'ordering':
       return reply.lines.join('\n');
   }
 }

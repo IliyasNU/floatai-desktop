@@ -198,7 +198,7 @@ describe('reading a ddwtos question', () => {
   it('is answered as a drag-and-drop question, and other drag-and-drop types are named', () => {
     const que = render(['[[1]]'], [{ text: 'a', group: 1 }]);
     expect(questionTarget(que)).toEqual({ kind: 'match' });
-    for (const [type, name] of [['ddimageortext', 'Перетаскивание на изображение'], ['ddmarker', 'Перетаскивание маркеров'], ['ordering', 'Упорядочивание']]) {
+    for (const [type, name] of [['ddimageortext', 'Перетаскивание на изображение'], ['ddmarker', 'Перетаскивание маркеров']]) {
       const other = document.createElement('div');
       other.className = `que ${type}`;
       document.body.append(other);

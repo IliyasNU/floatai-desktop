@@ -6,6 +6,7 @@ const INTERACTIVE = [
   '[aria-haspopup]:not([aria-haspopup="false"])',
   // Items and blanks of Moodle drag-and-drop questions: a press on them starts a drag.
   '.que .draghome', '.que .drop', '.que .dropzone', '.que .dragitem',
+  '.que.ordering .sortablelist',
   ...['button', 'link', 'checkbox', 'radio', 'switch', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'tab',
     'combobox', 'textbox', 'searchbox', 'slider', 'spinbutton', 'treeitem'].map((role) => `[role="${role}"]`),
 ].join(', ');

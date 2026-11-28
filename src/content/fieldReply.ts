@@ -195,6 +195,7 @@ export type QuestionTarget =
   /** Blanks with drop-down lists in the passage of a "Select missing words" question: see gapSelect.ts. */
   | { kind: 'gapselect' }
   | { kind: 'cloze' }
+  | { kind: 'ordering' }
   | { kind: 'error'; message: string };
 
 /**
@@ -214,6 +215,7 @@ export function questionTarget(question: Element): QuestionTarget {
   if (type.route === 'select') return { kind: 'select' };
   if (type.route === 'gapselect') return { kind: 'gapselect' };
   if (type.route === 'cloze') return { kind: 'cloze' };
+  if (type.route === 'ordering') return { kind: 'ordering' };
   // A numerical or calculated question with a separate unit never falls back to the box alone.
   if (type.route === 'number' && question.querySelector(UNIT_CONTROLS)) return { kind: 'unit' };
   if (type.route !== 'generic' && type.route !== 'number') return { kind: 'unsupported' };
