@@ -176,6 +176,74 @@ const UNIT_READ: ReadSpec<NumberUnitQuestion> = {
   },
 };
 
+/** Edit tracking for widgets whose hidden inputs fire no events: a trusted press or key on `parts` counts as a change. */
+function watchTrusted(question: Element, parts: string, changed: AbortController): void {
+  const touched = (e: Event): void => {
+    if (e.isTrusted && e.target instanceof Element && e.target.closest(parts)) changed.abort();
+  };
+  for (const type of ['pointerdown', 'keydown', 'touchstart']) {
+    question.addEventListener(type, touched, { capture: true, passive: true, signal: changed.signal });
+  }
+}
+
+const ESSAY_READ: ReadSpec<EssayQuestion> = {
+  read: readEssay,
+  text: (q) => q.text,
+  images: (q) => q.condition.images,
+  hiddenExcluded: (q) => q.condition.hiddenExcluded,
+  watch: (q, changed) => watchEssayEdits(q, changed),
+};
+
+const ORDERING_READ: ReadSpec<OrderingQuestion> = {
+  read: readOrdering,
+  text: (q) => q.text,
+  images: (q) => q.images,
+  hiddenExcluded: (q) => q.hiddenExcluded,
+  watch: (q, changed) => {
+    for (const type of ['pointerdown', 'keydown', 'click', 'input', 'change']) {
+      q.list.addEventListener(type, () => changed.abort(), { capture: true, signal: changed.signal });
+    }
+  },
+};
+
+const CLOZE_READ: ReadSpec<ClozeQuestion> = {
+  read: readCloze,
+  text: (q) => q.text,
+  images: (q) => q.images,
+  hiddenExcluded: (q) => q.hiddenExcluded,
+  watch: (q, changed) => {
+    const touched = (e: Event): void => {
+      if (e.target instanceof Element && e.target.matches('input,select,textarea') && !e.target.closest(BEHAVIOUR_CONTROLS)) changed.abort();
+    };
+    for (const type of ['input', 'change']) q.question.addEventListener(type, touched, { capture: true, signal: changed.signal });
+  },
+};
+
+const MARKERS_READ: ReadSpec<MarkerQuestion> = {
+  read: readMarkers,
+  text: (q) => q.text,
+  images: (q) => q.images,
+  hiddenExcluded: (q) => q.hiddenExcluded,
+  watch: (q, changed) => watchTrusted(q.question, '.marker', changed),
+};
+
+const IMAGE_READ: ReadSpec<ImageDropQuestion> = {
+  read: readImageDrop,
+  text: (q) => q.text,
+  images: (q) => q.images,
+  hiddenExcluded: (q) => q.hiddenExcluded,
+  watch: (q, changed) => watchTrusted(q.question, '.draghome,.dropzone', changed),
+};
+
+/** Hidden inputs fire no events when the widget moves an item, so a trusted drag or key in the question counts. */
+const MATCH_READ: ReadSpec<DdwtosQuestion> = {
+  read: readDdwtos,
+  text: (q) => q.text,
+  images: (q) => q.images,
+  hiddenExcluded: (q) => q.hiddenExcluded,
+  watch: (q, changed) => watchTrusted(q.question, 'span.draghome, span.drop', changed),
+};
+
 function sameRange(current: Range | null, saved: Range): boolean {
   return !!current && current.startContainer === saved.startContainer && current.startOffset === saved.startOffset &&
     current.endContainer === saved.endContainer && current.endOffset === saved.endOffset;
@@ -672,45 +740,15 @@ export class Controller {
   }
 
   private submitQuestionEssay(question: Element, limit: number, trigger: AnswerTrigger): void {
-    const essay = readEssay(question, this.host);
-    if ('error' in essay) return this.reportChoiceStatus(essay.error);
-    if (Array.from(essay.text).length > limit) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
-    const encoded = encodeSelectedImages(essay.condition.images, 'question');
-    if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
-    const changed = new AbortController();
-    watchEssayEdits(essay, changed);
-    this.clearSelection();
-    this.startPageRequest({ kind: 'essay', url: location.href, essay, changed }, essay.text, essay.condition.hiddenExcluded,
-      encoded.data.length ? encoded.data : undefined, trigger);
+    this.submitWith(ESSAY_READ, question, limit, trigger, (essay, changed): EssayTarget => ({ kind: 'essay', url: location.href, essay, changed }));
   }
 
   private submitQuestionOrdering(question: Element, limit: number, trigger: AnswerTrigger): void {
-    const ordering = readOrdering(question, this.host);
-    if ('error' in ordering) return this.reportChoiceStatus(ordering.error);
-    if (Array.from(ordering.text).length > limit) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
-    const encoded = encodeSelectedImages(ordering.images, 'question');
-    if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
-    const changed = new AbortController();
-    for (const type of ['pointerdown', 'keydown', 'click', 'input', 'change']) ordering.list.addEventListener(type, () => changed.abort(), { capture: true, signal: changed.signal });
-    this.clearSelection();
-    this.startPageRequest({ kind: 'ordering', url: location.href, ordering, changed }, ordering.text, ordering.hiddenExcluded,
-      encoded.data.length ? encoded.data : undefined, trigger);
+    this.submitWith(ORDERING_READ, question, limit, trigger, (ordering, changed): OrderingTarget => ({ kind: 'ordering', url: location.href, ordering, changed }));
   }
 
   private submitQuestionCloze(question: Element, limit: number, trigger: AnswerTrigger): void {
-    const cloze = readCloze(question, this.host);
-    if ('error' in cloze) return this.reportChoiceStatus(cloze.error);
-    if (Array.from(cloze.text).length > limit) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
-    const encoded = encodeSelectedImages(cloze.images, 'question');
-    if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
-    const changed = new AbortController();
-    const touched = (e: Event): void => {
-      if (e.target instanceof Element && e.target.matches('input,select,textarea') && !e.target.closest(BEHAVIOUR_CONTROLS)) changed.abort();
-    };
-    for (const type of ['input', 'change']) question.addEventListener(type, touched, { capture: true, signal: changed.signal });
-    this.clearSelection();
-    this.startPageRequest({ kind: 'cloze', url: location.href, cloze, changed }, cloze.text, cloze.hiddenExcluded,
-      encoded.data.length ? encoded.data : undefined, trigger);
+    this.submitWith(CLOZE_READ, question, limit, trigger, (cloze, changed): ClozeTarget => ({ kind: 'cloze', url: location.href, cloze, changed }));
   }
 
   private submitQuestionGaps(question: Element, limit: number, trigger: AnswerTrigger): void {
@@ -722,52 +760,15 @@ export class Controller {
   }
 
   private submitQuestionMarkers(question: Element, limit: number, trigger: AnswerTrigger): void {
-    const markers = readMarkers(question, this.host);
-    if ('error' in markers) return this.reportChoiceStatus(markers.error);
-    if (Array.from(markers.text).length > limit) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
-    const encoded = encodeSelectedImages(markers.images, 'question');
-    if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
-    const changed = new AbortController();
-    const touched = (e: Event): void => { if (e.isTrusted && e.target instanceof Element && e.target.closest('.marker')) changed.abort(); };
-    for (const type of ['pointerdown', 'keydown', 'touchstart']) question.addEventListener(type, touched, { capture: true, passive: true, signal: changed.signal });
-    this.clearSelection();
-    this.startPageRequest({ kind: 'markers', url: location.href, markers, changed }, markers.text, markers.hiddenExcluded,
-      encoded.data.length ? encoded.data : undefined, trigger);
+    this.submitWith(MARKERS_READ, question, limit, trigger, (markers, changed): MarkerTarget => ({ kind: 'markers', url: location.href, markers, changed }));
   }
 
   private submitQuestionImage(question: Element, limit: number, trigger: AnswerTrigger): void {
-    const dd = readImageDrop(question, this.host);
-    if ('error' in dd) return this.reportChoiceStatus(dd.error);
-    if (Array.from(dd.text).length > limit) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
-    const encoded = encodeSelectedImages(dd.images, 'question');
-    if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
-    const changed = new AbortController();
-    const touched = (e: Event): void => {
-      if (e.isTrusted && e.target instanceof Element && e.target.closest('.draghome,.dropzone')) changed.abort();
-    };
-    for (const type of ['pointerdown', 'keydown', 'touchstart']) question.addEventListener(type, touched, { capture: true, passive: true, signal: changed.signal });
-    this.clearSelection();
-    this.startPageRequest({ kind: 'imageDrop', url: location.href, dd, changed }, dd.text, dd.hiddenExcluded,
-      encoded.data.length ? encoded.data : undefined, trigger);
+    this.submitWith(IMAGE_READ, question, limit, trigger, (dd, changed): ImageTarget => ({ kind: 'imageDrop', url: location.href, dd, changed }));
   }
 
   private submitQuestionMatch(question: Element, limit: number, trigger: AnswerTrigger): void {
-    const dd = readDdwtos(question, this.host);
-    if ('error' in dd) return this.reportChoiceStatus(dd.error);
-    if (Array.from(dd.text).length > limit) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
-    const encoded = encodeSelectedImages(dd.images, 'question');
-    if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
-    const changed = new AbortController();
-    // Hidden inputs fire no events when the widget moves an item, so a trusted drag or key in the question counts as a change.
-    const touched = (e: Event): void => {
-      if (e.isTrusted && e.target instanceof Element && e.target.closest('span.draghome, span.drop')) changed.abort();
-    };
-    for (const type of ['pointerdown', 'keydown', 'touchstart']) {
-      question.addEventListener(type, touched, { capture: true, passive: true, signal: changed.signal });
-    }
-    this.clearSelection();
-    const target: MatchTarget = { kind: 'match', url: location.href, dd, changed };
-    this.startPageRequest(target, dd.text, dd.hiddenExcluded, encoded.data.length ? encoded.data : undefined, trigger);
+    this.submitWith(MATCH_READ, question, limit, trigger, (dd, changed): MatchTarget => ({ kind: 'match', url: location.href, dd, changed }));
   }
 
   private submitQuestionField(field: TextField, limit: number, trigger: AnswerTrigger): void {
@@ -956,82 +957,19 @@ export class Controller {
       return;
     }
     if (target.kind === 'essay') {
-      const wasChanged = target.changed.signal.aborted;
-      this.resetPageRequest();
-      const reply = readQuestionReply(turn);
-      if (!reply?.ok || reply.value.kind !== 'essay') {
-        if (canApply && !wasChanged) this.offerRetry(turn.turnId, target.essay.question);
-        this.reportChoiceStatus(`${problemTitle(reply && !reply.ok ? reply.problem : 'bad_format')}. Ответ — в чате FloatAI`);
-      } else if (!canApply || wasChanged) {
-        this.reportChoiceStatus(`${!canApply ? 'Вкладка неактивна' : 'Черновик изменён вручную'}. Ответ — в чате FloatAI`);
-      } else {
-        const touched = new AbortController(), listening = new AbortController();
-        const documents = [document, target.essay.editor?.body.ownerDocument].filter((d): d is Document => !!d);
-        for (const doc of documents) for (const type of ['pointerdown', 'keydown', 'touchstart', 'input']) {
-          doc.addEventListener(type, (e) => { if (e.isTrusted) touched.abort(); }, { capture: true, passive: true, signal: listening.signal });
-        }
-        this.applying = true;
-        void applyEssay(target.essay, reply.value.text, this.host, touched.signal).catch(() =>
-          ({ ok: false as const, message: 'Вставка прервана. Проверьте черновик' })).then((result) => {
-          listening.abort(); this.applying = false;
-          this.reportChoiceStatus(result.ok ? 'Черновик эссе вставлен' : `${result.message}. Ответ — в чате FloatAI`);
-        });
-      }
+      this.applyQuestionEssay(target, turn, canApply);
       return;
     }
     if (target.kind === 'markers') {
-      const wasChanged = target.changed.signal.aborted;
-      this.resetPageRequest();
-      const reply = readQuestionReply(turn);
-      if (!reply?.ok || reply.value.kind !== 'markers') {
-        if (canApply && !wasChanged) this.offerRetry(turn.turnId, target.markers.question);
-        this.reportChoiceStatus(`${problemTitle(reply && !reply.ok ? reply.problem : 'bad_format')}. Ответ — в чате FloatAI`);
-      } else if (!canApply || wasChanged) {
-        this.reportChoiceStatus(`${!canApply ? 'Вкладка неактивна' : 'Маркеры изменены вручную'}. Ответ — в чате FloatAI`);
-      } else {
-        const touched = new AbortController(), listening = new AbortController();
-        for (const type of ['pointerdown', 'keydown', 'touchstart']) document.addEventListener(type, (e) => { if (e.isTrusted) touched.abort(); }, { capture: true, passive: true, signal: listening.signal });
-        this.applying = true;
-        void applyMarkers(target.markers, reply.value.placements, this.host, touched.signal).catch(() =>
-          ({ ok: false as const, message: 'Размещение маркеров прервано. Проверьте точки' })).then((result) => {
-          listening.abort(); this.applying = false;
-          this.reportChoiceStatus(result.ok ? 'Маркеры размещены на изображении' : `${result.message}. Ответ — в чате FloatAI`);
-        });
-      }
+      this.applyQuestionMarkers(target, turn, canApply);
       return;
     }
     if (target.kind === 'ordering') {
-      const wasChanged = target.changed.signal.aborted;
-      this.resetPageRequest();
-      const reply = readQuestionReply(turn);
-      if (!reply?.ok || reply.value.kind !== 'ordering') {
-        if (canApply && !wasChanged) this.offerRetry(turn.turnId, target.ordering.question);
-        this.reportChoiceStatus(`${problemTitle(reply && !reply.ok ? reply.problem : 'bad_format')}. Ответ — в чате FloatAI`);
-      } else if (!canApply || wasChanged) {
-        this.reportChoiceStatus(`${!canApply ? 'Вкладка неактивна' : 'Порядок изменён вручную'}. Ответ — в чате FloatAI`);
-      } else {
-        let result: ReturnType<typeof applyOrdering>;
-        try { result = applyOrdering(target.ordering, reply.value.order, this.host); }
-        catch { result = { ok: false, message: 'Перестановка прервана. Проверьте порядок' }; }
-        this.reportChoiceStatus(result.ok ? 'Элементы упорядочены на странице' : result.message);
-      }
+      this.applyQuestionOrdering(target, turn, canApply);
       return;
     }
     if (target.kind === 'cloze') {
-      const wasChanged = target.changed.signal.aborted;
-      this.resetPageRequest();
-      const reply = readQuestionReply(turn);
-      if (!reply?.ok || reply.value.kind !== 'cloze') {
-        if (canApply && !wasChanged) this.offerRetry(turn.turnId, target.cloze.question);
-        this.reportChoiceStatus(`${problemTitle(reply && !reply.ok ? reply.problem : 'bad_format')}. Ответ — в чате FloatAI`);
-      } else if (!canApply || wasChanged) {
-        this.reportChoiceStatus(`${!canApply ? 'Вкладка неактивна' : 'Ответ изменён вручную'}. Ответ — в чате FloatAI`);
-      } else {
-        let result: ReturnType<typeof applyCloze>;
-        try { result = applyCloze(target.cloze, reply.value.answers, this.host); }
-        catch { result = { ok: false, message: 'Заполнение Cloze прервано. Проверьте поля' }; }
-        this.reportChoiceStatus(result.ok ? 'Cloze заполнен на странице' : `${result.message}. Ответ — в чате FloatAI`.slice(0, 160));
-      }
+      this.applyQuestionCloze(target, turn, canApply);
       return;
     }
     if (target.kind === 'unit') {
@@ -1105,36 +1043,72 @@ export class Controller {
   private applyQuestionMatch(target: MatchTarget | ImageTarget, turn: Turn, canApply: boolean): void {
     const wasChanged = target.changed.signal.aborted;
     this.resetPageRequest();
-    const { dd } = target;
-    const reply = readQuestionReply(turn);
-    if (!reply?.ok || reply.value.kind !== 'match') {
-      if (canApply && !wasChanged) this.offerRetry(turn.turnId, dd.question);
-      this.reportChoiceStatus(`${problemTitle(reply && !reply.ok ? reply.problem : 'bad_format')}. Ответ сохранён в чате FloatAI`);
-      return;
-    }
-    if (!canApply || wasChanged) {
-      this.reportChoiceStatus(`${!canApply ? 'Вкладка неактивна' : 'Ответ изменён вручную'}. Соответствие — в чате FloatAI`);
-      return;
-    }
-    const touched = new AbortController();
-    const listening = new AbortController();
-    const onTouch = (e: Event): void => {
-      if (e.isTrusted) touched.abort();
-    };
-    for (const type of ['pointerdown', 'keydown', 'touchstart']) {
-      (target.kind === 'imageDrop' ? document : dd.question).addEventListener(type, onTouch, { capture: true, passive: true, signal: listening.signal });
-    }
-    this.applying = true;
-    const task = target.kind === 'imageDrop' ? applyImageDrop(target.dd, reply.value.matches, this.host, touched.signal)
-      : applyDdwtos(target.dd, reply.value.matches, this.host, touched.signal);
-    void task.then(
-      (result) => result,
-      () => ({ ok: false as const, message: 'Не удалось расставить элементы' }),
-    ).then((result) => {
-      listening.abort();
-      this.applying = false;
-      this.reportChoiceStatus(result.ok ? 'Элементы расставлены на странице' : `${result.message}. Соответствие — в чате FloatAI`);
-    });
+    const image = target.kind === 'imageDrop';
+    const dd = target.dd;
+    this.applyWith({
+      kind: 'match', question: dd.question, changed: 'Ответ изменён вручную',
+      suffix: { invalid: '. Ответ сохранён в чате FloatAI', skipped: '. Соответствие — в чате FloatAI', failed: '. Соответствие — в чате FloatAI' },
+      interrupted: 'Не удалось расставить элементы', done: () => 'Элементы расставлены на странице',
+      listen: { targets: [image ? document : dd.question], events: ['pointerdown', 'keydown', 'touchstart'] },
+      apply: (reply, signal) => target.kind === 'imageDrop'
+        ? applyImageDrop(target.dd, reply.matches, this.host, signal)
+        : applyDdwtos(target.dd, reply.matches, this.host, signal),
+    }, turn, canApply, wasChanged);
+  }
+
+  /** Puts the essay draft in through the editor's own input path. Typing anywhere meanwhile stops it. */
+  private applyQuestionEssay(target: EssayTarget, turn: Turn, canApply: boolean): void {
+    const wasChanged = target.changed.signal.aborted;
+    this.resetPageRequest();
+    const { essay } = target;
+    const documents = [document, essay.editor?.body.ownerDocument].filter((d): d is Document => !!d);
+    this.applyWith({
+      kind: 'essay', question: essay.question, changed: 'Черновик изменён вручную',
+      suffix: { invalid: '. Ответ — в чате FloatAI', skipped: '. Ответ — в чате FloatAI', failed: '. Ответ — в чате FloatAI' },
+      interrupted: 'Вставка прервана. Проверьте черновик', done: () => 'Черновик эссе вставлен',
+      listen: { targets: documents, events: ['pointerdown', 'keydown', 'touchstart', 'input'] },
+      apply: (reply, signal) => applyEssay(essay, reply.text, this.host, signal),
+    }, turn, canApply, wasChanged);
+  }
+
+  /** Places the markers through the widget's keyboard path. A press or key anywhere meanwhile stops it. */
+  private applyQuestionMarkers(target: MarkerTarget, turn: Turn, canApply: boolean): void {
+    const wasChanged = target.changed.signal.aborted;
+    this.resetPageRequest();
+    const { markers } = target;
+    this.applyWith({
+      kind: 'markers', question: markers.question, changed: 'Маркеры изменены вручную',
+      suffix: { invalid: '. Ответ — в чате FloatAI', skipped: '. Ответ — в чате FloatAI', failed: '. Ответ — в чате FloatAI' },
+      interrupted: 'Размещение маркеров прервано. Проверьте точки', done: () => 'Маркеры размещены на изображении',
+      listen: { targets: [document], events: ['pointerdown', 'keydown', 'touchstart'] },
+      apply: (reply, signal) => applyMarkers(markers, reply.placements, this.host, signal),
+    }, turn, canApply, wasChanged);
+  }
+
+  /** Moves the items with the widget's own move buttons. */
+  private applyQuestionOrdering(target: OrderingTarget, turn: Turn, canApply: boolean): void {
+    const wasChanged = target.changed.signal.aborted;
+    this.resetPageRequest();
+    const { ordering } = target;
+    this.applyWith({
+      kind: 'ordering', question: ordering.question, changed: 'Порядок изменён вручную',
+      suffix: { invalid: '. Ответ — в чате FloatAI', skipped: '. Ответ — в чате FloatAI', failed: '' },
+      interrupted: 'Перестановка прервана. Проверьте порядок', done: () => 'Элементы упорядочены на странице',
+      apply: (reply) => applyOrdering(ordering, reply.order, this.host),
+    }, turn, canApply, wasChanged);
+  }
+
+  /** Fills the parts of a Cloze question, each through its own control. */
+  private applyQuestionCloze(target: ClozeTarget, turn: Turn, canApply: boolean): void {
+    const wasChanged = target.changed.signal.aborted;
+    this.resetPageRequest();
+    const { cloze } = target;
+    this.applyWith({
+      kind: 'cloze', question: cloze.question, changed: 'Ответ изменён вручную',
+      suffix: { invalid: '. Ответ — в чате FloatAI', skipped: '. Ответ — в чате FloatAI', failed: '. Ответ — в чате FloatAI' },
+      interrupted: 'Заполнение Cloze прервано. Проверьте поля', done: () => 'Cloze заполнен на странице',
+      apply: (reply) => applyCloze(cloze, reply.answers, this.host),
+    }, turn, canApply, wasChanged);
   }
 
   /**
