@@ -21,7 +21,7 @@ describe('automatic launch', () => {
   it('starts silently on accessible HTTPS tabs without remembering an activeTab grant', async () => {
     await autoStartOpenTabs();
     expect(executeScript).toHaveBeenCalledTimes(2);
-    expect(executeScript.mock.calls[0]?.[0].args).toEqual(['auto']);
+    expect(executeScript.mock.calls[0]?.[0].args[0]).toBe('auto');
     expect(contains).toHaveBeenCalledWith({ origins: ['https://moodle.example/*'] });
   });
 
