@@ -26,7 +26,7 @@ function history(): ClientState {
     api: { ready: true, host: 'api.example.com' },
     dialog: { dialogId: 'd', branches: [{ branchId: 'b', source: 'chat', turns }], busy: false, busyTurnId: null, processed: [], trimmed: false },
     auto: { enabled: false, paused: false, delayMs: 2000 },
-    prefs: { template: 'explain', translateLang: 'русский', customInstruction: '', maxSelectionChars: 10000, answerTrigger: 'selection', opacity: 65, geometry: null },
+    prefs: { template: 'explain', translateLang: 'русский', customInstruction: '', maxSelectionChars: 10000, answerTrigger: 'selection', opacity: 65, geometry: null, diagnostics: false },
     site: { host: 'example.com', excluded: false },
   };
 }

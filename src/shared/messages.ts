@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DIAG_KINDS } from './diagnostics';
 import { ANSWER_TRIGGERS, TEMPLATE_IDS } from './types';
 import {
   COURSE_CONTEXT_MAX,
@@ -67,6 +68,16 @@ export const ClientCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('LEAVING') }),
   /** content.js needs the window: the worker loads ui.js into the same document. */
   z.object({ type: z.literal('LOAD_UI') }),
+  /** A timing measured on the page, while diagnostics are on. Numbers and fixed names only. */
+  z.object({
+    type: z.literal('DIAG'),
+    phase: z.enum(['extract', 'encode', 'validate', 'apply']),
+    ms: z.number().finite().min(0).max(600_000),
+    kind: z.enum(DIAG_KINDS).optional(),
+    ok: z.boolean().optional(),
+    count: z.number().int().min(0).max(1000).optional(),
+    bytes: z.number().int().min(0).max(1e9).optional(),
+  }).strict(),
 ]);
 
 export type ClientCommand = z.infer<typeof ClientCommandSchema>;
@@ -85,6 +96,7 @@ export const SettingsPatchSchema = z
     answerPolicy: z.enum(['best_effort', 'strict']),
     courseContext: z.string().max(COURSE_CONTEXT_MAX),
       autoStart: z.boolean(),
+    diagnostics: z.boolean(),
   })
   .partial()
   .strict();
@@ -104,6 +116,8 @@ export const OptionsCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('OPT_REVOKE') }),
   z.object({ type: z.literal('OPT_CLEAR_DIALOGS') }),
   z.object({ type: z.literal('OPT_RESET') }),
+  z.object({ type: z.literal('OPT_DIAG_GET') }),
+  z.object({ type: z.literal('OPT_DIAG_CLEAR') }),
 ]);
 
 export type OptionsCommand = z.infer<typeof OptionsCommandSchema>;

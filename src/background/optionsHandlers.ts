@@ -20,6 +20,7 @@ import { clearAllAuto, isExcluded, setAuto } from './policy';
 import { abortAll, abortHost, connections, withKeepAlive } from './runtime';
 import { broadcastAll, ensureReady } from './service';
 import { getSettings, resetSettings, saveSettings } from './settingsStore';
+import { clearSamples, readSamples } from './diag';
 import { autoStartOpenTabs } from './injection';
 
 export async function optionsView(): Promise<OptionsView> {
@@ -96,6 +97,7 @@ export async function handleOptions(cmd: OptionsCommand): Promise<OptionsRespons
     }
     case 'OPT_SAVE_SETTINGS': {
       const next = await saveSettings(cmd.settings);
+      if (!next.diagnostics) await clearSamples();
       await enforceExclusions(next);
       await broadcastAll();
       await autoStartOpenTabs();
@@ -141,8 +143,14 @@ export async function handleOptions(cmd: OptionsCommand): Promise<OptionsRespons
       await clearAllDialogs();
       await broadcastAll();
       return ok('Диалоги очищены');
+    case 'OPT_DIAG_GET':
+      return { ok: true, view: await optionsView(), diagnostics: await readSamples() };
+    case 'OPT_DIAG_CLEAR':
+      await clearSamples();
+      return { ok: true, view: await optionsView(), message: 'Журнал диагностики очищен', diagnostics: [] };
     case 'OPT_RESET':
       await resetSettings();
+      await clearSamples();
       await clearAllAuto();
       await broadcastAll();
       return ok('Настройки сброшены');

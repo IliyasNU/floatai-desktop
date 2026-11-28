@@ -1,4 +1,5 @@
 import type { ErrorInfo } from './types';
+import { readUsage, type TokenUsage } from './diagnostics';
 
 interface ProviderError {
   message?: string;
@@ -98,7 +99,9 @@ export function classifyHttpError(status: number, body: string, retryAfter: stri
   return { category: 'provider', status, message: `Сервер провайдера ответил ${status}${suffix}`, retryable: true };
 }
 
-export type ParsedChat = { ok: true; content: string; truncated: boolean; refusal: boolean } | { ok: false; error: ErrorInfo };
+export type ParsedChat =
+  | { ok: true; content: string; truncated: boolean; refusal: boolean; usage?: TokenUsage }
+  | { ok: false; error: ErrorInfo };
 
 export function parseChatResponse(body: string): ParsedChat {
   const bad = (detail: string): ParsedChat => ({
@@ -135,7 +138,9 @@ export function parseChatResponse(body: string): ParsedChat {
   // The provider's content filter stopped the reply: what came before the stop is not a complete answer.
   const filtered = first?.finish_reason === 'content_filter';
   const refusal = typeof m.refusal === 'string' ? m.refusal : '';
-  if (!content.trim() && refusal) return { ok: true, content: refusal, truncated, refusal: true };
+  // The provider's token counts, if it sent them: kept as they are, never priced.
+  const usage = readUsage((j as { usage?: unknown }).usage);
+  if (!content.trim() && refusal) return { ok: true, content: refusal, truncated, refusal: true, usage };
   if (!content.trim()) {
     return {
       ok: false,
@@ -146,5 +151,5 @@ export function parseChatResponse(body: string): ParsedChat {
         : { category: 'bad_response', message: 'Модель вернула пустой ответ', retryable: true },
     };
   }
-  return { ok: true, content, truncated, refusal: filtered };
+  return { ok: true, content, truncated, refusal: filtered, usage };
 }

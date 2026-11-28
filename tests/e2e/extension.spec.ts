@@ -2384,3 +2384,44 @@ test('an image-heavy history stays within the session storage budget as Chrome m
   expect(measured.dialogs).toBeLessThan(14);
   expect(measured.left).toBe(0);
 });
+
+test('opt-in diagnostics log local timings and token counts without any content', async () => {
+  const page = await context.newPage();
+  const options = await context.newPage();
+  const previousAnswer = provider.answer;
+  try {
+    await options.goto(`chrome-extension://${extensionId}/options.html`);
+    const send = (msg: unknown) => options.evaluate((m) => chrome.runtime.sendMessage(m), msg);
+    await send({ type: 'OPT_SAVE_SETTINGS', settings: { diagnostics: true } });
+    await send({ type: 'OPT_DIAG_CLEAR' });
+    await openMoodleQuiz(page);
+    for (let round = 0; round < 3; round++) {
+      await page.locator('#q1-answer').fill('');
+      await page.locator('#q2-answer').fill('');
+      await selectContents(page, '#question-1 .qtext');
+      provider.answer = '{"answer":"Paris"}';
+      await invokeAnswerShortcut(page.url());
+      await expect(page.locator('#q1-answer')).toHaveValue('Paris');
+      await selectContents(page, '#question-2 .qtext');
+      provider.answer = '{"answer":"5"}';
+      await invokeAnswerShortcut(page.url());
+      await expect(page.locator('#q2-answer')).toHaveValue('5');
+    }
+    const log = await send({ type: 'OPT_DIAG_GET' }) as { diagnostics: Array<{ phase: string; ms: number }> };
+    const phases = new Set(log.diagnostics.map((s) => s.phase));
+    for (const phase of ['extract', 'request', 'validate', 'apply', 'storage']) expect(phases).toContain(phase);
+    const text = JSON.stringify(log.diagnostics);
+    for (const secret of [API_KEY, 'Paris', 'capital', 'localhost', 'Bearer', 'ATTEMPT-4242']) expect(text).not.toContain(secret);
+    const median = (phase: string): number => {
+      const ms = log.diagnostics.filter((s) => s.phase === phase).map((s) => s.ms).sort((a, b) => a - b);
+      return ms[Math.floor(ms.length / 2)] ?? 0;
+    };
+    console.log(`[diagnostics] medians ms: ${['extract', 'encode', 'request', 'validate', 'apply', 'storage'].map((p) => `${p}=${median(p)}`).join(' ')}`);
+    await send({ type: 'OPT_SAVE_SETTINGS', settings: { diagnostics: false } });
+    expect((await send({ type: 'OPT_DIAG_GET' }) as { diagnostics: unknown[] }).diagnostics).toEqual([]);
+  } finally {
+    provider.answer = previousAnswer;
+    await options.close();
+    await page.close();
+  }
+});

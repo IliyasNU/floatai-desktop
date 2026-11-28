@@ -17,6 +17,7 @@ import {
   buildQuoteMessage, courseContextBlock, DEFAULT_SYSTEM_PROMPT, LANGUAGES, questionSystemPrompt, TEMPLATE_LABELS, templateInstruction,
 } from '../shared/templates';
 import { QUESTION_CHOICE_INSTRUCTION } from '../shared/choiceHint';
+import { DIAG_MAX_SAMPLES, summarize, type DiagPhase, type DiagSample } from '../shared/diagnostics';
 import { send } from './api';
 import styles from './Options.module.css';
 
@@ -404,6 +405,80 @@ export function DataSection({ onResult }: { onResult(r: OptionsResponse): void }
           Сбросить настройки
         </button>
       </div>
+    </section>
+  );
+}
+
+const PHASE_LABELS: Record<DiagPhase, string> = {
+  extract: 'Чтение вопроса на странице',
+  encode: 'Подготовка изображений',
+  request: 'Запрос к провайдеру',
+  validate: 'Проверка ответа',
+  apply: 'Заполнение на странице',
+  storage: 'Сохранение истории',
+};
+
+/** Local timings and the provider's token counts, to find what is slow. Nothing leaves the browser. */
+export function DiagnosticsSection({ settings, onResult }: Props) {
+  const [samples, setSamples] = useState<DiagSample[] | null>(null);
+  const load = async (): Promise<void> => {
+    const r = await send({ type: 'OPT_DIAG_GET' });
+    if (r.ok) setSamples(r.diagnostics ?? []);
+  };
+  useEffect(() => {
+    if (settings.diagnostics) void load();
+    else setSamples(null);
+  }, [settings.diagnostics]);
+  const summary = samples ? summarize(samples) : null;
+  return (
+    <section className={styles.card}>
+      <h2>Диагностика</h2>
+      <p className={styles.hint}>
+        Локальный журнал времени: чтение вопроса, подготовка изображений, запрос, проверка ответа, заполнение и сохранение,
+        а также число токенов, если провайдер его сообщает. В журнал не попадают ключ, тексты вопросов и ответов,
+        изображения и адреса страниц. Журнал хранится только в этой сессии браузера, никуда не отправляется и не оценивает
+        стоимость. Хранятся последние {DIAG_MAX_SAMPLES} записей.
+      </p>
+      <label className={styles.choice}>
+        <input
+          type="checkbox"
+          checked={settings.diagnostics}
+          onChange={(e) => void send({ type: 'OPT_SAVE_SETTINGS', settings: { diagnostics: e.target.checked } }).then(onResult)}
+        />
+        <span>Вести журнал диагностики</span>
+      </label>
+      {summary && (
+        <>
+          <table aria-label="Сводка диагностики">
+            <thead><tr><th>Этап</th><th>Записей</th><th>Медиана, мс</th><th>90%, мс</th><th>Макс., мс</th></tr></thead>
+            <tbody>
+              {summary.phases.filter(({ count }) => count > 0).map(({ phase, count, medianMs, p90Ms, maxMs }) => (
+                <tr key={phase}><td>{PHASE_LABELS[phase]}</td><td>{count}</td><td>{medianMs}</td><td>{p90Ms}</td><td>{maxMs}</td></tr>
+              ))}
+            </tbody>
+          </table>
+          {summary.tokens.requests > 0 && (
+            <p className={styles.hint}>
+              Токены по данным провайдера за {summary.tokens.requests} запр.: на входе {summary.tokens.prompt}, на выходе{' '}
+              {summary.tokens.completion}
+              {summary.tokens.cached ? `, из кеша ${summary.tokens.cached}` : ''}
+              {summary.tokens.reasoning ? `, на рассуждения ${summary.tokens.reasoning}` : ''}.
+            </p>
+          )}
+          <div className={styles.row}>
+            <button type="button" className={styles.btn} onClick={() => void load()}>Обновить</button>
+            <button type="button" className={styles.btn} onClick={() => void navigator.clipboard.writeText(JSON.stringify(samples, null, 2))}>
+              Скопировать журнал
+            </button>
+            <button type="button" className={styles.btn} onClick={() => void send({ type: 'OPT_DIAG_CLEAR' }).then((r) => {
+              onResult(r);
+              setSamples([]);
+            })}>
+              Очистить журнал
+            </button>
+          </div>
+        </>
+      )}
     </section>
   );
 }

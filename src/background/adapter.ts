@@ -1,5 +1,6 @@
 import type { ChatMessage } from '../shared/contextBuilder';
 import type { ErrorInfo } from '../shared/types';
+import type { TokenUsage } from '../shared/diagnostics';
 import { classifyHttpError, parseChatResponse } from '../shared/classifyError';
 import { RESPONSE_MAX_BYTES } from '../shared/constants';
 
@@ -12,7 +13,7 @@ export interface AdapterConfig {
 }
 
 export type AdapterResult =
-  | { ok: true; content: string; truncated: boolean; refusal: boolean; status: number; durationMs: number }
+  | { ok: true; content: string; truncated: boolean; refusal: boolean; status: number; durationMs: number; usage?: TokenUsage }
   | { ok: false; error: ErrorInfo; durationMs: number };
 
 class TooLargeError extends Error {}
@@ -128,6 +129,7 @@ export async function chatCompletion(
       content: maskSecret(parsed.content, cfg.apiKey),
       truncated: parsed.truncated,
       refusal: parsed.refusal,
+      usage: parsed.usage,
       status: res.status,
       durationMs: Date.now() - started,
     };

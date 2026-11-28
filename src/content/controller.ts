@@ -9,6 +9,7 @@ import {
   isSystemicError, type AnswerTrigger, type ClientState, type FieldAnswerKind, type ServerEvent, type TemplateId, type Turn,
 } from '../shared/types';
 import { isReadError, type ApplyResult, type ApplySpec, type ReadSpec, type ReplyOf } from './adapterFlow';
+import type { DiagKind } from '../shared/diagnostics';
 import { applyDdwtos, readDdwtos, type DdwtosQuestion } from './dragDrop';
 import type { SelectedImage } from './extract';
 import {
@@ -715,19 +716,41 @@ export class Controller {
     return true;
   }
 
+  /** Sends a page-side timing to the local diagnostics log, only while the user has diagnostics on. */
+  private measure(phase: 'extract' | 'encode' | 'validate' | 'apply', started: number,
+    extra: { kind?: DiagKind; ok?: boolean; count?: number; bytes?: number } = {}): void {
+    if (!this.store.get().server?.prefs.diagnostics) return;
+    this.send({ type: 'DIAG', phase, ms: Math.min(600_000, Math.max(0, performance.now() - started)), ...extra });
+  }
+
+  /** Encodes question images for a request and notes how long it took. */
+  private encodeImages(kind: DiagKind, images: SelectedImage[]): ReturnType<typeof encodeSelectedImages> {
+    const started = performance.now();
+    const encoded = encodeSelectedImages(images, 'question');
+    if (images.length) {
+      this.measure('encode', started, {
+        kind, ok: !('error' in encoded), count: images.length,
+        bytes: 'error' in encoded ? undefined : encoded.data.reduce((n, d) => n + d.length, 0),
+      });
+    }
+    return encoded;
+  }
+
   /**
    * The common request lifecycle of a question adapter (adapterFlow.ts): read the question, check the text budget,
    * encode its images, start edit tracking, then send. Any refusal is reported and sends nothing.
    */
   private submitWith<T extends object>(
-    spec: ReadSpec<T>, question: Element, limit: number, trigger: AnswerTrigger,
+    kind: DiagKind, spec: ReadSpec<T>, question: Element, limit: number, trigger: AnswerTrigger,
     target: (read: T, changed: AbortController) => PageRequest['target'],
   ): void {
+    const started = performance.now();
     const read = spec.read(question, this.host);
+    this.measure('extract', started, { kind, ok: !isReadError(read) });
     if (isReadError(read)) return this.reportChoiceStatus(read.error);
     const text = spec.text(read);
     if (Array.from(text).length > limit) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
-    const encoded = encodeSelectedImages(spec.images(read), 'question');
+    const encoded = this.encodeImages(kind, spec.images(read));
     if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
     const changed = new AbortController();
     spec.watch(read, changed);
@@ -736,50 +759,52 @@ export class Controller {
   }
 
   private submitQuestionSelect(question: Element, limit: number, trigger: AnswerTrigger): void {
-    this.submitWith(SELECT_READ, question, limit, trigger, (lists, changed): SelectTarget => ({ kind: 'select', url: location.href, lists, changed }));
+    this.submitWith('select', SELECT_READ, question, limit, trigger, (lists, changed): SelectTarget => ({ kind: 'select', url: location.href, lists, changed }));
   }
 
   private submitQuestionEssay(question: Element, limit: number, trigger: AnswerTrigger): void {
-    this.submitWith(ESSAY_READ, question, limit, trigger, (essay, changed): EssayTarget => ({ kind: 'essay', url: location.href, essay, changed }));
+    this.submitWith('essay', ESSAY_READ, question, limit, trigger, (essay, changed): EssayTarget => ({ kind: 'essay', url: location.href, essay, changed }));
   }
 
   private submitQuestionOrdering(question: Element, limit: number, trigger: AnswerTrigger): void {
-    this.submitWith(ORDERING_READ, question, limit, trigger, (ordering, changed): OrderingTarget => ({ kind: 'ordering', url: location.href, ordering, changed }));
+    this.submitWith('ordering', ORDERING_READ, question, limit, trigger, (ordering, changed): OrderingTarget => ({ kind: 'ordering', url: location.href, ordering, changed }));
   }
 
   private submitQuestionCloze(question: Element, limit: number, trigger: AnswerTrigger): void {
-    this.submitWith(CLOZE_READ, question, limit, trigger, (cloze, changed): ClozeTarget => ({ kind: 'cloze', url: location.href, cloze, changed }));
+    this.submitWith('cloze', CLOZE_READ, question, limit, trigger, (cloze, changed): ClozeTarget => ({ kind: 'cloze', url: location.href, cloze, changed }));
   }
 
   private submitQuestionGaps(question: Element, limit: number, trigger: AnswerTrigger): void {
-    this.submitWith(GAP_READ, question, limit, trigger, (gaps, changed): GapTarget => ({ kind: 'gapselect', url: location.href, gaps, changed }));
+    this.submitWith('gapselect', GAP_READ, question, limit, trigger, (gaps, changed): GapTarget => ({ kind: 'gapselect', url: location.href, gaps, changed }));
   }
 
   private submitQuestionUnit(question: Element, limit: number, trigger: AnswerTrigger): void {
-    this.submitWith(UNIT_READ, question, limit, trigger, (numberUnit, changed): UnitTarget => ({ kind: 'unit', url: location.href, numberUnit, changed }));
+    this.submitWith('unit', UNIT_READ, question, limit, trigger, (numberUnit, changed): UnitTarget => ({ kind: 'unit', url: location.href, numberUnit, changed }));
   }
 
   private submitQuestionMarkers(question: Element, limit: number, trigger: AnswerTrigger): void {
-    this.submitWith(MARKERS_READ, question, limit, trigger, (markers, changed): MarkerTarget => ({ kind: 'markers', url: location.href, markers, changed }));
+    this.submitWith('markers', MARKERS_READ, question, limit, trigger, (markers, changed): MarkerTarget => ({ kind: 'markers', url: location.href, markers, changed }));
   }
 
   private submitQuestionImage(question: Element, limit: number, trigger: AnswerTrigger): void {
-    this.submitWith(IMAGE_READ, question, limit, trigger, (dd, changed): ImageTarget => ({ kind: 'imageDrop', url: location.href, dd, changed }));
+    this.submitWith('imageDrop', IMAGE_READ, question, limit, trigger, (dd, changed): ImageTarget => ({ kind: 'imageDrop', url: location.href, dd, changed }));
   }
 
   private submitQuestionMatch(question: Element, limit: number, trigger: AnswerTrigger): void {
-    this.submitWith(MATCH_READ, question, limit, trigger, (dd, changed): MatchTarget => ({ kind: 'match', url: location.href, dd, changed }));
+    this.submitWith('match', MATCH_READ, question, limit, trigger, (dd, changed): MatchTarget => ({ kind: 'match', url: location.href, dd, changed }));
   }
 
   private submitQuestionField(field: TextField, limit: number, trigger: AnswerTrigger): void {
+    const started = performance.now();
     const excerpt = readFieldContext(field, this.host, limit);
+    this.measure('extract', started, { kind: 'field', ok: !!excerpt.text });
     if (!excerpt.text) {
       return this.reportChoiceStatus(excerpt.optionsTooLong
         ? 'Варианты не помещаются в лимит текста. Увеличьте лимит в настройках'
         : 'В вопросе нет текста для отправки');
     }
     if (excerpt.truncated) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
-    const encoded = encodeSelectedImages(excerpt.condition?.images ?? [], 'question');
+    const encoded = this.encodeImages('field', excerpt.condition?.images ?? []);
     if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
     const target = this.bindField(field, excerpt, 'command');
     this.clearSelection();
@@ -788,10 +813,12 @@ export class Controller {
   }
 
   private submitQuestionChoice(question: Element, limit: number, trigger: AnswerTrigger): void {
+    const started = performance.now();
     const choice = readQuestionChoice(question, this.host);
+    this.measure('extract', started, { kind: 'choice', ok: !('error' in choice) });
     if ('error' in choice) return this.reportChoiceStatus(choice.error);
     if (Array.from(choice.text).length > limit) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
-    const encoded = encodeSelectedImages(choice.images, 'question');
+    const encoded = this.encodeImages('choice', choice.images);
     if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
     const changed = new AbortController();
     // An answer the user picks while the model works wins over the reply.
@@ -979,10 +1006,14 @@ export class Controller {
     const wasEdited = target.edited.signal.aborted;
     this.resetPageRequest();
     // The same reading as the chat: a reply that says it has no answer, or is not the contract, is never written.
+    const checked = performance.now();
     const reply = readQuestionReply(turn);
+    this.measure('validate', checked, { kind: 'field', ok: !!reply?.ok });
     const field = reply?.ok && reply.value.kind === 'field' ? reply.value : null;
+    const writing = performance.now();
     const written = canApply && !wasEdited && field && this.questionUnchanged(target)
       ? writeFieldReply(target.field, field, target.groups, this.host) : null;
+    if (written) this.measure('apply', writing, { kind: 'field', ok: written.ok });
     const problem = !canApply ? 'Вкладка неактивна'
       : wasEdited ? 'Поле изменено вручную'
       : !field ? problemTitle(reply && !reply.ok ? reply.problem : 'bad_format')
@@ -1117,8 +1148,10 @@ export class Controller {
    * active or the user changed the answer while waiting. Then the adapter's native write runs, and its result is
    * reported. An asynchronous write stops when the user touches the page, and nothing else starts meanwhile.
    */
-  private applyWith<K extends QuestionReply['kind']>(spec: ApplySpec<K>, turn: Turn, canApply: boolean, wasChanged: boolean): void {
+  private applyWith<K extends QuestionReply['kind'] & DiagKind>(spec: ApplySpec<K>, turn: Turn, canApply: boolean, wasChanged: boolean): void {
+    const checked = performance.now();
     const reply = readQuestionReply(turn);
+    this.measure('validate', checked, { kind: spec.kind, ok: !!reply?.ok });
     if (!reply?.ok || !isReply(reply.value, spec.kind)) {
       if (canApply && !wasChanged) this.offerRetry(turn.turnId, spec.question);
       this.reportChoiceStatus(`${problemTitle(reply && !reply.ok ? reply.problem : 'bad_format')}${spec.suffix.invalid}`);
@@ -1128,8 +1161,11 @@ export class Controller {
       this.reportChoiceStatus(`${!canApply ? 'Вкладка неактивна' : spec.changed}${spec.suffix.skipped}`);
       return;
     }
-    const report = (result: ApplyResult): void =>
+    const applying = performance.now();
+    const report = (result: ApplyResult): void => {
+      this.measure('apply', applying, { kind: spec.kind, ok: result.ok });
       this.reportChoiceStatus(result.ok ? spec.done(result) : `${result.message}${spec.suffix.failed}`.slice(0, 160));
+    };
     const touched = new AbortController();
     const listening = new AbortController();
     for (const target of spec.listen?.targets ?? []) {

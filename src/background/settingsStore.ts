@@ -39,6 +39,7 @@ export function defaultSettings(locale?: string): Settings {
     answerPolicy: 'best_effort',
     courseContext: '',
     autoStart: false,
+    diagnostics: false,
   };
 }
 
@@ -94,6 +95,7 @@ export function sanitizeSettings(raw: unknown, base: Settings): Settings {
     answerPolicy: r.answerPolicy === 'strict' || r.answerPolicy === 'best_effort' ? r.answerPolicy : base.answerPolicy ?? 'best_effort',
     courseContext: typeof r.courseContext === 'string' ? r.courseContext.slice(0, COURSE_CONTEXT_MAX) : base.courseContext,
     autoStart: typeof r.autoStart === 'boolean' ? r.autoStart : base.autoStart,
+    diagnostics: typeof r.diagnostics === 'boolean' ? r.diagnostics : base.diagnostics ?? false,
   };
 }
 

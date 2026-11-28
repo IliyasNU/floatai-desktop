@@ -1,7 +1,7 @@
 import { PORT_NAME } from '../shared/constants';
 import { AUTO_DELAYS_MS } from '../shared/constants';
 import { ClientCommandSchema, type ClientCommand } from '../shared/messages';
-import { diag } from './diag';
+import { diag, recordSample } from './diag';
 import { isExcluded, setAuto } from './policy';
 import { connections, type Conn } from './runtime';
 import {
@@ -141,6 +141,11 @@ async function dispatch(conn: Conn, cmd: ClientCommand): Promise<void> {
     case 'LOAD_UI':
       await loadUi(conn.tabId, conn.documentId);
       return;
+    case 'DIAG': {
+      const { type: _type, ...sample } = cmd;
+      await recordSample(sample);
+      return;
+    }
     case 'LEAVING':
       await documentLeft(conn);
       return;

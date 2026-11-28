@@ -1,3 +1,5 @@
+import type { DiagSample, TokenUsage } from './diagnostics';
+
 export const TEMPLATE_IDS = ['explain', 'summary', 'translate', 'analyze', 'custom'] as const;
 export type TemplateId = (typeof TEMPLATE_IDS)[number];
 
@@ -28,6 +30,8 @@ export interface Settings {
   courseContext: string;
   /** Load quietly on permitted HTTPS pages, including after browser restarts. */
   autoStart: boolean;
+  /** Keep a local log of timings and token counts (shared/diagnostics.ts). Off unless the user turns it on. */
+  diagnostics: boolean;
 }
 
 /** Позиция окна относительно ближайших краёв viewport. */
@@ -123,6 +127,8 @@ export interface Turn {
   /** FloatAI shortened this answer to keep the history within its storage budget. The answer counts as cut. */
   storageTrimmed?: boolean;
   refusal?: boolean;
+  /** The provider's token counts for this reply, if it sent them. */
+  usage?: TokenUsage;
   error?: ErrorInfo;
   startedAt: number;
   finishedAt?: number;
@@ -215,6 +221,8 @@ export interface ClientState {
     answerTrigger: AnswerTrigger;
     opacity: number;
     geometry: StoredGeometry | null;
+    /** The page reports its own timings only while this is on. */
+    diagnostics: boolean;
   };
   site: { host: string; excluded: boolean };
 }
@@ -244,7 +252,7 @@ export interface OptionsView {
 }
 
 export type OptionsResponse =
-  | { ok: true; view: OptionsView; message?: string; models?: string[] }
+  | { ok: true; view: OptionsView; message?: string; models?: string[]; diagnostics?: DiagSample[] }
   | { ok: false; error: string; view?: OptionsView };
 
 /** Категории, после которых автоотправка встаёт на паузу. */

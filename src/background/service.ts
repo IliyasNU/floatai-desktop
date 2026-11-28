@@ -10,7 +10,7 @@ import { charLength, hashText, randomId } from '../shared/hash';
 import { chatCompletion, type AdapterResult } from './adapter';
 import { apiView, getApiSession, notReadyText, type ApiSession } from './apiConfig';
 import { findTurn, loadDialog, loadTurnImages, newDialog, recoverInterrupted, saveDialog, StorageFullError } from './dialogStore';
-import { diag } from './diag';
+import { diag, recordSample } from './diag';
 import { withLock } from './mutex';
 import { getAuto, isExcluded, RateLimiter, setAuto } from './policy';
 import { abortDocument, connections, finishRequest, post, startRequest, type AbortReason, type Conn } from './runtime';
@@ -110,6 +110,7 @@ export async function buildClientState(conn: Conn): Promise<ClientState> {
       answerTrigger: settings.answerTrigger,
       opacity: ui.opacity,
       geometry: ui.geometry,
+      diagnostics: settings.diagnostics,
     },
     site: { host: conn.host, excluded },
   };
@@ -213,6 +214,10 @@ async function runRequest(documentId: string, job: Job): Promise<void> {
     durationMs: result.durationMs,
     kind: req.kind,
   });
+  void recordSample({
+    phase: 'request', ms: result.durationMs, kind: req.kind, ok: result.ok,
+    category: result.ok ? 'ok' : result.error.category, usage: result.ok ? result.usage : undefined,
+  });
 
   let storageFailed = false;
   const settled = await withLock(documentId, async (): Promise<{ ok: boolean; category?: ErrorCategory } | null> => {
@@ -232,6 +237,7 @@ async function runRequest(documentId: string, job: Job): Promise<void> {
         t.answer = result.content.slice(0, ANSWER_MAX_CHARS);
         t.truncated = result.truncated || result.content.length > ANSWER_MAX_CHARS;
         t.refusal = result.refusal;
+        t.usage = result.usage;
         t.error = undefined;
         outcome = { ok: true };
       } else {
@@ -243,10 +249,12 @@ async function runRequest(documentId: string, job: Job): Promise<void> {
     }
     if (!result.ok && req.quoteHash) d.processed = d.processed.filter((h) => h !== req.quoteHash);
     try {
+      const started = performance.now();
       if (!(await saveDialog(d))) {
         diag({ event: 'late_drop' });
         return null;
       }
+      void recordSample({ phase: 'storage', ms: performance.now() - started, count: 1 });
       unsaved.delete(documentId);
     } catch (e) {
       if (!(e instanceof StorageFullError)) throw e;

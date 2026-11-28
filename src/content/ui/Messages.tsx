@@ -207,6 +207,11 @@ function AnswerView({ turn, busy, retry }: { turn: Turn; busy: boolean; retry: b
             </span>
           )}
           {turn.refusal && <span className="fa-muted">Отказ модели</span>}
+          {turn.usage?.prompt !== undefined && turn.usage.completion !== undefined && (
+            <span className="fa-muted" title="Числа, которые прислал провайдер">
+              Токены: {formatNumber(turn.usage.prompt)} → {formatNumber(turn.usage.completion)}
+            </span>
+          )}
           <button type="button" className="fa-btn fa-btn--sm" onClick={() => void ctl.copy(answer)}>
             Копировать
           </button>
@@ -244,7 +249,8 @@ function sameTurn(a: Turn, b: Turn): boolean {
   return a === b || (a.turnId === b.turnId && a.status === b.status && a.answer === b.answer && a.question === b.question &&
     a.truncated === b.truncated && a.refusal === b.refusal && a.storageTrimmed === b.storageTrimmed && a.startedAt === b.startedAt &&
     a.finishedAt === b.finishedAt && a.error?.message === b.error?.message && a.error?.retryable === b.error?.retryable &&
-    a.error?.retryAfterSec === b.error?.retryAfterSec && a.error?.openOptions === b.error?.openOptions && sameQuote(a.quote, b.quote));
+    a.error?.retryAfterSec === b.error?.retryAfterSec && a.error?.openOptions === b.error?.openOptions && sameQuote(a.quote, b.quote) &&
+    a.usage?.prompt === b.usage?.prompt && a.usage?.completion === b.usage?.completion);
 }
 
 type TurnProps = { turn: Turn; busy: boolean; retry: boolean };
