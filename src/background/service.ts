@@ -201,7 +201,10 @@ async function runRequest(documentId: string, job: Job): Promise<void> {
       }
     }
     if (!result.ok && req.quoteHash) d.processed = d.processed.filter((h) => h !== req.quoteHash);
-    await saveDialog(d);
+    if (!(await saveDialog(d))) {
+      diag({ event: 'late_drop' });
+      return null;
+    }
     return outcome;
   });
 
@@ -321,7 +324,11 @@ export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> 
     d.activeRequest = req;
     if (req.quoteHash && !d.processed.includes(req.quoteHash)) d.processed.push(req.quoteHash);
     const messages = quoteRequest(settings, turn);
-    await saveDialog(d); // журнал фиксируется до сетевой отправки
+    // журнал фиксируется до сетевой отправки
+    if (!(await saveDialog(d))) {
+      reject('История диалога изменилась — повторите запрос');
+      return null;
+    }
     return { req, messages, session, timeoutSec: settings.timeoutSec };
   });
   await pushState(conn);
@@ -370,7 +377,10 @@ export async function submitFollowup(conn: Conn, cmd: { clientId: string; text: 
       startedAt: Date.now(),
     };
     d.activeRequest = req;
-    await saveDialog(d);
+    if (!(await saveDialog(d))) {
+      notice(conn, 'История диалога изменилась — повторите запрос');
+      return null;
+    }
     return { req, messages, session, timeoutSec: settings.timeoutSec };
   });
   await pushState(conn);
@@ -420,7 +430,10 @@ export async function retryTurn(conn: Conn, cmd: { clientId: string; turnId: str
     };
     d.activeRequest = req;
     if (quoteHash && !d.processed.includes(quoteHash)) d.processed.push(quoteHash);
-    await saveDialog(d);
+    if (!(await saveDialog(d))) {
+      notice(conn, 'История диалога изменилась — повторите запрос');
+      return null;
+    }
     return { req, messages, session, timeoutSec: settings.timeoutSec };
   });
   await pushState(conn);

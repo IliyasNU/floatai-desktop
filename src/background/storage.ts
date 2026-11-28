@@ -3,6 +3,14 @@ export interface KV {
   get(keys: string | string[] | null): Promise<Record<string, unknown>>;
   set(items: Record<string, unknown>): Promise<void>;
   remove(keys: string | string[]): Promise<void>;
+  /** Chrome 130+: the stored keys without their values. */
+  getKeys?(): Promise<string[]>;
+}
+
+/** Stored keys. Uses getKeys where the browser has it, so a listing does not copy every value. */
+export async function storedKeys(kv: KV): Promise<string[]> {
+  if (typeof kv.getKeys === 'function') return kv.getKeys();
+  return Object.keys(await kv.get(null));
 }
 
 export const sessionKV = (): KV => chrome.storage.session as unknown as KV;
@@ -39,6 +47,9 @@ export function createMemoryKV(initial: Record<string, unknown> = {}): KV & { da
     },
     async remove(keys) {
       for (const k of Array.isArray(keys) ? keys : [keys]) data.delete(k);
+    },
+    async getKeys() {
+      return [...data.keys()];
     },
   };
 }

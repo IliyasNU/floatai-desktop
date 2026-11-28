@@ -143,6 +143,8 @@ export interface Dialog {
   seenClientIds: string[];
   trimmed: boolean;
   updatedAt: number;
+  /** Stored revision, raised by every save. 0 or missing: a new dialog that was never saved. */
+  rev?: number;
 }
 
 export interface AutoRecord {
