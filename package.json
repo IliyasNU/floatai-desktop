@@ -1,6 +1,6 @@
 {
   "name": "floatai",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Ask AI about selected text in a floating window for Chrome and Edge.",

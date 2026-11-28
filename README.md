@@ -41,9 +41,9 @@ FloatAI settings show the shortcut assigned in Chrome. If it is missing, assign 
 
 ## Answer a Moodle question
 
-In a Moodle quiz, select a question or just a few words from it and press **Ctrl+Shift+2**. You don't need to select the answer choices. The selection disappears right away, and FloatAI finds the question text and its choices by itself. When the reply arrives, FloatAI checks the suggested radio button or checkboxes, puts the answer into the empty box, or places the drag-and-drop items (see below). This works for single-answer questions, multiple-answer questions with checkboxes, questions with one text box, text area, or number box, and "Drag and drop into text" questions. For a number box, FloatAI inserts the reply only if it is a number. The window stays hidden, and FloatAI never presses Enter, **Next page**, **Submit**, or **Finish attempt**. Select the next question and press the shortcut again to answer it. Earlier answers stay in place.
+In a Moodle quiz, select a question or just a few words from it and press **Ctrl+Shift+2**. You don't need to select the answer choices. The selection disappears right away, and FloatAI finds the question text and its choices by itself. When the reply arrives, FloatAI checks the suggested radio button or checkboxes, puts the answer into the empty box, places the drag-and-drop items, or picks an option in each drop-down list of a matching question (see below). This works for single-answer questions, multiple-answer questions with checkboxes, questions with one text box, text area, or number box, "Drag and drop into text" questions, and "Matching" questions. For a number box, FloatAI inserts the reply only if it is a number. The window stays hidden, and FloatAI never presses Enter, **Next page**, **Submit**, or **Finish attempt**. Select the next question and press the shortcut again to answer it. Earlier answers stay in place.
 
-FloatAI sends the question text, its choices, and their images. A picture choice stays linked to its own radio button. FloatAI leaves out the quiz navigation, the question number and status, buttons, other questions, and answers already given. Nothing is sent if the selection covers two questions, the question has more than one answer box or group of choices, or an answer is already chosen. If you pick an answer or type in the box before the reply arrives, even if you delete it again, FloatAI leaves the question alone. The same happens if Moodle replaces the question. The reply stays in the FloatAI chat, and anything you select while you wait stays selected. Hover over the FloatAI toolbar icon to check the result.
+FloatAI sends the question text, its choices, and their images. A picture choice stays linked to its own radio button. FloatAI leaves out the quiz navigation, the question number and status, buttons, other questions, and answers already given. Nothing is sent if the selection covers two questions, the question has more than one answer box or group of choices, or an answer is already chosen. See [Which Moodle questions FloatAI fills](#which-moodle-questions-floatai-fills) for the question types. If you pick an answer or type in the box before the reply arrives, even if you delete it again, FloatAI leaves the question alone. The same happens if Moodle replaces the question. The reply stays in the FloatAI chat, and anything you select while you wait stays selected. Hover over the FloatAI toolbar icon to check the result.
 
 ## Answer a Moodle question with a click
 
@@ -51,11 +51,11 @@ For automatic launch, open FloatAI settings and click **Включить авт�
 
 In FloatAI settings, under **Режим ответа на вопрос** (answer mode), choose **По клику** (by click) and click **Сохранить**. The default mode is **По выделению** (by selection), which works as described above.
 
-Open the quiz and start FloatAI once in that tab: click its icon or press the shortcut. Pressing the shortcut with nothing selected is enough: the toolbar icon title then says **Режим «По клику»: нажмите на текст вопроса** (click the question text). After **Next page**, FloatAI starts again by itself on every page of the same site that has a Moodle question, with its window hidden. If you leave the site in that tab, start FloatAI again when you come back. Then click the text of a question. FloatAI finds that question and sends its text, choices, and images. It answers just like the shortcut: it checks the suggested radio button or checkboxes, or puts the answer into the only empty box. The window hides, and FloatAI never submits the form. Click the next question to answer it.
+Open the quiz and start FloatAI once in that tab: click its icon or press the shortcut. Pressing the shortcut with nothing selected is enough: the toolbar icon title then says **Режим «По клику»: нажмите на текст вопроса** (click the question text). After **Next page**, FloatAI starts again by itself on every page of the same site that has a Moodle question, with its window hidden. If you leave the site in that tab, start FloatAI again when you come back. Then click the text of a question. In a matching question, the text of any row works too. FloatAI finds that question and sends its text, choices, and images. It answers just like the shortcut: it checks the suggested radio button or checkboxes, puts the answer into the only empty box, or picks the options in the drop-down lists. The window hides, and FloatAI never submits the form. Click the next question to answer it.
 
-Only a plain click on the question text counts. Links, buttons, answer choices, boxes, the FloatAI window, and other clickable parts of the page work as usual and send nothing. A double click or selecting text with the mouse sends nothing either. FloatAI waits half a second after a click to tell it from a double click. One click sends at most one request. While a reply is pending, more clicks only show **Дождитесь текущего ответа** (wait for the current reply) in the toolbar icon title.
+Only a plain click on the question text counts. Links, buttons, answer choices, boxes, drop-down lists, the FloatAI window, and other clickable parts of the page work as usual and send nothing. A double click or selecting text with the mouse sends nothing either. FloatAI waits half a second after a click to tell it from a double click. One click sends at most one request. While a reply is pending, more clicks only show **Дождитесь текущего ответа** (wait for the current reply) in the toolbar icon title.
 
-If FloatAI can't tell what to fill, the toolbar icon title says why and nothing is sent. This happens when the question has several boxes or groups of choices, is already answered, or has more than one question text. When the reply arrives, the same checks as for the shortcut apply. If you changed the answer, Moodle replaced the question, or the tab is inactive, FloatAI leaves the question alone and keeps the reply in the chat. The shortcut, the chat, and other sites work the same in both modes.
+If FloatAI can't tell what to fill, the toolbar icon title says why and nothing is sent. This happens when the question has several boxes or groups of choices, is already answered, has more than one question text, or is of a type FloatAI does not fill. When the reply arrives, the same checks as for the shortcut apply. If you changed the answer, Moodle replaced the question, or the tab is inactive, FloatAI leaves the question alone and keeps the reply in the chat. The shortcut, the chat, and other sites work the same in both modes.
 
 ## Answer a Moodle drag-and-drop question
 
@@ -65,6 +65,39 @@ The model must reply with JSON that names one item for each empty blank, for exa
 
 Other drag-and-drop types are not filled: **Drag and drop onto image** (`ddimageortext`), **Drag and drop markers** (`ddmarker`), **Ordering** (`ordering`), and drag-and-drop plugins. FloatAI names the type in the toolbar icon title and sends nothing.
 
+## Answer a Moodle matching question
+
+FloatAI fills Moodle **Matching** questions (`qtype_match`): a shared question text, then several rows, each with its own drop-down list, for example scenarios to sort into "Safety" or "Security". **Random short-answer matching** (`randomsamatch`) uses the same Moodle layout and is handled the same way, though the local test stand checks only regular Matching. Select a few words of the question text or of one row and press the shortcut, or click the question text or a row text in click mode. One request covers the whole question, however many rows it has.
+
+FloatAI sends the question text, then each row with its text and the options of its list, plus images from the question and the rows. Rows get IDs such as `R1`, `R2`, and options get IDs such as `O1`, `O2`. The same option in several lists keeps the same ID, even when Moodle shows the options in another order. FloatAI never reads meaning into Moodle's own option values. The "Choose..." entry is recognized by its place and value, in any language, and is never offered as an answer. Hidden and disabled options are left out. Rows you already answered are marked as filled and stay as they are. If every row is answered, nothing is sent. Navigation, buttons, the question number and status, hidden feedback, and other questions are left out.
+
+The model must reply with JSON that names one option for each empty row, for example `{"selections":[{"rowId":"R1","optionId":"O2"},{"rowId":"R2","optionId":"O1"}]}`. The same option may be used for several rows. If the model lacks information, it replies `{"selections":null,"reason":"..."}`. FloatAI checks the whole reply before it touches the page: every empty row must appear exactly once, each option must be in that row's own list, and filled, unknown, or repeated rows are not allowed. If anything is wrong, FloatAI changes nothing.
+
+FloatAI then picks the options in the empty lists one by one, and each list gets the same `input` and `change` events as when you pick an option yourself. Moodle saves the choices when you go to the next page. FloatAI reads every list back afterwards and reports success only if all of them hold the proposed options. If you change any list of the question while FloatAI waits for the reply, even if you change it back, or if Moodle replaces the question or its lists, FloatAI leaves the question alone. If the page changes a list while FloatAI fills it, FloatAI stops and says how many lists it filled. The chat shows the result as "row text → chosen option".
+
+Other questions with drop-down lists need different handling and are not filled: **Select missing words** (`gapselect`), **Embedded answers (Cloze)** (`multianswer`), a number with a separate list of units, and question types from plugins. FloatAI says why in the toolbar icon title and sends nothing.
+
+## Which Moodle questions FloatAI fills
+
+FloatAI first reads the question type that Moodle prints on the question. It fills:
+
+- **Multiple choice** with one answer or several, **True/False**, and **Calculated multichoice**: radio buttons or checkboxes.
+- **Short answer**, **Numerical**, **Calculated**, **Simple calculated**, and **Essay** with a plain text area: one text box.
+- **Drag and drop into text** and **Matching** (also **Random short-answer matching**), as described above.
+
+It sends nothing, and says why in the toolbar icon title, for:
+
+- question types it does not know, including question types from plugins, even if they show a plain text box or radio buttons;
+- **Select missing words**, **Embedded answers (Cloze)**, **Ordering**, **Drag and drop onto image**, and **Drag and drop markers**;
+- a **Description**, which has nothing to answer;
+- a number with a separate list or buttons for its unit, so you never get a number without its unit;
+- a question whose controls do not look like its type, for example a short-answer question with radio buttons;
+- a question shown for review or locked, where every answer control is read-only.
+
+The **Check** and **Try again** buttons and the certainty choice of certainty-based marking stay yours: FloatAI never treats them as answers and never presses them. When you select text in a Moodle question that FloatAI cannot fill, it does not fall back to highlighting text in your selection.
+
+[docs/moodle-capabilities.md](docs/moodle-capabilities.md) lists each question type with the Moodle version, theme, and tests behind it.
+
 ## When FloatAI does not use a reply
 
 FloatAI never picks an option at random. If a reply cannot answer the question, the chat says why:
@@ -73,7 +106,7 @@ FloatAI never picks an option at random. If a reply cannot answer the question, 
 - The reply was empty.
 - The model said that it did not have enough information, for example `{"answer":null}`. If it gave a reason, the chat shows it.
 - The reply was not the JSON that FloatAI asked for, for example prose around the JSON.
-- The reply named an option, blank, or item that the question does not have, or broke the question's rules.
+- The reply named an option, row, blank, or item that the question does not have, skipped or repeated a row, or broke the question's rules.
 
 Open **Исходный ответ модели** (the model's raw reply) under the explanation to see the reply exactly as the provider sent it, and copy it if you like. It never contains your API key or request headers. **Повторить запрос** (ask again) sends one new request for the same question. It is a paid request, so FloatAI sends it only when you click the button. FloatAI reads the question again first, and it fills the question only if it is still unanswered.
 
@@ -106,7 +139,7 @@ The indicator and pause button stay visible when the window is minimized. Leavin
 ## Data and permissions
 
 - A new selection sends the selected passage, the chosen template, and your system prompt. A follow-up also sends a limited amount of context from the current thread.
-- A field reply sends the text shown in the preview. A Moodle answer from the shortcut or a click sends the text, choices, and images of that one question. For a drag-and-drop question it sends the question text with its blanks, the item texts, and which blanks are already filled.
+- A field reply sends the text shown in the preview. A Moodle answer from the shortcut or a click sends the text, choices, and images of that one question. For a drag-and-drop question it sends the question text with its blanks, the item texts, and which blanks are already filled. For a matching question it sends the question text, the row texts, the options of each list, and which rows are already answered.
 - A request that answers a question on the page also sends your course context, if you saved one. No other request sends it.
 - Requests use the provider you configured and exclude the page URL, title, cookies, and clipboard contents. Other page text goes only as described above.
 - Settings, the course context, window layout, and the API configuration stay in this browser profile. The API key survives browser restarts and extension reloads. It uses local extension storage, is not synced to your browser account, and is available only to trusted extension code. This is not an encrypted password vault. Use **Delete key** to remove it; changing the API address also clears the old key. Removing the extension or clearing its storage removes the saved configuration. Chat history still lasts only for the browser session.
@@ -124,7 +157,7 @@ The end-to-end tests use a separate build with test hooks and localhost access. 
 
 ### Local Moodle stand
 
-`tests/e2e/moodle-stand.spec.ts` runs FloatAI against a real Moodle 4.5 with its own question JavaScript. It uses self-made questions only: a six-blank reference and a sentence with two groups, a repeated label, and a reusable item, plus single-choice, multiple-choice, and short-answer questions. The tests check that Moodle saves the placed items after you go to another page and come back. Without the stand, these tests skip.
+`tests/e2e/moodle-stand.spec.ts` runs FloatAI against a real Moodle 4.5 with its own question JavaScript. It uses self-made questions only: a six-blank reference and a sentence with two groups, a repeated label, and a reusable item; single-choice, multiple-choice, and short-answer questions; two matching questions with shuffled options (five incidents to sort into two categories, and countries with their capitals); a random short-answer matching question; and a "Select missing words" question that FloatAI must not fill. The tests check that Moodle saves the placed items and the chosen options after you go to another page and come back. Without the stand, these tests skip.
 
 You need Docker. The Moodle source is not part of this repository:
 
@@ -148,4 +181,4 @@ The stand listens on `http://localhost:8765` only. Its test logins are in `tests
 
 ## Current limits
 
-FloatAI works in the main frame of regular web pages. It skips browser settings pages, PDFs, iframes, and editable fields. It expects an OpenAI-compatible Chat Completions API over HTTPS with a Bearer key. Responses arrive in one piece. Stopping or timing out ends the wait in FloatAI, though your provider may already have processed the request. In Moodle, FloatAI answers radio and checkbox questions, fills standard text, text area, and number boxes, and places items in "Drag and drop into text" questions. Answer rich text editor, drop-down list, "Drag and drop onto image", "Drag and drop markers", and ordering questions yourself. The drag-and-drop support was tested on Moodle 4.5. Other Moodle versions or themes that change this question type may need manual answers. FloatAI does not search the web, and a model answers only from its own knowledge, the question, and your course context.
+FloatAI works in the main frame of regular web pages. It skips browser settings pages, PDFs, iframes, and editable fields. It expects an OpenAI-compatible Chat Completions API over HTTPS with a Bearer key. Responses arrive in one piece. Stopping or timing out ends the wait in FloatAI, though your provider may already have processed the request. In Moodle, FloatAI fills only the question types listed in [Which Moodle questions FloatAI fills](#which-moodle-questions-floatai-fills). Answer rich text editor, "Select missing words", Cloze, ordering, image drag-and-drop, numbers with a unit list, and plugin questions yourself. The Moodle support was tested on Moodle 4.5 with the standard Boost theme. True/False, the calculated types, and essays use the same checks as the tested types, but were not run on the local Moodle stand. Other Moodle versions or themes that change these question types, for example by replacing the drop-down lists with their own widgets, may need manual answers. FloatAI does not search the web, and a model answers only from its own knowledge, the question, and your course context.
