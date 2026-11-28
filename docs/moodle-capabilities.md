@@ -6,7 +6,7 @@ This file records what FloatAI does for each Moodle quiz question type, and the 
 
 | Item | Value |
 | --- | --- |
-| FloatAI | 0.3.1 |
+| FloatAI | 0.3.2 |
 | Moodle | 4.5.16+ (Build: 20261124), branch 405, source commit `b6b90b5d19ece6023872a652a457d110ae032f6c` |
 | Theme | Boost (default) |
 | Behaviour | Deferred feedback |
@@ -42,8 +42,8 @@ This file records what FloatAI does for each Moodle quiz question type, and the 
 | `ddwtos` | dedicated widget adapter | Supported | Stand: selection mode and retry fill and are saved; click mode asks once and leaves the widget's own clicks alone; user change while waiting; invalid reply | Uses the widget's keyboard controls. Groups and reusable items are checked. |
 | `match` | dedicated list adapter | Supported | Stand: selection mode and retry fill and are saved; click mode asks once from a row text, leaves list clicks alone, and respects a change and change back while waiting; prefilled row kept; shuffled options; distractor option; invalid reply; neighbouring questions untouched. Fixture browser test: click mode fills; replaced question; non-English placeholder; opaque values | Native `select` lists only. A theme that replaces the lists with its own widget is refused. |
 | `randomsamatch` | dedicated list adapter | Supported | Stand: selection of one row text, saved | Same as `match`. Click mode shares the `match` path but was not run separately on this type. |
-| `gapselect` | none | Refused with its name | Stand: click mode. DOM tests | Plan phase 2. |
-| `multianswer` (Cloze) | none | Refused with its name | Fixture browser test (click mode). DOM tests | Plan phase 3. Refused even with a single text box. |
+| `gapselect` | dedicated list adapter | Supported | Stand: selection mode and click mode fill and are saved; three groups shuffled per attempt with a distractor in each and a choice two groups share; a passage with two paragraphs and a table, and one with a list; a blank the student chose is kept; malformed output and an option from another blank change nothing; a change made and undone while waiting wins; a click on a list sends nothing; read-only on the review page after Finish attempt. Fixture browser test: both modes, `input` and `change` events, no submit, a Cloze neighbour left alone. DOM tests: empty entry in another language, hidden and disabled options, a replaced list, a removed option, a changed passage, a list replaced by the page while FloatAI fills | Native lists only. Two options with the same text in one list stop the question. Option texts are plain text in Moodle, so only passage images are sent. |
+| `multianswer` (Cloze) | none | Refused with its name | Stand: a selection with the shortcut names it, and its list and box stay empty. Moodle prints Cloze text without `.qtext`, so a click on it is not a question click and does nothing. Fixture browser test. DOM tests | Plan phase 3. Refused even with a single text box or a single list. |
 | `ordering` | none | Refused with its name | DOM tests | Plan phase 4. |
 | `ddimageortext`, `ddmarker` | none | Refused with their names | DOM tests | Plan phase 5. |
 | `description` | none | "No answer needed" | Stand: both modes, no request. Fixture browser test (click mode). DOM tests | Plan phase 6 may let the user attach it as context. |
@@ -58,6 +58,17 @@ This file records what FloatAI does for each Moodle quiz question type, and the 
 - The reply must name one option from the row's own list for every empty row and nothing else. The whole reply and the page are checked before the first change.
 - Any `input` or `change` event on a list of the question while FloatAI waits for the reply stops the reply from being applied, even if the user changes the list back.
 - Each list gets `input` and `change` events. FloatAI reads every list back afterwards. If the page changes or replaces a list during this, FloatAI stops and reports how many lists it filled.
+
+## Missing words adapter details
+
+- The passage is the question text with `[B1]`, `[B2]`, … in place of the blanks, in passage order. Paragraphs and list items stay on their own lines, and the cells of one table row stay on one line, separated by ` | `.
+- Each blank lists the options of its own list. Options get one ID per text (`O1`, `O2`, …) in the order the texts first appear, so a word that two groups offer has one ID, and each blank maps it back to its own option. Moodle's option values only tell options apart.
+- The empty first entry is recognised by its place and its value (empty or `0`), in any language. Hidden and disabled options are left out. Two options with the same text or the same value in one list stop the question: Moodle grades the exact option.
+- A list outside the passage, a list that is not in Moodle's blank markup, or a passage that already contains `[B1]`-style labels stops the question.
+- Blanks the user already chose are sent as `filled` and stay as they are. If every blank is chosen, nothing is sent.
+- The reply must be `{"blanks":[{"blankId":"B1","optionId":"O2"}, …]}` with one option from the blank's own list for every empty blank, and nothing else. The same option may fill several blanks when their lists offer it. The whole reply and the page are checked before the first change.
+- Any `input` or `change` event on a list of the question while FloatAI waits stops the reply from being applied, even if the user changes the list back. A changed passage, a replaced list, or a removed option stops it too.
+- Each list gets `input` and `change` events. FloatAI reads every list back. If the page changes or replaces a list during this, FloatAI stops, reports how many blanks it filled, and does not undo them.
 
 ## Calculated questions on the stand
 
@@ -81,7 +92,7 @@ Calculated, simple calculated and calculated multichoice each have two questions
 | Deferred feedback | Fills the answer only. Saving happens when the user moves to another page. | Stand |
 | Certainty-based marking | The certainty radios are ignored. The student chooses the certainty. | DOM test |
 | Immediate feedback, interactive, adaptive | Check and Try again are never pressed. Not run on the stand. | Code path only |
-| Review page, locked question | Refused as read-only. | DOM tests |
+| Review page, locked question | Refused as read-only. | Stand (missing words on the review page after Finish attempt), DOM tests |
 | Quiz navigation, the flag, other questions | Never read or sent. | DOM, fixture and stand tests |
 
 ## Updating this file
