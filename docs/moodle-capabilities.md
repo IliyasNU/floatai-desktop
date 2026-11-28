@@ -6,7 +6,7 @@ This file records what FloatAI does for each Moodle quiz question type, and the 
 
 | Item | Value |
 | --- | --- |
-| FloatAI | 0.4.0 |
+| FloatAI | 0.4.1 |
 | Moodle | 4.5.16+ (Build: 20261124), branch 405, source commit `b6b90b5d19ece6023872a652a457d110ae032f6c` |
 | Theme | Boost (default) |
 | Behaviour | Deferred feedback |
@@ -111,3 +111,8 @@ Native visible MathML has a bounded structure reader (2,000 nodes, depth 64), gu
 ## Release 0.4.0 validation
 
 On 2026-11-28, `npm run check` passed (types, lint, 373 unit/DOM tests and production build). The final full Playwright run passed **83/83** tests with no skips, including **30/30** on the real local Moodle stand. It uses a mock API provider; this proves extraction, routing, browser interactions and native persistence, not model answer accuracy. The reusable stand has 46 slots on 21 pages. Its native MathML question has a separate bank category so it cannot change the random matching benchmark. Phase 7 remains deferred to 1.0.0.
+
+
+## Release 0.4.1 instruction update
+
+Ordinary reasoning questions may use general knowledge even when they mention a policy. Missing context is required only when an unknown local rule materially changes the choice. No web search was added. `npm run check` passed with 373 unit/DOM tests; the widget browser baseline above remains 0.4.0. No live-model accuracy claim is made for this prompt update.

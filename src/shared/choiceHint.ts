@@ -3,7 +3,8 @@ import { GAP_SPEC_HEADER, MATCH_SPEC_HEADER, QUESTION_CHOICES_HEADER, SELECT_SPE
 export { QUESTION_CHOICES_HEADER, questionChoiceLine } from './answerReply';
 
 const NO_ANSWER =
-  'Если ответ зависит от правил или определений курса, которых нет ни в вопросе, ни в контексте курса, не угадывай: ';
+  'Если для выбора существенно неизвестное локальное правило, которого нет ни в условии, ни в контексте курса, ' +
+  'и общих знаний недостаточно, не угадывай: ';
 
 export const CHOICE_HINT_INSTRUCTION =
   'Определи правильный вариант ответа на вопрос во фрагменте. ' +

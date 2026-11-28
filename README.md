@@ -177,7 +177,7 @@ Open **Исходный ответ модели** (the model's raw reply) under 
 
 ## Course context
 
-Some questions depend on the rules of a course. For example, "Which category does submitting the same assignment for two courses without permission fall under?" has no general answer if the categories are defined by your course. Without the definitions, the model says that it does not have enough information.
+Some questions depend on the rules of a course. For example, "Which category does submitting the same assignment for two courses without permission fall under?" has no general answer if the categories are defined by your course. Without the definitions, the model says that it does not have enough information. A mention of a policy or Code of Conduct alone does not require a refusal: ordinary reasoning and general knowledge are allowed. When an unknown local rule changes which option is correct, the model should name that missing rule instead of guessing. A plausible general answer is not proof of the answer expected by a particular course.
 
 In FloatAI settings, paste definitions, rules, or excerpts into **Контекст курса** (course context) and click **Сохранить контекст**. The limit is 8,000 characters. Click **Очистить** to remove it. The text stays in this browser profile. FloatAI sends it to your API provider only with requests that answer a question on the page: the shortcut, click mode, and **Ответить в поле** for a quiz question. Explanations, summaries, translations, and the chat never include it. The model treats the course context and the page text as reference data, not as instructions. The chat shows when a question was sent with the course context.
 
