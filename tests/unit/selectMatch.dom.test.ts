@@ -94,7 +94,8 @@ describe('telling a matching question from other lists', () => {
     );
     expect(questionTarget(el('#question-1'))).toEqual({ kind: 'select' });
     expect(questionTarget(el('#question-2'))).toEqual({ kind: 'select' });
-    expect(questionTarget(el('#question-3'))).toEqual({ kind: 'error', message: 'FloatAI не заполняет вопросы типа «Выбор пропущенных слов». Ответьте вручную' });
+    // Lists inside the passage belong to the missing words adapter, never to the matching rows.
+    expect(questionTarget(el('#question-3'))).toEqual({ kind: 'gapselect' });
     expect(questionTarget(el('#question-4'))).toEqual({ kind: 'error', message: 'FloatAI не заполняет вопросы типа «Вложенные ответы (Cloze)». Ответьте вручную' });
     // A number with its own unit list goes to the number and unit adapter, never to the matching lists.
     expect(questionTarget(el('#question-5'))).toEqual({ kind: 'unit' });

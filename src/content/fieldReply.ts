@@ -185,6 +185,8 @@ export type QuestionTarget =
   | { kind: 'select' }
   /** A number box with a separate unit control: see numberUnit.ts. */
   | { kind: 'unit' }
+  /** Blanks with drop-down lists in the passage of a "Select missing words" question: see gapSelect.ts. */
+  | { kind: 'gapselect' }
   | { kind: 'error'; message: string };
 
 /**
@@ -202,6 +204,7 @@ export function questionTarget(question: Element): QuestionTarget {
   if (readOnlyQuestion(question)) return { kind: 'error', message: 'Вопрос открыт только для просмотра' };
   if (type.route === 'ddwtos') return { kind: 'match' };
   if (type.route === 'select') return { kind: 'select' };
+  if (type.route === 'gapselect') return { kind: 'gapselect' };
   // A numerical or calculated question with a separate unit never falls back to the box alone.
   if (type.route === 'number' && question.querySelector(UNIT_CONTROLS)) return { kind: 'unit' };
   if (type.route !== 'generic' && type.route !== 'number') return { kind: 'unsupported' };

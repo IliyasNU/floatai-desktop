@@ -72,8 +72,9 @@ export type FieldReplyKind = true | 'mixed';
  * `multiple`: checkboxes of one Moodle question. `match`: places and items of one Moodle drag-and-drop question.
  * `select`: rows and drop-down lists of one Moodle matching question.
  * `unit`: the number box and the separate unit list or unit radios of one Moodle numerical or calculated question.
+ * `gapselect`: the blanks with drop-down lists in the passage of one Moodle "Select missing words" question.
  */
-export type ChoiceHintKind = true | 'question' | 'multiple' | 'match' | 'select' | 'unit';
+export type ChoiceHintKind = true | 'question' | 'multiple' | 'match' | 'select' | 'unit' | 'gapselect';
 /** Set when the box needs the exact answer to a question (for example in Moodle). `number` is for a numeric box. */
 export type FieldAnswerKind = 'text' | 'number';
 export type TurnStatus = 'pending' | 'done' | 'error' | 'aborted' | 'interrupted';

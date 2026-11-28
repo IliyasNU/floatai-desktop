@@ -304,41 +304,131 @@ export function quoteSelectSpec(quote: string): SelectSpec | null {
 
 const sample = (value: unknown): string => String(value).slice(0, 20);
 
+/** How the replies of the list adapters name their targets: rows of a matching question or blanks of a passage. */
+interface PairWords {
+  /** The JSON key of the list, for example `selections`. */
+  list: string;
+  /** The key of the target ID in each entry, for example `rowId`. */
+  key: string;
+  /** «строки R9 нет», «варианта O3 нет в списке строки R1». */
+  of: string;
+  /** «строка R3 уже заполнена». */
+  one: string;
+  filled: string;
+  twice: string;
+  /** «не заполнены строки R1, R2». */
+  many: string;
+}
+
+type PairTarget = { id: string; options: string[]; filled?: string };
+
 /**
- * A reply to SELECT_MATCH_INSTRUCTION: `{"selections":[{"rowId":"R1","optionId":"O2"}, …]}`, one entry for every row that
- * is still empty. Checks the whole reply before anything on the page changes: the schema, known rows, options that the
- * row's own list offers, no repeated or extra rows, no rows the user already filled, and no missing rows.
- * One option may serve several rows.
+ * One option for every empty target: `{"<list>":[{"<key>":"R1","optionId":"O2"}, …]}`. Checks the whole reply before
+ * anything on the page changes: the schema, known targets, options that the target's own list offers, no repeated or
+ * extra targets, no targets the user already filled, and no missing targets. One option may serve several targets.
  */
-export function parseSelectMatch(raw: string, spec: SelectSpec): Parsed<Selection[]> {
+function parsePairs(raw: string, targets: PairTarget[], words: PairWords): Parsed<{ target: string; option: string }[]> {
   const reply = readReplyObject(raw);
   if (!reply) return fail('bad_format', 'ответ не является JSON-объектом');
-  if (!('selections' in reply)) return fail('bad_format', 'в JSON нет поля selections');
-  const { selections } = reply;
-  if (selections === null) return fail('no_answer', undefined, reasonOf(reply));
-  if (!Array.isArray(selections)) return fail('bad_format', 'selections должен быть массивом');
-  const empty = spec.rows.filter((row) => !row.filled).map(({ id }) => id);
-  if (!selections.length && reasonOf(reply)) return fail('no_answer', undefined, reasonOf(reply));
-  const rows = new Map(spec.rows.map((row) => [row.id, row]));
-  const result: Selection[] = [];
-  for (const entry of selections as unknown[]) {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return fail('bad_format', 'элемент selections не объект');
+  if (!(words.list in reply)) return fail('bad_format', `в JSON нет поля ${words.list}`);
+  const entries = reply[words.list];
+  if (entries === null) return fail('no_answer', undefined, reasonOf(reply));
+  if (!Array.isArray(entries)) return fail('bad_format', `${words.list} должен быть массивом`);
+  const empty = targets.filter((target) => !target.filled).map(({ id }) => id);
+  if (!entries.length && reasonOf(reply)) return fail('no_answer', undefined, reasonOf(reply));
+  const byId = new Map(targets.map((target) => [target.id, target]));
+  const result: { target: string; option: string }[] = [];
+  for (const entry of entries as unknown[]) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return fail('bad_format', `элемент ${words.list} не объект`);
     const keys = Object.keys(entry);
-    const { rowId, optionId } = entry as Record<string, unknown>;
-    if (!isString(rowId) || !isString(optionId) || keys.length !== 2) {
-      return fail('bad_format', 'каждый элемент должен содержать только rowId и optionId');
+    const id = (entry as Record<string, unknown>)[words.key];
+    const { optionId } = entry as Record<string, unknown>;
+    if (!isString(id) || !isString(optionId) || keys.length !== 2) {
+      return fail('bad_format', `каждый элемент должен содержать только ${words.key} и optionId`);
     }
-    const row = rows.get(rowId);
-    if (!row) return fail('invalid_option', `строки ${sample(rowId)} нет в вопросе`);
-    if (row.filled) return fail('invalid_option', `строка ${rowId} уже заполнена`);
-    if (result.some((selection) => selection.row === rowId)) return fail('invalid_option', `строка ${rowId} указана дважды`);
-    if (!row.options.includes(optionId)) return fail('invalid_option', `варианта ${sample(optionId)} нет в списке строки ${rowId}`);
-    result.push({ row: rowId, option: optionId });
+    const target = byId.get(id);
+    if (!target) return fail('invalid_option', `${words.of} ${sample(id)} нет в вопросе`);
+    if (target.filled) return fail('invalid_option', `${words.one} ${id} ${words.filled}`);
+    if (result.some((pair) => pair.target === id)) return fail('invalid_option', `${words.one} ${id} ${words.twice}`);
+    if (!target.options.includes(optionId)) return fail('invalid_option', `варианта ${sample(optionId)} нет в списке ${words.of} ${id}`);
+    result.push({ target: id, option: optionId });
   }
-  const missing = empty.filter((id) => !result.some((selection) => selection.row === id));
-  if (missing.length) return fail('invalid_option', `не заполнены строки ${missing.join(', ')}`);
-  const order = spec.rows.map(({ id }) => id);
-  return { ok: true, value: result.sort((a, b) => order.indexOf(a.row) - order.indexOf(b.row)) };
+  const missing = empty.filter((id) => !result.some((pair) => pair.target === id));
+  if (missing.length) return fail('invalid_option', `не заполнены ${words.many} ${missing.join(', ')}`);
+  const order = targets.map(({ id }) => id);
+  return { ok: true, value: result.sort((a, b) => order.indexOf(a.target) - order.indexOf(b.target)) };
+}
+
+const ROW_WORDS: PairWords = {
+  list: 'selections', key: 'rowId', of: 'строки', one: 'строка', filled: 'уже заполнена', twice: 'указана дважды', many: 'строки',
+};
+
+/**
+ * A reply to SELECT_MATCH_INSTRUCTION: `{"selections":[{"rowId":"R1","optionId":"O2"}, …]}`, one entry for every row that
+ * is still empty. See `parsePairs` for the checks.
+ */
+export function parseSelectMatch(raw: string, spec: SelectSpec): Parsed<Selection[]> {
+  const parsed = parsePairs(raw, spec.rows, ROW_WORDS);
+  return parsed.ok ? { ok: true, value: parsed.value.map(({ target, option }) => ({ row: target, option })) } : parsed;
+}
+
+// ——— missing words with drop-down lists ———
+
+/** The heading before the JSON description of the blanks of a "Select missing words" question. */
+export const GAP_SPEC_HEADER = 'Пропуски и варианты (JSON):';
+
+export interface GapSpecBlank {
+  /** B1, B2, … as marked in the passage. */
+  id: string;
+  /** IDs of the options this blank's list offers, in the order the list shows them. */
+  options: string[];
+  /** The option the user already chose. The blank stays as it is. */
+  filled?: string;
+}
+
+export interface GapSpec {
+  blanks: GapSpecBlank[];
+  options: SelectSpecOption[];
+}
+
+export type GapAnswer = { blank: string; option: string };
+
+const BLANK_ID = /^B\d{1,3}$/;
+
+/** The description of the blanks of a "Select missing words" question inside a quote built by FloatAI, or null. */
+export function quoteGapSpec(quote: string): GapSpec | null {
+  const lines = quote.split('\n');
+  const start = lines.lastIndexOf(GAP_SPEC_HEADER);
+  if (start < 0) return null;
+  try {
+    const value = JSON.parse(lines[start + 1] ?? '') as Partial<GapSpec> | null;
+    if (!value || !Array.isArray(value.blanks) || !Array.isArray(value.options) || !value.blanks.length || !value.options.length) return null;
+    const options = value.options.filter((option): option is SelectSpecOption =>
+      !!option && isString(option.id) && OPTION_ID.test(option.id) && isString(option.text));
+    const known = new Set(options.map(({ id }) => id));
+    if (options.length !== value.options.length || known.size !== options.length) return null;
+    const blanks = value.blanks.filter((blank): blank is GapSpecBlank =>
+      !!blank && isString(blank.id) && BLANK_ID.test(blank.id) && Array.isArray(blank.options) && blank.options.length > 0 &&
+      blank.options.every((id) => isString(id) && known.has(id)) && new Set(blank.options).size === blank.options.length &&
+      (blank.filled === undefined || (isString(blank.filled) && blank.options.includes(blank.filled))));
+    if (blanks.length !== value.blanks.length || new Set(blanks.map(({ id }) => id)).size !== blanks.length) return null;
+    return { blanks, options };
+  } catch {
+    return null;
+  }
+}
+
+const BLANK_WORDS: PairWords = {
+  list: 'blanks', key: 'blankId', of: 'пропуска', one: 'пропуск', filled: 'уже заполнен', twice: 'указан дважды', many: 'пропуски',
+};
+
+/**
+ * A reply to GAP_SELECT_INSTRUCTION: `{"blanks":[{"blankId":"B1","optionId":"O2"}, …]}`, one entry for every empty blank,
+ * each with an option from that blank's own list. See `parsePairs` for the checks.
+ */
+export function parseGapSelect(raw: string, spec: GapSpec): Parsed<GapAnswer[]> {
+  const parsed = parsePairs(raw, spec.blanks, BLANK_WORDS);
+  return parsed.ok ? { ok: true, value: parsed.value.map(({ target, option }) => ({ blank: target, option })) } : parsed;
 }
 
 // ——— a number with a separate unit control ———
@@ -430,6 +520,7 @@ export type QuestionReply =
   | { kind: 'text'; text: string }
   | { kind: 'match'; matches: (Match & { label: string })[] }
   | { kind: 'select'; selections: (Selection & { rowText: string; label: string })[] }
+  | { kind: 'gapselect'; answers: (GapAnswer & { label: string })[] }
   | { kind: 'unit'; number: string; unit: string; label: string; unitPosition: UnitSpec['unitPosition'] };
 
 /** Whether the quote asked the model to answer a question on the page (and not to explain or translate a passage). */
@@ -468,6 +559,14 @@ export function readQuestionReply(turn: Turn): Parsed<QuestionReply> | null {
     if (!parsed.ok) return parsed;
     const labels = new Map(spec.items.map((item) => [item.id, item.text]));
     return { ok: true, value: { kind: 'match', matches: parsed.value.map((match) => ({ ...match, label: labels.get(match.item) ?? '' })) } };
+  }
+  if (quote.choiceHint === 'gapselect') {
+    const spec = quoteGapSpec(quote.text);
+    if (!spec) return fail('invalid_option', 'в вопросе не найдено описание пропусков и вариантов');
+    const parsed = parseGapSelect(raw, spec);
+    if (!parsed.ok) return parsed;
+    const labels = new Map(spec.options.map((option) => [option.id, option.text]));
+    return { ok: true, value: { kind: 'gapselect', answers: parsed.value.map((answer) => ({ ...answer, label: labels.get(answer.option) ?? '' })) } };
   }
   if (quote.choiceHint === 'select') {
     const spec = quoteSelectSpec(quote.text);

@@ -17,6 +17,8 @@ export type QuestionRoute =
   | { route: 'ddwtos' }
   /** Matching: one drop-down list in each row. */
   | { route: 'select' }
+  /** "Select missing words": drop-down lists in place of blanks in the passage (gapSelect.ts). */
+  | { route: 'gapselect' }
   /** A known type that FloatAI does not fill yet. */
   | { route: 'unsupported'; name: string }
   /** A text without an answer. */
@@ -40,7 +42,7 @@ export const MOODLE_TYPES: Readonly<Record<string, QuestionRoute>> = {
   ddwtos: { route: 'ddwtos' },
   match: select,
   randomsamatch: select,
-  gapselect: unsupported('Выбор пропущенных слов'),
+  gapselect: { route: 'gapselect' },
   multianswer: unsupported('Вложенные ответы (Cloze)'),
   ddimageortext: unsupported('Перетаскивание на изображение'),
   ddmarker: unsupported('Перетаскивание маркеров'),

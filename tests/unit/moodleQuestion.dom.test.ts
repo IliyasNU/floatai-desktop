@@ -137,7 +137,7 @@ describe('question types', () => {
     expect(questionTarget(el('#q3'))).toEqual({ kind: 'error', message: 'FloatAI не знает этот тип вопроса Moodle. Ответьте вручную' });
   });
 
-  it('names composite and other types it does not fill, and a description as no question', () => {
+  it('names composite and other types it does not fill, a description as no question, and routes missing words to their adapter', () => {
     render(
       question('q1', '<input type="text" id="a1">', 'The capital of France is ___.', 'multianswer'),
       question('q2', '<select><option value="">&nbsp;</option><option value="1">100</option></select>', 'Water boils at ___ degrees.', 'gapselect'),
@@ -145,7 +145,8 @@ describe('question types', () => {
       question('q4', '', 'Read this passage first.', 'description'),
     );
     expect(questionTarget(el('#q1'))).toEqual({ kind: 'error', message: refused('Вложенные ответы (Cloze)') });
-    expect(questionTarget(el('#q2'))).toEqual({ kind: 'error', message: refused('Выбор пропущенных слов') });
+    // "Select missing words" has its own adapter (gapSelect.ts), which checks the passage and its lists.
+    expect(questionTarget(el('#q2'))).toEqual({ kind: 'gapselect' });
     expect(questionTarget(el('#q3'))).toEqual({ kind: 'error', message: refused('Упорядочивание') });
     expect(questionTarget(el('#q4'))).toEqual({ kind: 'error', message: 'Это описание, а не вопрос: отвечать на него не нужно' });
   });

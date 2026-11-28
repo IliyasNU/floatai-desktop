@@ -38,7 +38,7 @@ function QuoteCard({ turn }: { turn: Turn }) {
       <div className="fa-quote__meta">
         <span className="fa-chip">
           {q.choiceHint === 'match' ? 'Перетаскивание' : q.choiceHint === 'select' ? 'Сопоставление'
-            : q.choiceHint === 'unit' ? 'Число и единица' : q.choiceHint ? 'Подсказка'
+            : q.choiceHint === 'unit' ? 'Число и единица' : q.choiceHint === 'gapselect' ? 'Пропущенные слова' : q.choiceHint ? 'Подсказка'
             : q.fieldAnswer ? 'Ответ для поля'
             : q.fieldReply ? 'Черновик для поля' : templateLabel(q.template, q.translateLang)}
         </span>
@@ -127,6 +127,8 @@ function replyLines(reply: QuestionReply): string {
       return reply.selections.map(({ rowText, label }) => `${rowText} → ${label}`).join('\n');
     case 'unit':
       return numberWithUnit(reply.number, reply.label, reply.unitPosition);
+    case 'gapselect':
+      return reply.answers.map(({ blank, label }) => `[${blank}] → ${label}`).join('\n');
   }
 }
 
@@ -151,6 +153,7 @@ function QuestionAnswerView({ turn, busy, retry }: { turn: Turn; busy: boolean; 
       {reply.value.kind === 'match' && <p className="fa-muted">Место → элемент. Метки мест показаны в тексте вопроса выше.</p>}
       {reply.value.kind === 'select' && <p className="fa-muted">Строка → выбранный вариант.</p>}
       {reply.value.kind === 'unit' && <p className="fa-muted">Число и единица измерения.</p>}
+      {reply.value.kind === 'gapselect' && <p className="fa-muted">Пропуск → выбранный вариант. Метки пропусков показаны в тексте вопроса выше.</p>}
       <p className="fa-plain fa-selectable">{text}</p>
       <RawReply text={raw} />
       <div className="fa-answer__foot">

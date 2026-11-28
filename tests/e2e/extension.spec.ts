@@ -2013,3 +2013,139 @@ test('a Moodle matching question gets one request for all its lists in both mode
     await page.close();
   }
 });
+
+// ——— Moodle "Select missing words" ———
+
+type GapOption = [value: string, label: string];
+
+/**
+ * A Moodle 4.5 "Select missing words" question (question/type/gapselect/renderer.php) added to the quiz of
+ * `openMoodleQuiz`. `{N}` in the passage is blank N; option values are shuffled choice keys.
+ */
+async function addGapQuestion(page: Page, id: string, passage: string, blanks: Array<{ group: number; options: GapOption[] }>, type = 'gapselect'): Promise<void> {
+  await page.evaluate(({ id, passage, blanks, type }) => {
+    const html = passage.replace(/\{(\d+)\}/g, (_, n: string) => {
+      const { group, options } = blanks[Number(n) - 1]!;
+      return `<span class="control group${group}"><label class="sr-only" for="${id}_p${n}">Blank ${n} Question 9</label>` +
+        `<select id="${id}_p${n}" class="custom-select place${n}" name="${id}:1_p${n}"><option value="">&nbsp;</option>` +
+        `${options.map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}</select> </span>`;
+    });
+    document.querySelector('#responseform .submitbtns')!.insertAdjacentHTML('beforebegin', `
+      <div class="que ${type} deferredfeedback notyetanswered" id="question-${id}">
+        <div class="info"><h3 class="no">Question <span class="qno">9</span></h3><div class="state">Not yet answered</div></div>
+        <div class="content"><div class="formulation"><div class="qtext" id="${id}_text">${html}</div></div></div>
+      </div>`);
+  }, { id, passage, blanks, type });
+}
+
+const gapValues = (page: Page, question: string): Promise<string[]> =>
+  page.locator(`#question-${question} select`).evaluateAll((lists) => lists.map((list) => (list as HTMLSelectElement).value));
+
+const SCIENCE_PASSAGE = '<p>Water boils at {1} degrees Celsius at sea level, and it freezes at {2} degrees.</p>' +
+  '<table><tbody><tr><th>Planet</th><th>Moons</th></tr><tr><td>Mars</td><td>{3}</td></tr><tr><td>Earth</td><td>{4}</td></tr></tbody></table>' +
+  '<p>The Red Planet is {5}.</p>';
+const TEMPERATURE_CHOICES: GapOption[] = [['3', '50'], ['1', '100'], ['2', '0']];
+const MOON_CHOICES: GapOption[] = [['2', '1'], ['1', '2'], ['3', '0']];
+const SCIENCE_BLANKS = [
+  { group: 1, options: TEMPERATURE_CHOICES }, { group: 1, options: TEMPERATURE_CHOICES },
+  { group: 2, options: MOON_CHOICES }, { group: 2, options: MOON_CHOICES },
+  { group: 3, options: [['2', 'Venus'], ['1', 'Mars']] as GapOption[] },
+];
+// O1 50, O2 100, O3 0 (two groups), O4 1, O5 2, O6 Venus, O7 Mars.
+const SCIENCE_ANSWER = '{"blanks":[{"blankId":"B1","optionId":"O2"},{"blankId":"B3","optionId":"O5"},{"blankId":"B4","optionId":"O4"},{"blankId":"B5","optionId":"O7"}]}';
+
+test('a Moodle missing words question gets one request for all its blanks in both modes, keeps the user’s blank and never submits', async () => {
+  const page = await context.newPage();
+  const previousAnswer = provider.answer;
+  const previousDelay = provider.delayMs;
+  try {
+    await openMoodleQuiz(page);
+    await addGapQuestion(page, 'science', SCIENCE_PASSAGE, SCIENCE_BLANKS);
+    await addGapQuestion(page, 'capitals', '<p>The capital of Italy is {1}, and the capital of Spain is {2}.</p>', [
+      { group: 1, options: [['2', 'Madrid'], ['3', 'Lisbon'], ['1', 'Rome']] }, { group: 1, options: [['2', 'Madrid'], ['3', 'Lisbon'], ['1', 'Rome']] },
+    ]);
+    await addGapQuestion(page, 'cloze', '<p>The capital of France is {1}.</p>', [{ group: 1, options: [['1', 'Paris'], ['2', 'Rome']] }], 'multianswer');
+    // The student has answered the second blank already: 0 degrees.
+    await page.locator('#science_p2').selectOption('2');
+    const before = chatRequests().length;
+
+    // A reply that is not the JSON asked for, and one that puts Mars into a temperature blank, change nothing.
+    provider.answer = 'B1 is 100 and B5 is Mars.';
+    await selectWords(page, '#science_text p', 'Water boils');
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => actionTitle(page.url())).toContain('Ответ модели не в нужном формате');
+    provider.answer = SCIENCE_ANSWER.replace('"B1","optionId":"O2"', '"B1","optionId":"O7"');
+    await selectWords(page, '#science_text p', 'Water boils');
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => actionTitle(page.url())).toContain('Модель указала несуществующий вариант');
+    expect(await gapValues(page, 'science')).toEqual(['', '2', '', '', '']);
+    expect(chatRequests()).toHaveLength(before + 2);
+
+    // Selection mode: a few words of the passage fill every empty blank with one request.
+    provider.answer = SCIENCE_ANSWER;
+    await selectWords(page, '#science_text p', 'Water boils');
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => actionTitle(page.url())).toContain('Пропуски заполнены на странице');
+    expect(chatRequests()).toHaveLength(before + 3);
+    expect(await gapValues(page, 'science')).toEqual(['1', '2', '1', '2', '1']);
+    expect(await gapValues(page, 'capitals')).toEqual(['', '']);
+    const events = (await page.locator('#responseform').getAttribute('data-events')) ?? '';
+    expect(events).toContain(['p1', 'p3', 'p4', 'p5'].map((n) => `input:science_${n} change:science_${n}`).join(' '));
+    expect(await page.locator('#responseform').getAttribute('data-submitted')).toBeNull();
+
+    const content = userContent(provider.requests.indexOf(chatRequests().at(-1)!));
+    expect(quotedText(content)).toBe('Water boils at [B1] degrees Celsius at sea level, and it freezes at [B2] degrees.\n' +
+      'Planet | Moons\nMars | [B3]\nEarth | [B4]\nThe Red Planet is [B5].\n\nПропуски и варианты (JSON):\n' + JSON.stringify({
+      blanks: [
+        { id: 'B1', options: ['O1', 'O2', 'O3'] }, { id: 'B2', options: ['O1', 'O2', 'O3'], filled: 'O3' },
+        { id: 'B3', options: ['O4', 'O5', 'O3'] }, { id: 'B4', options: ['O4', 'O5', 'O3'] }, { id: 'B5', options: ['O6', 'O7'] },
+      ],
+      options: [
+        { id: 'O1', text: '50' }, { id: 'O2', text: '100' }, { id: 'O3', text: '0' }, { id: 'O4', text: '1' },
+        { id: 'O5', text: '2' }, { id: 'O6', text: 'Venus' }, { id: 'O7', text: 'Mars' },
+      ],
+    }));
+    expect(JSON.stringify(content)).not.toMatch(/Blank 1|Not yet answered|Question 9|ATTEMPT-4242|Finish attempt|Italy|France|science_p/);
+
+    // Click mode: a click on a list stays the student's, and a choice made while the model works wins even if undone.
+    await saveAnswerTrigger('click');
+    await page.bringToFront();
+    await page.waitForTimeout(500);
+    await resetActionTitle(page.url());
+    await page.locator('#capitals_p1').click();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(CLICK_SETTLE_WAIT);
+    expect(chatRequests()).toHaveLength(before + 3);
+    expect(await actionTitle(page.url())).toBe('FloatAI');
+
+    provider.answer = '{"blanks":[{"blankId":"B1","optionId":"O3"},{"blankId":"B2","optionId":"O1"}]}';
+    provider.delayMs = 1500;
+    await page.locator('#capitals_text p').click({ position: { x: 4, y: 6 } });
+    await expect.poll(() => chatRequests().length).toBe(before + 4);
+    await page.locator('#capitals_p2').selectOption('3');
+    await page.locator('#capitals_p2').selectOption('');
+    await expect.poll(() => actionTitle(page.url()), { timeout: 8000 }).toContain('Ответ изменён вручную');
+    expect(await gapValues(page, 'capitals')).toEqual(['', '']);
+
+    provider.delayMs = 0;
+    await page.locator('#capitals_text p').click({ position: { x: 4, y: 6 } });
+    await expect.poll(() => actionTitle(page.url())).toContain('Пропуски заполнены на странице');
+    expect(chatRequests()).toHaveLength(before + 5);
+    // O1 Madrid, O2 Lisbon, O3 Rome.
+    expect(await gapValues(page, 'capitals')).toEqual(['1', '2']);
+
+    // A Cloze question with a list looks similar, but it is another type: named, nothing sent, nothing changed.
+    await page.locator('#cloze_text p').click({ position: { x: 4, y: 6 } });
+    await expect.poll(() => actionTitle(page.url())).toContain('FloatAI не заполняет вопросы типа «Вложенные ответы (Cloze)»');
+    expect(chatRequests()).toHaveLength(before + 5);
+    expect(await gapValues(page, 'cloze')).toEqual(['']);
+    expect(await gapValues(page, 'science')).toEqual(['1', '2', '1', '2', '1']);
+    expect(await page.locator('#responseform').getAttribute('data-submitted')).toBeNull();
+    await expect(pageOverlays(page)).toHaveCount(0);
+  } finally {
+    provider.answer = previousAnswer;
+    provider.delayMs = previousDelay;
+    await saveAnswerTrigger('selection');
+    await page.close();
+  }
+});

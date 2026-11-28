@@ -89,6 +89,7 @@ function collectVisibleParts(
   probe: VisibilityProbe,
   includeImages = false,
   marker?: ElementMarker,
+  tableRows = false,
 ): { parts: VisiblePart[]; hiddenExcluded: boolean } {
   const root = range.commonAncestorContainer;
   const rootEl = root.nodeType === Node.ELEMENT_NODE ? (root as Element) : root.parentElement;
@@ -113,6 +114,12 @@ function collectVisibleParts(
 
   const parts: VisiblePart[] = [];
   let lastBlock: Element | null = null;
+  // With `tableRows`, cells of one table row stay on one line, so a row reads as "Mars | 2" instead of one cell per line.
+  const separator = (previous: Element, next: Element): VisiblePart => {
+    const a = previous.closest('td, th');
+    const b = next.closest('td, th');
+    return tableRows && a && b && a !== b && a.parentElement === b.parentElement ? { literal: ' | ' } : '\n';
+  };
   const doc = rootEl.ownerDocument;
   const walker = doc.createTreeWalker(rootEl, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
@@ -124,7 +131,7 @@ function collectVisibleParts(
         if (literal !== null && literal !== undefined) {
           if (literal) {
             const block = nearestBlock(el);
-            if (lastBlock && block !== lastBlock) parts.push('\n');
+            if (lastBlock && block !== lastBlock) parts.push(separator(lastBlock, block));
             lastBlock = block;
             parts.push({ literal });
           }
@@ -152,7 +159,7 @@ function collectVisibleParts(
         return;
       }
       const block = nearestBlock(parent);
-      if (lastBlock && block !== lastBlock) parts.push('\n');
+      if (lastBlock && block !== lastBlock) parts.push(separator(lastBlock, block));
       lastBlock = block;
       parts.push({ node: t, start, end });
     } else if (includeImages && node instanceof HTMLImageElement && imageCount <= MAX_SELECTION_IMAGES) {
@@ -160,7 +167,7 @@ function collectVisibleParts(
       if (node.closest('[hidden], [inert], [aria-hidden="true"]') || getComputedStyle(node).visibility !== 'visible' ||
         width <= 0 || height <= 0) return;
       const block = nearestBlock(node);
-      if (lastBlock && block !== lastBlock) parts.push('\n');
+      if (lastBlock && block !== lastBlock) parts.push(separator(lastBlock, block));
       lastBlock = block;
       parts.push({ element: node, source: node.currentSrc || node.src });
       imageCount++;
@@ -193,15 +200,17 @@ export function extractVisibleText(
 
 /**
  * `firstImage` continues image numbering when several parts of a page go into one request.
- * `marker` replaces chosen elements with text, for example a blank of a question with its label.
+ * `marker` replaces chosen elements with text, for example a blank of a question with its label. `tableRows` keeps the
+ * cells of one table row on one line, separated by " | ".
  */
 export function extractSelectedContent(
   range: Range,
   isOwnOrEditable: (el: Element) => boolean,
   firstImage = 1,
   marker?: ElementMarker,
+  tableRows = false,
 ): ExtractResult & { images: SelectedImage[] } {
-  const { parts, hiddenExcluded } = collectVisibleParts(range, isOwnOrEditable, domProbe(), true, marker);
+  const { parts, hiddenExcluded } = collectVisibleParts(range, isOwnOrEditable, domProbe(), true, marker, tableRows);
   const images: SelectedImage[] = [];
   const text = parts.map((part) => {
     if (typeof part === 'string' || !('element' in part)) return textOfPart(part);
