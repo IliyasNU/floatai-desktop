@@ -113,12 +113,28 @@ export interface Turn {
   finishedAt?: number;
 }
 
+/**
+ * The request context a branch started with: what the worker sent besides the quote. Follow-ups and retries of later
+ * turns use it, so a later change in settings does not rewrite the context of earlier requests. Bounded by the settings
+ * limits (SYSTEM_PROMPT_MAX, COURSE_CONTEXT_MAX). Holds no key and never reaches the page.
+ * - `reading`: explain, summarize, translate, analyze, custom, and chat without a quote: the user's system instruction.
+ * - `question`: a question on the page: the answer policy and the course context sent with it.
+ */
+export type BranchContext =
+  | { v: 1; mode: 'reading'; systemPrompt: string }
+  | { v: 1; mode: 'question'; policy: 'best_effort' | 'strict'; courseContext: string };
+
 /** Ветка: новая цитата (ручная или авто) или вопрос без цитаты, плюс уточнения к ней. */
 export interface Branch {
   branchId: string;
   source: 'manual' | 'auto' | 'chat';
   turns: Turn[];
+  /** Missing in branches saved by earlier versions: see `branchContext` in contextBuilder.ts. */
+  context?: BranchContext;
 }
+
+/** A branch as the page sees it: without its request context. */
+export type BranchView = Omit<Branch, 'context'>;
 
 /** Журнал активного запроса: пишется до сетевой отправки. */
 export interface ActiveRequest {
@@ -164,7 +180,7 @@ export interface ApiView {
 
 export interface DialogView {
   dialogId: string;
-  branches: Branch[];
+  branches: BranchView[];
   busy: boolean;
   busyTurnId: string | null;
   processed: string[];

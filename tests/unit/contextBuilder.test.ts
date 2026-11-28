@@ -174,3 +174,28 @@ it('switches the question system policy without changing JSON instructions or re
   expect(buildQuoteRequest({ ...settings, answerPolicy: 'best_effort' }, turn, 'abcd'))
     .toEqual(buildQuoteRequest({ ...settings, answerPolicy: 'strict' }, turn, 'abcd'));
 });
+
+describe('follow-up budget with a course context', () => {
+  const quote = {
+    text: 'Q?\n\nВарианты ответа:\nВариант 1: A\nВариант 2: B', length: 10, hash: 'h', hiddenExcluded: false,
+    template: 'custom' as const, translateLang: 'русский', customInstruction: '', choiceHint: 'question' as const,
+  };
+  const branch = {
+    branchId: 'b', source: 'manual' as const,
+    turns: [
+      { turnId: 't0', kind: 'manual' as const, quote, status: 'done' as const, answer: 'x'.repeat(400), startedAt: 1 },
+      { turnId: 't1', kind: 'followup' as const, question: 'Почему?', status: 'pending' as const, startedAt: 2 },
+    ],
+  };
+  const ctx = { v: 1 as const, mode: 'question' as const, policy: 'strict' as const, courseContext: 'D'.repeat(600) };
+
+  it('counts the course context and keeps it when the first answer has to go', () => {
+    const roomy = buildFollowupMessages(ctx, branch, 't1', 5000);
+    expect(roomy.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user']);
+    const used = contextLength(roomy);
+    expect(used).toBeGreaterThan(1000);
+    const tight = buildFollowupMessages(ctx, branch, 't1', used - 1);
+    expect(tight.map((m) => m.role)).toEqual(['system', 'user', 'user']);
+    expect(String(tight[1]?.content)).toContain('D'.repeat(600));
+  });
+});

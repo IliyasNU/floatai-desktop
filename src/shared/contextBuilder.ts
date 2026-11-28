@@ -1,5 +1,5 @@
-import type { Branch, QuoteInfo, Settings, Turn } from './types';
-import { CONTEXT_BUDGET_CHARS, CONTEXT_RECENT_PAIRS } from './constants';
+import type { Branch, BranchContext, QuoteInfo, Settings, Turn } from './types';
+import { CONTEXT_BUDGET_CHARS, CONTEXT_RECENT_PAIRS, COURSE_CONTEXT_MAX, SYSTEM_PROMPT_MAX } from './constants';
 import { buildQuoteMessage, courseContextBlock, questionSystemPrompt, templateInstruction } from './templates';
 import {
   CHOICE_HINT_INSTRUCTION, GAP_SELECT_INSTRUCTION, MATCH_INSTRUCTION, MULTIPLE_CHOICE_INSTRUCTION, QUESTION_CHOICE_INSTRUCTION, SELECT_MATCH_INSTRUCTION, UNIT_INSTRUCTION,
@@ -91,13 +91,70 @@ export function buildQuoteMessages(systemPrompt: string, turn: Turn, nonce?: str
   return withSystem(systemPrompt, [userMessage(turn, nonce)]);
 }
 
+type ContextSettings = Pick<Settings, 'systemPrompt' | 'courseContext' | 'answerPolicy'>;
+
+/** The context a new branch takes from the current settings. A question gets the policy and the course context. */
+export function contextFromSettings(settings: ContextSettings, quote: QuoteInfo | undefined): BranchContext {
+  if (isQuestionQuote(quote)) {
+    return {
+      v: 1,
+      mode: 'question',
+      policy: settings.answerPolicy === 'strict' ? 'strict' : 'best_effort',
+      courseContext: settings.courseContext.trim().slice(0, COURSE_CONTEXT_MAX),
+    };
+  }
+  return { v: 1, mode: 'reading', systemPrompt: settings.systemPrompt.slice(0, SYSTEM_PROMPT_MAX) };
+}
+
+function isBranchContext(v: unknown): v is BranchContext {
+  if (!v || typeof v !== 'object') return false;
+  const c = v as Record<string, unknown>;
+  if (c.v !== 1) return false;
+  if (c.mode === 'reading') return typeof c.systemPrompt === 'string';
+  return c.mode === 'question' && (c.policy === 'strict' || c.policy === 'best_effort') && typeof c.courseContext === 'string';
+}
+
+/**
+ * The context of an existing branch. Branches saved before snapshots existed have none: a question branch then uses the
+ * policy noted on its quote and no course context (the text sent back then is unknown, and today's text is not
+ * silently put in its place); a reading branch uses the current system instruction, as earlier versions did.
+ */
+export function branchContext(branch: Branch, settings: Pick<Settings, 'systemPrompt'>): BranchContext {
+  if (isBranchContext(branch.context)) return branch.context;
+  const quote = branch.turns[0]?.quote;
+  if (isQuestionQuote(quote)) {
+    return { v: 1, mode: 'question', policy: quote?.answerPolicy === 'strict' ? 'strict' : 'best_effort', courseContext: '' };
+  }
+  return { v: 1, mode: 'reading', systemPrompt: settings.systemPrompt.slice(0, SYSTEM_PROMPT_MAX) };
+}
+
+/**
+ * Added to the question instruction for follow-ups. The first reply had to be the JSON that fills the page; a follow-up
+ * is a conversation about the same question and is never applied to the page, so it is plain text unless the user asks
+ * for a format.
+ */
+export const FOLLOWUP_QUESTION_NOTE =
+  'Дальше пользователь задаёт уточняющие вопросы к этому заданию. Эти ответы не вставляются на страницу: ' +
+  'отвечай обычным текстом (можно Markdown), объясняй и опирайся на контекст курса, если он есть. ' +
+  'Не повторяй JSON для автозаполнения, если пользователь сам не просит этот формат.';
+
 /**
  * The request for a new quote. A question on the page gets the question instruction instead of the reading one, and the
  * course context if the user saved one. Reading actions keep the user's system instruction and never get the context.
+ * `source` is a branch context or the settings it would be taken from.
  */
-export function buildQuoteRequest(settings: Pick<Settings, 'systemPrompt' | 'courseContext' | 'answerPolicy'>, turn: Turn, nonce?: string): ChatMessage[] {
-  if (!isQuestionQuote(turn.quote)) return buildQuoteMessages(settings.systemPrompt, turn, nonce);
-  return withSystem(questionSystemPrompt(settings.answerPolicy), [userMessage(turn, nonce, settings.courseContext.trim())]);
+export function buildQuoteRequest(source: BranchContext | ContextSettings, turn: Turn, nonce?: string): ChatMessage[] {
+  const ctx = isBranchContext(source) ? source : contextFromSettings(source, turn.quote);
+  if (ctx.mode === 'reading') return buildQuoteMessages(ctx.systemPrompt, turn, nonce);
+  if (!isQuestionQuote(turn.quote)) return buildQuoteMessages('', turn, nonce);
+  return withSystem(questionSystemPrompt(ctx.policy), [userMessage(turn, nonce, ctx.courseContext)]);
+}
+
+/** The system instruction of a follow-up in a branch with this context. */
+function followupSystemPrompt(ctx: BranchContext, branch: Branch): string {
+  if (ctx.mode === 'reading') return ctx.systemPrompt;
+  if (!isQuestionQuote(branch.turns[0]?.quote)) return '';
+  return `${questionSystemPrompt(ctx.policy)}\n\n${FOLLOWUP_QUESTION_NOTE}`;
 }
 
 /**
@@ -106,22 +163,29 @@ export function buildQuoteRequest(settings: Pick<Settings, 'systemPrompt' | 'cou
  * до `maxPairs` последних завершённых пар + новый вопрос. Бюджет — в символах без системной инструкции.
  * При нехватке места сначала выпадают самые старые незакреплённые пары (целиком), затем первый ответ.
  * Цитата и вопрос не удаляются никогда.
+ *
+ * A question branch keeps its snapshot: the question instruction with its policy plus FOLLOWUP_QUESTION_NOTE, and the
+ * course context inside the pinned message. The course context counts against the budget like the quote and, like the
+ * quote, is never dropped; COURSE_CONTEXT_MAX bounds it. `ctx` may also be a plain reading instruction.
  */
 export function buildFollowupMessages(
-  systemPrompt: string,
+  ctx: BranchContext | string,
   branch: Branch,
   targetTurnId: string,
   budget = CONTEXT_BUDGET_CHARS,
   maxPairs = CONTEXT_RECENT_PAIRS,
 ): ChatMessage[] {
+  const context: BranchContext = typeof ctx === 'string' ? { v: 1, mode: 'reading', systemPrompt: ctx } : ctx;
   const idx = branch.turns.findIndex((t) => t.turnId === targetTurnId);
   const target = idx >= 0 ? branch.turns[idx] : undefined;
   if (!target) throw new Error('turn not found');
   const question = userMessage(target);
   const pinned = branch.turns[0];
+  const systemPrompt = followupSystemPrompt(context, branch);
   if (idx === 0 || !pinned) return withSystem(systemPrompt, [question]);
 
-  const pinnedUser = userMessage(pinned);
+  const course = context.mode === 'question' ? context.courseContext : '';
+  const pinnedUser = userMessage(pinned, undefined, course);
   let used = textLength(pinnedUser) + textLength(question);
 
   let pinnedAnswer: ChatMessage | null = null;

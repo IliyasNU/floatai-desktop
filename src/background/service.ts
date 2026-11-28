@@ -5,7 +5,7 @@ import type {
 import { isSystemicError } from '../shared/types';
 import { ANSWER_MAX_CHARS, ANY_MAX_PER_MINUTE, AUTO_MAX_PER_MINUTE, QUESTION_MAX_CHARS } from '../shared/constants';
 import { isQuestionQuote } from '../shared/answerReply';
-import { buildFollowupMessages, buildQuoteRequest, type ChatMessage } from '../shared/contextBuilder';
+import { branchContext, buildFollowupMessages, buildQuoteRequest, contextFromSettings, type ChatMessage } from '../shared/contextBuilder';
 import { charLength, hashText, randomId } from '../shared/hash';
 import { chatCompletion, type AdapterResult } from './adapter';
 import { apiView, getApiSession, notReadyText, type ApiSession } from './apiConfig';
@@ -52,7 +52,8 @@ export async function buildClientState(conn: Conn): Promise<ClientState> {
     api,
     dialog: {
       dialogId: dialog?.dialogId ?? '',
-      branches: dialog?.branches.map((branch) => ({
+      // The request context (course text, system instruction) stays in the worker.
+      branches: dialog?.branches.map(({ context: _context, ...branch }) => ({
         ...branch,
         turns: branch.turns.map(({ images, ...turn }) => images && turn.quote
           ? { ...turn, quote: { ...turn.quote, imageCount: images.length } }
@@ -103,14 +104,21 @@ function notReadyError(view: ApiView): ErrorInfo {
   };
 }
 
-/** The request for the first turn of a branch. Notes on the quote how much course context it carries. */
-function quoteRequest(settings: Settings, turn: Turn): ChatMessage[] {
+/**
+ * The request for the first turn of a branch. It takes the context from the current settings and keeps it in the branch,
+ * so follow-ups use the same course context and policy. The quote notes how much course context went with it and which
+ * policy, and the chat shows both. A retry of the first turn calls this again: it sends today's settings and the note
+ * shows them.
+ */
+function startBranchRequest(settings: Settings, branch: Branch, turn: Turn): ChatMessage[] {
+  const context = contextFromSettings(settings, turn.quote);
+  branch.context = context;
   if (turn.quote) {
-    const chars = isQuestionQuote(turn.quote) ? charLength(settings.courseContext.trim()) : 0;
-    turn.quote.courseContextChars = chars || undefined;
-    turn.quote.answerPolicy = isQuestionQuote(turn.quote) ? settings.answerPolicy ?? 'best_effort' : undefined;
+    const question = context.mode === 'question' && isQuestionQuote(turn.quote);
+    turn.quote.courseContextChars = question ? charLength(context.courseContext) || undefined : undefined;
+    turn.quote.answerPolicy = question ? context.policy : undefined;
   }
-  return buildQuoteRequest(settings, turn);
+  return buildQuoteRequest(context, turn);
 }
 
 function failTurn(turn: Turn, error: ErrorInfo): void {
@@ -323,7 +331,7 @@ export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> 
     };
     d.activeRequest = req;
     if (req.quoteHash && !d.processed.includes(req.quoteHash)) d.processed.push(req.quoteHash);
-    const messages = quoteRequest(settings, turn);
+    const messages = startBranchRequest(settings, branch, turn);
     // журнал фиксируется до сетевой отправки
     if (!(await saveDialog(d))) {
       reject('История диалога изменилась — повторите запрос');
@@ -357,7 +365,7 @@ export async function submitFollowup(conn: Conn, cmd: { clientId: string; text: 
     }
     let branch = d.branches[d.branches.length - 1];
     if (!branch) {
-      branch = { branchId: randomId(), source: 'chat', turns: [] };
+      branch = { branchId: randomId(), source: 'chat', turns: [], context: contextFromSettings(settings, undefined) };
       d.branches.push(branch);
     }
     const turn: Turn = { turnId: randomId(), kind: 'followup', question: text, status: 'pending', startedAt: Date.now() };
@@ -367,7 +375,8 @@ export async function submitFollowup(conn: Conn, cmd: { clientId: string; text: 
       await saveDialog(d);
       return null;
     }
-    const messages = buildFollowupMessages(settings.systemPrompt, branch, turn.turnId);
+    // A follow-up uses the context its branch started with, never a newer one from settings.
+    const messages = buildFollowupMessages(branchContext(branch, settings), branch, turn.turnId);
     const req: ActiveRequest = {
       requestId: randomId(),
       dialogId: d.dialogId,
@@ -414,10 +423,12 @@ export async function retryTurn(conn: Conn, cmd: { clientId: string; turnId: str
     turn.error = undefined;
     turn.startedAt = Date.now();
     turn.finishedAt = undefined;
+    // Retry of the first turn: a new request with today's settings, shown on the quote. Retry of a later turn: the branch
+    // context, as for any follow-up.
     const messages =
       index === 0 && turn.quote
-        ? quoteRequest(settings, turn)
-        : buildFollowupMessages(settings.systemPrompt, branch, turn.turnId);
+        ? startBranchRequest(settings, branch, turn)
+        : buildFollowupMessages(branchContext(branch, settings), branch, turn.turnId);
     const quoteHash = turn.quote?.fieldReply || turn.quote?.choiceHint || turn.images ? undefined : turn.quote?.hash;
     const req: ActiveRequest = {
       requestId: randomId(),
