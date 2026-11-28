@@ -38,7 +38,8 @@ function QuoteCard({ turn }: { turn: Turn }) {
       <div className="fa-quote__meta">
         <span className="fa-chip">
           {q.choiceHint === 'match' ? 'Перетаскивание' : q.choiceHint === 'select' ? 'Сопоставление'
-            : q.choiceHint === 'unit' ? 'Число и единица' : q.choiceHint === 'gapselect' ? 'Пропущенные слова' : q.choiceHint ? 'Подсказка'
+            : q.choiceHint === 'unit' ? 'Число и единица' : q.choiceHint === 'gapselect' ? 'Пропущенные слова'
+              : q.choiceHint === 'cloze' ? 'Составной вопрос' : q.choiceHint ? 'Подсказка'
             : q.fieldAnswer ? 'Ответ для поля'
             : q.fieldReply ? 'Черновик для поля' : templateLabel(q.template, q.translateLang)}
         </span>
@@ -129,6 +130,8 @@ function replyLines(reply: QuestionReply): string {
       return numberWithUnit(reply.number, reply.label, reply.unitPosition);
     case 'gapselect':
       return reply.answers.map(({ blank, label }) => `[${blank}] → ${label}`).join('\n');
+    case 'cloze':
+      return reply.lines.join('\n');
   }
 }
 

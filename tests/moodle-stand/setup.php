@@ -1,11 +1,11 @@
 <?php
 // Creates the test data of the FloatAI stand: one course, one student, and a quiz with self-written questions.
-// The quiz has seven pages: two drag-and-drop questions, three classic questions, then two matching questions, a
+// The quiz starts with two drag-and-drop pages, three classic questions, then two matching questions, a
 // "Select missing words" question, and a random short-answer matching question. Pages 5 and 6 hold the same nine
 // simple variants twice, once for selection mode and once for click mode: true/false, calculated multichoice with one
 // and with several answers, calculated, simple calculated, a number with its unit typed in the box, unit radios, a unit
 // list, and checkboxes with one correct answer. Page 7 is a description. Page 8 holds two "Select missing words"
-// questions, one for each mode, and a Cloze question with a drop-down list that FloatAI must not fill.
+// questions and a Cloze neighbour. Page 9 certifies Cloze mixed parts in both modes.
 // Runs inside the stand container: php floatai_stand_setup.php <student password>. Prints JSON for the tests.
 define('CLI_SCRIPT', true);
 require(__DIR__ . '/config.php');
@@ -17,7 +17,7 @@ require_once($CFG->dirroot . '/question/engine/bank.php');
 use core_question\local\bank\question_version_status;
 
 /** The number of quiz slots this version of the script creates. A stand with another number is built again. */
-const FLOATAI_SLOTS = 31;
+const FLOATAI_SLOTS = 33;
 
 $password = $argv[1] ?? '';
 if ($password === '') {
@@ -363,6 +363,15 @@ $travel = floatai_save('gapselect', $category, 'Travel passage',
 $cloze = floatai_save('multianswer', $category, 'Cloze',
     '<p>The capital of France is {1:MULTICHOICE:=Paris~Rome~Berlin}, and two plus two is {1:NUMERICAL:=4}.</p>', []);
 
+$clozetext = '<p>Complete all parts. The capital of France is {1:SHORTANSWER:=Paris}. ' .
+    'Solve 3x + 5 = 20: x = {1:NUMERICAL:=5:0}. The Red Planet is {1:MULTICHOICE:Venus~=Mars~Jupiter}.</p>' .
+    '<p>Two is even: {1:MULTICHOICE_V:False~=True}</p>' .
+    '<p>Three is even: {1:MULTICHOICE_H:=False~True}</p>' .
+    '<p>Select primes: {1:MULTIRESPONSE:%50%2~%-100%4~%50%5~%-100%9}</p>' .
+    '<p>Select squares: {1:MULTIRESPONSE_H:%50%4~%-100%5~%50%9~%-100%2}</p>';
+$clozeselection = floatai_save('multianswer', $category, 'Cloze selection', $clozetext, []);
+$clozeclick = floatai_save('multianswer', $category, 'Cloze click', $clozetext, []);
+
 $quiz = $generator->create_module('quiz', [
     'course' => $course->id,
     'name' => 'FloatAI stand quiz',
@@ -385,6 +394,7 @@ foreach ([
     6 => [$truefalseb, $seatsb, $greaterb, $rideb, $productb, $notebookb, $bookb, $carb, $evenb],
     7 => [$description],
     8 => [$science, $travel, $cloze],
+    9 => [$clozeselection, $clozeclick],
 ] as $number => $questions) {
     foreach ($questions as $question) {
         quiz_add_quiz_question($question->id, $quiz, $number);

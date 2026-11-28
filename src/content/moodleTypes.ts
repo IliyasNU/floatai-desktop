@@ -6,6 +6,7 @@
  * Keep docs/moodle-capabilities.md in step with this table.
  */
 export type QuestionRoute =
+  | { route: 'cloze' }
   /** The existing generic path: one text box, or one group of radio buttons or checkboxes. */
   | { route: 'generic'; controls: 'field' | 'choice' }
   /**
@@ -43,7 +44,7 @@ export const MOODLE_TYPES: Readonly<Record<string, QuestionRoute>> = {
   match: select,
   randomsamatch: select,
   gapselect: { route: 'gapselect' },
-  multianswer: unsupported('Вложенные ответы (Cloze)'),
+  multianswer: { route: 'cloze' },
   ddimageortext: unsupported('Перетаскивание на изображение'),
   ddmarker: unsupported('Перетаскивание маркеров'),
   ordering: unsupported('Упорядочивание'),

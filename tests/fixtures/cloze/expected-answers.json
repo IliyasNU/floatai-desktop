@@ -1,0 +1,289 @@
+{
+  "schemaVersion": 1,
+  "benchmarkVersion": 1,
+  "purpose": "Offline test oracle. Never include this file or authoring XML in a model request.",
+  "identityRule": "Ordinal follows authored part order; resolve request-local IDs from the actual captured question.",
+  "questions": [
+    {
+      "id": "C01",
+      "name": "FloatAI Cloze C01 - Mixed paragraph",
+      "parts": [
+        {
+          "ordinal": 1,
+          "kind": "text",
+          "answer": "Paris"
+        },
+        {
+          "ordinal": 2,
+          "kind": "number",
+          "answer": "5"
+        },
+        {
+          "ordinal": 3,
+          "kind": "dropdown",
+          "answer": "Mars"
+        }
+      ]
+    },
+    {
+      "id": "C02",
+      "name": "FloatAI Cloze C02 - Adjacent blanks and repeated options",
+      "parts": [
+        {
+          "ordinal": 1,
+          "kind": "dropdown",
+          "answer": "cold"
+        },
+        {
+          "ordinal": 2,
+          "kind": "dropdown",
+          "answer": "hot"
+        },
+        {
+          "ordinal": 3,
+          "kind": "text",
+          "answer": "cold"
+        }
+      ]
+    },
+    {
+      "id": "C03",
+      "name": "FloatAI Cloze C03 - Table context",
+      "parts": [
+        {
+          "ordinal": 1,
+          "kind": "dropdown",
+          "answer": "Yes"
+        },
+        {
+          "ordinal": 2,
+          "kind": "number",
+          "answer": "4"
+        },
+        {
+          "ordinal": 3,
+          "kind": "dropdown",
+          "answer": "No"
+        },
+        {
+          "ordinal": 4,
+          "kind": "number",
+          "answer": "4"
+        }
+      ]
+    },
+    {
+      "id": "C04",
+      "name": "FloatAI Cloze C04 - Visible case instructions",
+      "parts": [
+        {
+          "ordinal": 1,
+          "kind": "text",
+          "answer": "AI",
+          "caseSensitive": true
+        },
+        {
+          "ordinal": 2,
+          "kind": "text",
+          "answer": "ice",
+          "caseSensitive": true
+        },
+        {
+          "ordinal": 3,
+          "kind": "text",
+          "answer": "Rome"
+        }
+      ]
+    },
+    {
+      "id": "C05",
+      "name": "FloatAI Cloze C05 - Signed and scientific numbers",
+      "parts": [
+        {
+          "ordinal": 1,
+          "kind": "number",
+          "answer": "-2.5"
+        },
+        {
+          "ordinal": 2,
+          "kind": "number",
+          "answer": "1.25e3"
+        },
+        {
+          "ordinal": 3,
+          "kind": "number",
+          "answer": "0.125"
+        }
+      ]
+    },
+    {
+      "id": "C06",
+      "name": "FloatAI Cloze C06 - Separate radio groups",
+      "parts": [
+        {
+          "ordinal": 1,
+          "kind": "radio",
+          "answer": "True",
+          "layout": "vertical"
+        },
+        {
+          "ordinal": 2,
+          "kind": "radio",
+          "answer": "False",
+          "layout": "horizontal"
+        },
+        {
+          "ordinal": 3,
+          "kind": "number",
+          "answer": "2"
+        }
+      ]
+    },
+    {
+      "id": "C07",
+      "name": "FloatAI Cloze C07 - Multiple response groups",
+      "parts": [
+        {
+          "ordinal": 1,
+          "kind": "checkboxes",
+          "answer": [
+            "2",
+            "5"
+          ],
+          "layout": "vertical"
+        },
+        {
+          "ordinal": 2,
+          "kind": "checkboxes",
+          "answer": [
+            "4",
+            "9"
+          ],
+          "layout": "horizontal"
+        }
+      ]
+    },
+    {
+      "id": "C08",
+      "name": "FloatAI Cloze C08 - Shuffled choice variants",
+      "parts": [
+        {
+          "ordinal": 1,
+          "kind": "dropdown",
+          "answer": "January",
+          "shuffled": true
+        },
+        {
+          "ordinal": 2,
+          "kind": "radio",
+          "answer": "4",
+          "layout": "vertical",
+          "shuffled": true
+        },
+        {
+          "ordinal": 3,
+          "kind": "radio",
+          "answer": "3",
+          "layout": "horizontal",
+          "shuffled": true
+        },
+        {
+          "ordinal": 4,
+          "kind": "checkboxes",
+          "answer": [
+            "A",
+            "E"
+          ],
+          "layout": "vertical",
+          "shuffled": true
+        },
+        {
+          "ordinal": 5,
+          "kind": "checkboxes",
+          "answer": [
+            "B",
+            "D"
+          ],
+          "layout": "horizontal",
+          "shuffled": true
+        }
+      ]
+    },
+    {
+      "id": "C09",
+      "name": "FloatAI Cloze C09 - Preserve prefilled parts",
+      "parts": [
+        {
+          "ordinal": 1,
+          "kind": "text",
+          "answer": "Madrid"
+        },
+        {
+          "ordinal": 2,
+          "kind": "number",
+          "answer": "42"
+        },
+        {
+          "ordinal": 3,
+          "kind": "dropdown",
+          "answer": "0"
+        }
+      ]
+    },
+    {
+      "id": "C10",
+      "name": "FloatAI Cloze C10 - Unicode and literal text",
+      "parts": [
+        {
+          "ordinal": 1,
+          "kind": "text",
+          "answer": "café",
+          "caseSensitive": true
+        },
+        {
+          "ordinal": 2,
+          "kind": "text",
+          "answer": "мир",
+          "caseSensitive": true
+        },
+        {
+          "ordinal": 3,
+          "kind": "dropdown",
+          "answer": "True"
+        }
+      ]
+    },
+    {
+      "id": "C11",
+      "name": "FloatAI Cloze C11 - One part is still Cloze",
+      "parts": [
+        {
+          "ordinal": 1,
+          "kind": "text",
+          "answer": "Tokyo"
+        }
+      ]
+    },
+    {
+      "id": "C12",
+      "name": "FloatAI Cloze C12 - Instructions after the field",
+      "parts": [
+        {
+          "ordinal": 1,
+          "kind": "number",
+          "answer": "1.5"
+        },
+        {
+          "ordinal": 2,
+          "kind": "dropdown",
+          "answer": "150"
+        },
+        {
+          "ordinal": 3,
+          "kind": "text",
+          "answer": "ribbon"
+        }
+      ]
+    }
+  ]
+}

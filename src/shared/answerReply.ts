@@ -1,4 +1,5 @@
 import type { QuoteInfo, Turn } from './types';
+import { parseCloze, quoteClozeSpec, type ClozeAnswer } from './clozeReply';
 
 /**
  * Why a model reply cannot answer the question on the page. The chat and the page use the same checks, so both say the
@@ -521,6 +522,7 @@ export type QuestionReply =
   | { kind: 'match'; matches: (Match & { label: string })[] }
   | { kind: 'select'; selections: (Selection & { rowText: string; label: string })[] }
   | { kind: 'gapselect'; answers: (GapAnswer & { label: string })[] }
+  | { kind: 'cloze'; answers: ClozeAnswer[]; lines: string[] }
   | { kind: 'unit'; number: string; unit: string; label: string; unitPosition: UnitSpec['unitPosition'] };
 
 /** Whether the quote asked the model to answer a question on the page (and not to explain or translate a passage). */
@@ -538,6 +540,14 @@ export function readQuestionReply(turn: Turn): Parsed<QuestionReply> | null {
   const problem = providerProblem(turn);
   if (problem) return fail(problem);
   const raw = turn.answer ?? '';
+  if (quote.choiceHint === 'cloze') {
+    const spec = quoteClozeSpec(quote.text);
+    if (!spec) return fail('invalid_option', 'в вопросе не найдены части Cloze');
+    const parsed = parseCloze(raw, spec);
+    if (!parsed.ok) return parsed;
+    return { ok: true, value: { kind: 'cloze', answers: parsed.value, lines: parsed.value.map((a) =>
+      `[${a.partId}] → ${'value' in a ? a.value : a.optionIds.map((id) => spec.parts.find((p) => p.id === a.partId)?.options?.find((o) => o.id === id)?.text ?? '').join(', ')}`) } };
+  }
   if (quote.choiceHint === 'question') {
     const options = quoteOptions(quote.text);
     if (!options.length) return fail('invalid_option', 'в вопросе не найдены варианты');

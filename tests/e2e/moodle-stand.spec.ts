@@ -913,19 +913,7 @@ test('in click mode a missing words passage asks once, lists keep their clicks, 
     await page.keyboard.press('Escape');
     await page.waitForTimeout(1200);
     expect(provider.requests).toHaveLength(before);
-    // Moodle prints a Cloze question without `.qtext`, so a click on its text is not a click on a question text: nothing
-    // happens. A selection in it with the shortcut names the type. Either way nothing is sent and nothing changes.
-    await resetTitle();
-    await page.locator(`${CLOZE} .formulation`).click({ position: { x: 4, y: 6 } });
-    await page.waitForTimeout(1200);
-    expect(provider.requests).toHaveLength(before);
-    expect(await actionTitle()).toBe('FloatAI');
-    await answer(async () => {
-      await selectWords(CLOZE, 'capital of France', '.formulation');
-      await pressShortcut();
-    }, blanksFor(blanks, TRAVEL_RIGHT), 'FloatAI не заполняет вопросы типа «Вложенные ответы (Cloze)»', 0);
-    // FloatAI sent nothing, so the selection is still there, and a click that only clears a selection asks nothing.
-    await page.evaluate(() => document.getSelection()?.removeAllRanges());
+    // The neighbouring Cloze stays untouched while the user interacts with gapselect.
     expect(await page.locator(`${CLOZE} select`).evaluate((select) => (select as HTMLSelectElement).selectedIndex)).toBe(0);
     await expect(page.locator(`${CLOZE} input[type="text"]`)).toHaveValue('');
 
@@ -956,6 +944,60 @@ test('in click mode a missing words passage asks once, lists keep their clicks, 
     await saveSettings({ answerTrigger: 'selection' });
   }
 });
+
+const CLOZE_SELECTION = '.que.multianswer[id$="-32"]';
+const CLOZE_CLICK = '.que.multianswer[id$="-33"]';
+
+async function clozeState(selector: string): Promise<string[][]> {
+  return page.locator(selector).evaluate((root) => {
+    const groups = new Map<string, (HTMLInputElement | HTMLSelectElement)[]>();
+    for (const c of root.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input:not([type="hidden"]),select')) {
+      const key = /sub(\d+)_/.exec(c.name)?.[1];
+      if (key) groups.set(key, [...(groups.get(key) ?? []), c]);
+    }
+    return [...groups.values()].map((controls) => {
+      const c = controls[0]!;
+      if (c instanceof HTMLSelectElement) return [c.selectedIndex ? c.options[c.selectedIndex]!.text.trim() : ''];
+      if (c.type === 'text') return [c.value];
+      return controls.filter((c) => c instanceof HTMLInputElement && c.checked).map((c) => c.labels![0]!.textContent!.trim());
+    });
+  });
+}
+
+const CLOZE_RIGHT = [['Paris'], ['5'], ['Mars'], ['True'], ['False'], ['2', '5'], ['4', '9']];
+for (const [selector, mode] of [[CLOZE_SELECTION, 'selection'], [CLOZE_CLICK, 'click']] as const) {
+  test(`Cloze mixed text, number, list, radios and checkbox groups persist in ${mode} mode`, async () => {
+    await goToPage(9);
+    await saveSettings({ answerTrigger: mode });
+    if (mode === 'click') {
+      // This stand is HTTP, outside HTTPS automatic startup. Activate the new document explicitly.
+      await page.evaluate(() => document.getSelection()?.removeAllRanges());
+      await pressShortcut();
+      await expect(page.locator('floatai-root')).toHaveCount(1);
+    }
+    const result = JSON.stringify({ parts: [
+      { partId: 'P1', value: 'Paris' }, { partId: 'P2', value: '5' }, { partId: 'P3', optionIds: ['O2'] },
+      { partId: 'P4', optionIds: ['O5'] }, { partId: 'P5', optionIds: ['O6'] },
+      { partId: 'P6', optionIds: ['O8', 'O10'] }, { partId: 'P7', optionIds: ['O12', 'O14'] },
+    ] });
+    const start = async (): Promise<void> => {
+      if (mode === 'selection') { await selectWords(selector, 'capital of France', '.formulation'); await pressShortcut(); }
+      else {
+        await page.evaluate(() => document.getSelection()?.removeAllRanges());
+        await page.locator(`${selector} .formulation p`).first().click({ position: { x: 4, y: 6 } });
+      }
+    };
+    await answer(start, '{"parts":[]}', 'Модель указала несуществующий вариант');
+    expect((await clozeState(selector)).flat().filter(Boolean)).toEqual([]);
+    await answer(start, result, 'Cloze заполнен на странице');
+    expect(await clozeState(selector)).toEqual(CLOZE_RIGHT);
+    expect(lastUserContent()).not.toMatch(/sequencecheck|Answer \d|Not yet answered|Flag question|sesskey/);
+    await expect(page.locator('.fa-window, .fa-mini')).toHaveCount(0);
+    await goToPage(8); await goToPage(9);
+    expect(await clozeState(selector)).toEqual(CLOZE_RIGHT);
+    await saveSettings({ answerTrigger: 'selection' });
+  });
+}
 
 // Runs last: it finishes the attempt, as the student would with Moodle's own buttons.
 test('on the review page a missing words question is read-only and FloatAI sends nothing', async () => {

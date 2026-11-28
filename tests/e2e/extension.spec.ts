@@ -1678,7 +1678,7 @@ test('in click mode an unclear question is reported and nothing is sent', async 
       ['question-menu', 'Не найдены строки вопроса на сопоставление'],
       ['question-parts', 'структура неоднозначна'],
       ['question-planet', 'Вариант уже выбран'],
-      ['question-cloze', 'FloatAI не заполняет вопросы типа «Вложенные ответы (Cloze)»'],
+      ['question-cloze', 'Не удалось прочитать все части Cloze'],
       ['question-plugin', 'FloatAI не знает этот тип вопроса Moodle («someplugin»)'],
       ['question-description', 'Это описание, а не вопрос'],
     ];
@@ -2014,6 +2014,71 @@ test('a Moodle matching question gets one request for all its lists in both mode
   }
 });
 
+// ——— Moodle Cloze from actual core renderer captures ———
+for (const trigger of ['selection', 'click'] as const) test(`Cloze mixed fields work in ${trigger} mode without selecting the whole passage`, async () => {
+  const page = await context.newPage();
+  const old = provider.answer;
+  try {
+    await saveAnswerTrigger(trigger);
+    await openMoodleQuiz(page);
+    const html = fs.readFileSync(path.resolve('tests/fixtures/cloze/C01-empty.html'), 'utf8');
+    await page.evaluate((html) => {
+      const root = new DOMParser().parseFromString(html, 'text/html').querySelector('.que')!;
+      root.id = 'cloze-real';
+      document.querySelector('#responseform')!.append(document.importNode(root, true));
+    }, html);
+    await loadFloatAIHidden(page);
+    provider.answer = JSON.stringify({ parts: [{ partId: 'P1', value: 'Paris' }, { partId: 'P2', value: '5' }, { partId: 'P3', optionIds: ['O2'] }] });
+    const before = chatRequests().length;
+    if (trigger === 'selection') {
+      await selectWords(page, '#cloze-real .formulation p', 'capital of France');
+      await invokeAnswerShortcut(page.url());
+    } else await page.locator('#cloze-real .formulation p').click({ position: { x: 4, y: 6 } });
+    await expect.poll(() => actionTitle(page.url())).toContain('Cloze заполнен на странице');
+    expect(chatRequests()).toHaveLength(before + 1);
+    await expect(page.locator('#cloze-real input[type="text"]').nth(0)).toHaveValue('Paris');
+    await expect(page.locator('#cloze-real input[type="text"]').nth(1)).toHaveValue('5');
+    await expect(page.locator('#cloze-real select')).toHaveValue('1');
+    const sent = quotedText(userContent(provider.requests.length - 1));
+    expect(sent).toContain('capital of France is [P1]');
+    expect(sent).not.toMatch(/sequencecheck|Not yet answered|Answer \d|sesskey/);
+    expect(await page.locator('#responseform').getAttribute('data-submitted')).toBeNull();
+    await expect(pageOverlays(page)).toHaveCount(0);
+  } finally {
+    provider.answer = old;
+    await saveAnswerTrigger('selection');
+    await page.close();
+  }
+});
+
+test('Cloze delayed reply loses to a manual edit and clear', async () => {
+  const page = await context.newPage();
+  const old = provider.answer;
+  try {
+    await saveAnswerTrigger('selection');
+    await openMoodleQuiz(page);
+    const html = fs.readFileSync(path.resolve('tests/fixtures/cloze/C01-empty.html'), 'utf8');
+    await page.evaluate((html) => {
+      const root = new DOMParser().parseFromString(html, 'text/html').querySelector('.que')!;
+      root.id = 'cloze-real'; document.querySelector('#responseform')!.append(document.importNode(root, true));
+    }, html);
+    await loadFloatAIHidden(page);
+    provider.answer = JSON.stringify({ parts: [{ partId: 'P1', value: 'Paris' }, { partId: 'P2', value: '5' }, { partId: 'P3', optionIds: ['O2'] }] });
+    provider.delayMs = 2000;
+    const before = chatRequests().length;
+    await selectWords(page, '#cloze-real .formulation p', 'capital of France');
+    await invokeAnswerShortcut(page.url());
+    await expect.poll(() => chatRequests().length).toBe(before + 1);
+    const field = page.locator('#cloze-real input[type="text"]').first();
+    await field.fill('manual'); await field.fill('');
+    await expect.poll(() => actionTitle(page.url()), { timeout: 10000 }).toContain('Ответ изменён вручную');
+    await expect(field).toHaveValue('');
+    await expect(page.locator('#cloze-real select')).toHaveValue('');
+  } finally {
+    provider.answer = old; provider.delayMs = 0; await page.close();
+  }
+});
+
 // ——— Moodle "Select missing words" ———
 
 type GapOption = [value: string, label: string];
@@ -2136,7 +2201,7 @@ test('a Moodle missing words question gets one request for all its blanks in bot
 
     // A Cloze question with a list looks similar, but it is another type: named, nothing sent, nothing changed.
     await page.locator('#cloze_text p').click({ position: { x: 4, y: 6 } });
-    await expect.poll(() => actionTitle(page.url())).toContain('FloatAI не заполняет вопросы типа «Вложенные ответы (Cloze)»');
+    await expect.poll(() => actionTitle(page.url())).toContain('Не удалось прочитать все части Cloze');
     expect(chatRequests()).toHaveLength(before + 5);
     expect(await gapValues(page, 'cloze')).toEqual(['']);
     expect(await gapValues(page, 'science')).toEqual(['1', '2', '1', '2', '1']);

@@ -1,0 +1,329 @@
+{
+  "moodleRelease": "4.5.16+ (Build: 20261124)",
+  "moodleVersion": 2024100716.02,
+  "scope": "in-memory question renderer; not an imported quiz page",
+  "savedToDatabase": false,
+  "serverPersistenceTested": false,
+  "sourceFilesSha256": {
+    "question/type/multianswer/renderer.php": "4ffbf67c30290ed1901fb18267558ff41b5905009b761055270e8977a930374a",
+    "question/type/multianswer/question.php": "ce77b6661035fc42de2794e54ec8182964967bbdd3325d028a3a3040f414cf83",
+    "question/type/multianswer/questiontype.php": "e8c82654e7deb74325fd5c5063eeac14e39977afbacfcf5663b656347cdbaafe"
+  },
+  "fixtures": [
+    {
+      "id": "C01",
+      "state": "empty",
+      "name": "FloatAI Cloze C01 - Mixed paragraph",
+      "prefill": {},
+      "readonly": false,
+      "file": "C01-empty.html",
+      "sha256": "644951f5bb7116fe421138af88ef761055ec10bedebdf9da7bdfce3a0db6e253"
+    },
+    {
+      "id": "C01",
+      "state": "readonly",
+      "name": "FloatAI Cloze C01 - Mixed paragraph",
+      "prefill": {},
+      "readonly": true,
+      "file": "C01-readonly.html",
+      "sha256": "773b18a6b8cd058108b6a1d5c3cb660d3242f991913f385200656723cfaddf51"
+    },
+    {
+      "id": "C02",
+      "state": "empty",
+      "name": "FloatAI Cloze C02 - Adjacent blanks and repeated options",
+      "prefill": {},
+      "readonly": false,
+      "file": "C02-empty.html",
+      "sha256": "f6495be77b5c34030e8db43bfd685c1fee8edce8bd6851c948af60eef0ab1141"
+    },
+    {
+      "id": "C02",
+      "state": "readonly",
+      "name": "FloatAI Cloze C02 - Adjacent blanks and repeated options",
+      "prefill": {},
+      "readonly": true,
+      "file": "C02-readonly.html",
+      "sha256": "858bbdd02d0ce38fb543ddddbacd9ebfb55c9b0c59e08fe6cbb4a798a6b38b91"
+    },
+    {
+      "id": "C03",
+      "state": "empty",
+      "name": "FloatAI Cloze C03 - Table context",
+      "prefill": {},
+      "readonly": false,
+      "file": "C03-empty.html",
+      "sha256": "95b0aa500aac0835a4fb5e9f8171f2502c6e6c97d48767b34a3e1c238064e4a2"
+    },
+    {
+      "id": "C03",
+      "state": "readonly",
+      "name": "FloatAI Cloze C03 - Table context",
+      "prefill": {},
+      "readonly": true,
+      "file": "C03-readonly.html",
+      "sha256": "78e10f625d62170e86174e8d54fa67fe0eb8ca6454d129a2ddbbeca044e16097"
+    },
+    {
+      "id": "C04",
+      "state": "empty",
+      "name": "FloatAI Cloze C04 - Visible case instructions",
+      "prefill": {},
+      "readonly": false,
+      "file": "C04-empty.html",
+      "sha256": "28e9dd2472abbd2c7962d860acacb89c88acdb3a9a4ca3adc0499cdbd308431e"
+    },
+    {
+      "id": "C04",
+      "state": "readonly",
+      "name": "FloatAI Cloze C04 - Visible case instructions",
+      "prefill": {},
+      "readonly": true,
+      "file": "C04-readonly.html",
+      "sha256": "19122a2c842b2208c7e39530768b78d2ff4518a2b8117cddbfbfbed1da1c0df4"
+    },
+    {
+      "id": "C05",
+      "state": "empty",
+      "name": "FloatAI Cloze C05 - Signed and scientific numbers",
+      "prefill": {},
+      "readonly": false,
+      "file": "C05-empty.html",
+      "sha256": "ae6b268c0a7ec89ffdfb4c6eb488715c4bd7b66507773e082f86b340c514a8e6"
+    },
+    {
+      "id": "C05",
+      "state": "readonly",
+      "name": "FloatAI Cloze C05 - Signed and scientific numbers",
+      "prefill": {},
+      "readonly": true,
+      "file": "C05-readonly.html",
+      "sha256": "96f12021c332bff0914af49248eb909135d423af5938cb96371f7ade3c7dde12"
+    },
+    {
+      "id": "C06",
+      "state": "empty",
+      "name": "FloatAI Cloze C06 - Separate radio groups",
+      "prefill": {},
+      "readonly": false,
+      "file": "C06-empty.html",
+      "sha256": "3b351b30afc657fcda67813fe13296157cb933a54961818a6f3bc2de3918dd47"
+    },
+    {
+      "id": "C06",
+      "state": "readonly",
+      "name": "FloatAI Cloze C06 - Separate radio groups",
+      "prefill": {},
+      "readonly": true,
+      "file": "C06-readonly.html",
+      "sha256": "74b1229b0d5929fb784e50fe9a892fe833a7ccd932137be5f6dbd41e527f7c15"
+    },
+    {
+      "id": "C06",
+      "state": "radio-prefilled",
+      "name": "FloatAI Cloze C06 - Separate radio groups",
+      "prefill": {
+        "1": "True"
+      },
+      "readonly": false,
+      "file": "C06-radio-prefilled.html",
+      "sha256": "64daf67a4b2a9f286d21df8c99ccee5543bab9ca36f0d6566139f1ccd634b2be"
+    },
+    {
+      "id": "C06",
+      "state": "readonly-radio",
+      "name": "FloatAI Cloze C06 - Separate radio groups",
+      "prefill": {
+        "1": "True"
+      },
+      "readonly": true,
+      "file": "C06-readonly-radio.html",
+      "sha256": "4c7a901774ad1205fc393bdce78c530659058fe80d109c70ec9b3d8bdceff527"
+    },
+    {
+      "id": "C07",
+      "state": "empty",
+      "name": "FloatAI Cloze C07 - Multiple response groups",
+      "prefill": {},
+      "readonly": false,
+      "file": "C07-empty.html",
+      "sha256": "f92021deb8cfcba792132a22a4e4f870907c3026968f878aec96a285c8bc46e6"
+    },
+    {
+      "id": "C07",
+      "state": "readonly",
+      "name": "FloatAI Cloze C07 - Multiple response groups",
+      "prefill": {},
+      "readonly": true,
+      "file": "C07-readonly.html",
+      "sha256": "1cd299edada661336c21b8468bdeb004acb1cadecad0f85e3e65973dadd8a997"
+    },
+    {
+      "id": "C07",
+      "state": "checkbox-partial",
+      "name": "FloatAI Cloze C07 - Multiple response groups",
+      "prefill": {
+        "1": [
+          "4"
+        ]
+      },
+      "readonly": false,
+      "file": "C07-checkbox-partial.html",
+      "sha256": "7896cce309427a130c5fe9e9c3c3d28aeff3be60d3a0fc9314979707d1976021"
+    },
+    {
+      "id": "C07",
+      "state": "checkbox-prefilled",
+      "name": "FloatAI Cloze C07 - Multiple response groups",
+      "prefill": {
+        "1": [
+          "2",
+          "5"
+        ]
+      },
+      "readonly": false,
+      "file": "C07-checkbox-prefilled.html",
+      "sha256": "648eb4729cc0cfe35b6ca3c99625cb405c785924c01a56787948689642158acd"
+    },
+    {
+      "id": "C08",
+      "state": "empty",
+      "name": "FloatAI Cloze C08 - Shuffled choice variants",
+      "prefill": {},
+      "readonly": false,
+      "file": "C08-empty.html",
+      "sha256": "b0ee38a5c81cb744cfca75b90c5c24cde4503f05649652ed079215d13ade44cc"
+    },
+    {
+      "id": "C08",
+      "state": "readonly",
+      "name": "FloatAI Cloze C08 - Shuffled choice variants",
+      "prefill": {},
+      "readonly": true,
+      "file": "C08-readonly.html",
+      "sha256": "b430ce77d87de382ab2f0e9ee7478418bdc66d89ec1cf45e552068a5cae9bf85"
+    },
+    {
+      "id": "C08",
+      "state": "reshuffled",
+      "name": "FloatAI Cloze C08 - Shuffled choice variants",
+      "prefill": {},
+      "readonly": false,
+      "file": "C08-reshuffled.html",
+      "sha256": "cdc0b8c61e1ed9f6f0d5ffca7a03eb9c6b1ded0fdf8728b4df5c25dbca0d5260"
+    },
+    {
+      "id": "C09",
+      "state": "empty",
+      "name": "FloatAI Cloze C09 - Preserve prefilled parts",
+      "prefill": {},
+      "readonly": false,
+      "file": "C09-empty.html",
+      "sha256": "a3931e7a923d7168e6d17a27b9054e16412e292252923a03cf4f595133f9fe96"
+    },
+    {
+      "id": "C09",
+      "state": "readonly",
+      "name": "FloatAI Cloze C09 - Preserve prefilled parts",
+      "prefill": {},
+      "readonly": true,
+      "file": "C09-readonly.html",
+      "sha256": "f671b9b03719f894c5e4f388593339b3b00a045c40f567a79e302180192a31f2"
+    },
+    {
+      "id": "C09",
+      "state": "prefilled",
+      "name": "FloatAI Cloze C09 - Preserve prefilled parts",
+      "prefill": {
+        "1": "Manual draft"
+      },
+      "readonly": false,
+      "file": "C09-prefilled.html",
+      "sha256": "2a3be4c96d777ffe29720fa9adb049acc2878379adac3e668267f8ba6917244a"
+    },
+    {
+      "id": "C09",
+      "state": "allfilled",
+      "name": "FloatAI Cloze C09 - Preserve prefilled parts",
+      "prefill": {
+        "1": "Madrid",
+        "2": "42",
+        "3": "0"
+      },
+      "readonly": false,
+      "file": "C09-allfilled.html",
+      "sha256": "4802c4cb618b24fbfa129e51176e524a04b7c5822973dbe71124d18ed0d87346"
+    },
+    {
+      "id": "C09",
+      "state": "readonly-filled",
+      "name": "FloatAI Cloze C09 - Preserve prefilled parts",
+      "prefill": {
+        "1": "Madrid",
+        "2": "42",
+        "3": "0"
+      },
+      "readonly": true,
+      "file": "C09-readonly-filled.html",
+      "sha256": "bddec7df55cb2f4da4a6625f087c52e0b5f03ab22b9f106829174ff1debac56f"
+    },
+    {
+      "id": "C10",
+      "state": "empty",
+      "name": "FloatAI Cloze C10 - Unicode and literal text",
+      "prefill": {},
+      "readonly": false,
+      "file": "C10-empty.html",
+      "sha256": "1195b174e4524816cf35315c5ae13af82bced7883dcd52475fe3371eaa1239cc"
+    },
+    {
+      "id": "C10",
+      "state": "readonly",
+      "name": "FloatAI Cloze C10 - Unicode and literal text",
+      "prefill": {},
+      "readonly": true,
+      "file": "C10-readonly.html",
+      "sha256": "56d870bd66710d9e6ee05b4343799415274d3cf1b66ec884b3326c4e6dba0e63"
+    },
+    {
+      "id": "C11",
+      "state": "empty",
+      "name": "FloatAI Cloze C11 - One part is still Cloze",
+      "prefill": {},
+      "readonly": false,
+      "file": "C11-empty.html",
+      "sha256": "18708277b264c229bf3d08a6c48897567cd0b6bbaf15266c7108d44fd692f750"
+    },
+    {
+      "id": "C11",
+      "state": "readonly",
+      "name": "FloatAI Cloze C11 - One part is still Cloze",
+      "prefill": {},
+      "readonly": true,
+      "file": "C11-readonly.html",
+      "sha256": "25d89229375b758428071d207bdd9dcab85135627bcfd12246084822b74fcae8"
+    },
+    {
+      "id": "C12",
+      "state": "empty",
+      "name": "FloatAI Cloze C12 - Instructions after the field",
+      "prefill": {},
+      "readonly": false,
+      "file": "C12-empty.html",
+      "sha256": "4c9f418d2f47918898c0f54658eace5513e1375a922a694c7cf9b43589510ff0"
+    },
+    {
+      "id": "C12",
+      "state": "readonly",
+      "name": "FloatAI Cloze C12 - Instructions after the field",
+      "prefill": {},
+      "readonly": true,
+      "file": "C12-readonly.html",
+      "sha256": "eb878319c59de68711874419a2028d4ea73472a04e034de2dd36d673392690d6"
+    }
+  ],
+  "sourceSha256": {
+    "cloze-benchmark.xml": "49d19ef6f7a46936e6cb3180a65d7175364dd62a733e756eba140329f66ae050",
+    "render_fixtures.php": "9b5c3a09924e982517b8be2643f38d66a5f40de88067f502f34d57f4878909fe"
+  }
+}

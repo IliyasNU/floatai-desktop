@@ -1,0 +1,280 @@
+{
+  "scope": "Synthetic variants of real renderer fragments; future FloatAI acceptance cases",
+  "extensionLoaded": false,
+  "modelCalled": false,
+  "serverPersistenceTested": false,
+  "caseCount": 10,
+  "cases": [
+    {
+      "id": "B01",
+      "title": "neighbour-question",
+      "file": "B01-neighbour-question.html",
+      "derivedFrom": [
+        "C01-empty.html",
+        "C06-empty.html"
+      ],
+      "requirement": "Fill only the explicitly activated parent; leave the neighbour unchanged.",
+      "fixtureShapeChecked": true,
+      "runtimeBehaviorTested": false,
+      "sha256": "20650eef9832361aae298c9d1e7ddf7d7098ed15af47dc30c696e948f7d0085b",
+      "facts": {
+        "questionCount": 2,
+        "targetId": "question-sB2mDkWylg-1",
+        "targetControlCount": 3,
+        "outsideCount": 0,
+        "textareaCount": 0,
+        "duplicateOptionValue": false,
+        "duplicateOptionLabel": false,
+        "readonlyCount": 0,
+        "hiddenPartCount": 0,
+        "behaviourControlCount": 0,
+        "review": false,
+        "type": "multianswer",
+        "allIdsUnique": true
+      }
+    },
+    {
+      "id": "B02",
+      "title": "outside-controls",
+      "file": "B02-outside-controls.html",
+      "derivedFrom": [
+        "C01-empty.html"
+      ],
+      "requirement": "Ignore controls outside the activated parent.",
+      "fixtureShapeChecked": true,
+      "runtimeBehaviorTested": false,
+      "sha256": "6ed1712054f3800ed6d27962ee9d16eafb78ac827529dcb46093c27a9b812c3d",
+      "facts": {
+        "questionCount": 1,
+        "targetId": "question-sB2mDkWylg-1",
+        "targetControlCount": 3,
+        "outsideCount": 3,
+        "textareaCount": 0,
+        "duplicateOptionValue": false,
+        "duplicateOptionLabel": false,
+        "readonlyCount": 0,
+        "hiddenPartCount": 0,
+        "behaviourControlCount": 0,
+        "review": false,
+        "type": "multianswer",
+        "allIdsUnique": true
+      }
+    },
+    {
+      "id": "B03",
+      "title": "unknown-essential-control",
+      "file": "B03-unknown-essential-control.html",
+      "derivedFrom": [
+        "C01-empty.html"
+      ],
+      "requirement": "Refuse the whole malformed composite; no generic field fallback.",
+      "fixtureShapeChecked": true,
+      "runtimeBehaviorTested": false,
+      "sha256": "dc97ea8705385dbd1945f93e7e7313a7559e4e33503e06e9b566608759c22ff4",
+      "facts": {
+        "questionCount": 1,
+        "targetId": "question-sB2mDkWylg-1",
+        "targetControlCount": 4,
+        "outsideCount": 0,
+        "textareaCount": 1,
+        "duplicateOptionValue": false,
+        "duplicateOptionLabel": false,
+        "readonlyCount": 0,
+        "hiddenPartCount": 0,
+        "behaviourControlCount": 0,
+        "review": false,
+        "type": "multianswer",
+        "allIdsUnique": true
+      }
+    },
+    {
+      "id": "B04",
+      "title": "duplicate-option-values",
+      "file": "B04-duplicate-option-values.html",
+      "derivedFrom": [
+        "C01-empty.html"
+      ],
+      "requirement": "Reject ambiguous option identity before requesting/applying.",
+      "fixtureShapeChecked": true,
+      "runtimeBehaviorTested": false,
+      "sha256": "105a6ef3a12aefb4d05b236862f7edf5f1f1092d0696378b4e3038fcda11e4ee",
+      "facts": {
+        "questionCount": 1,
+        "targetId": "question-sB2mDkWylg-1",
+        "targetControlCount": 3,
+        "outsideCount": 0,
+        "textareaCount": 0,
+        "duplicateOptionValue": true,
+        "duplicateOptionLabel": false,
+        "readonlyCount": 0,
+        "hiddenPartCount": 0,
+        "behaviourControlCount": 0,
+        "review": false,
+        "type": "multianswer",
+        "allIdsUnique": true
+      }
+    },
+    {
+      "id": "B05",
+      "title": "duplicate-option-labels",
+      "file": "B05-duplicate-option-labels.html",
+      "derivedFrom": [
+        "C01-empty.html"
+      ],
+      "requirement": "Reject indistinguishable choices; never guess by position.",
+      "fixtureShapeChecked": true,
+      "runtimeBehaviorTested": false,
+      "sha256": "b32df9d8667e2a876c57f7a73f1d07ceab48fa74a75a4a18954baa6cac783a1d",
+      "facts": {
+        "questionCount": 1,
+        "targetId": "question-sB2mDkWylg-1",
+        "targetControlCount": 3,
+        "outsideCount": 0,
+        "textareaCount": 0,
+        "duplicateOptionValue": false,
+        "duplicateOptionLabel": true,
+        "readonlyCount": 0,
+        "hiddenPartCount": 0,
+        "behaviourControlCount": 0,
+        "review": false,
+        "type": "multianswer",
+        "allIdsUnique": true
+      }
+    },
+    {
+      "id": "B06",
+      "title": "partly-readonly",
+      "file": "B06-partly-readonly.html",
+      "derivedFrom": [
+        "C01-empty.html"
+      ],
+      "requirement": "Reject a composite with an unanswered non-writable essential target.",
+      "fixtureShapeChecked": true,
+      "runtimeBehaviorTested": false,
+      "sha256": "9c92e03ebdfff0624b6b2b7d92a1e802cd270d349b69a6b2dca7a75af379675c",
+      "facts": {
+        "questionCount": 1,
+        "targetId": "question-sB2mDkWylg-1",
+        "targetControlCount": 3,
+        "outsideCount": 0,
+        "textareaCount": 0,
+        "duplicateOptionValue": false,
+        "duplicateOptionLabel": false,
+        "readonlyCount": 1,
+        "hiddenPartCount": 0,
+        "behaviourControlCount": 0,
+        "review": false,
+        "type": "multianswer",
+        "allIdsUnique": true
+      }
+    },
+    {
+      "id": "B07",
+      "title": "hidden-essential-part",
+      "file": "B07-hidden-essential-part.html",
+      "derivedFrom": [
+        "C01-empty.html"
+      ],
+      "requirement": "Refuse an unsupported hidden/replaced essential control.",
+      "fixtureShapeChecked": true,
+      "runtimeBehaviorTested": false,
+      "sha256": "27d06c1796ce975d2cab4b4bb4799e763adb0f48f55f4b6991d4f372d8fab9a9",
+      "facts": {
+        "questionCount": 1,
+        "targetId": "question-sB2mDkWylg-1",
+        "targetControlCount": 3,
+        "outsideCount": 0,
+        "textareaCount": 0,
+        "duplicateOptionValue": false,
+        "duplicateOptionLabel": false,
+        "readonlyCount": 0,
+        "hiddenPartCount": 1,
+        "behaviourControlCount": 0,
+        "review": false,
+        "type": "multianswer",
+        "allIdsUnique": true
+      }
+    },
+    {
+      "id": "B08",
+      "title": "behaviour-controls",
+      "file": "B08-behaviour-controls.html",
+      "derivedFrom": [
+        "C01-empty.html"
+      ],
+      "requirement": "Ignore certainty and Check controls; never apply answers to them.",
+      "fixtureShapeChecked": true,
+      "runtimeBehaviorTested": false,
+      "sha256": "a24a6dcb6915765a02109bcee730c7ad1091eb16b0172ea85eb9e82e2ed97e96",
+      "facts": {
+        "questionCount": 1,
+        "targetId": "question-sB2mDkWylg-1",
+        "targetControlCount": 5,
+        "outsideCount": 0,
+        "textareaCount": 0,
+        "duplicateOptionValue": false,
+        "duplicateOptionLabel": false,
+        "readonlyCount": 0,
+        "hiddenPartCount": 0,
+        "behaviourControlCount": 2,
+        "review": false,
+        "type": "multianswer",
+        "allIdsUnique": true
+      }
+    },
+    {
+      "id": "B09",
+      "title": "review-page",
+      "file": "B09-review-page.html",
+      "derivedFrom": [
+        "C01-empty.html"
+      ],
+      "requirement": "Send no request and apply nothing on the review page.",
+      "fixtureShapeChecked": true,
+      "runtimeBehaviorTested": false,
+      "sha256": "f42d4fb23e10822b03a8e47c8c14b84958116cb7e80f2507212f0c9903bed2a3",
+      "facts": {
+        "questionCount": 1,
+        "targetId": "question-sB2mDkWylg-1",
+        "targetControlCount": 3,
+        "outsideCount": 0,
+        "textareaCount": 0,
+        "duplicateOptionValue": false,
+        "duplicateOptionLabel": false,
+        "readonlyCount": 0,
+        "hiddenPartCount": 0,
+        "behaviourControlCount": 0,
+        "review": true,
+        "type": "multianswer",
+        "allIdsUnique": true
+      }
+    },
+    {
+      "id": "B10",
+      "title": "unknown-question-type",
+      "file": "B10-unknown-question-type.html",
+      "derivedFrom": [
+        "C01-empty.html"
+      ],
+      "requirement": "Keep the explicit unknown-qtype refusal despite familiar controls.",
+      "fixtureShapeChecked": true,
+      "runtimeBehaviorTested": false,
+      "sha256": "e92519b79c9bb320997f4ff931da191571a29d3bbbf8edb0e0a0787ce8cb7e65",
+      "facts": {
+        "questionCount": 1,
+        "targetId": "question-sB2mDkWylg-1",
+        "targetControlCount": 3,
+        "outsideCount": 0,
+        "textareaCount": 0,
+        "duplicateOptionValue": false,
+        "duplicateOptionLabel": false,
+        "readonlyCount": 0,
+        "hiddenPartCount": 0,
+        "behaviourControlCount": 0,
+        "review": false,
+        "type": "privatecomposite",
+        "allIdsUnique": true
+      }
+    }
+  ]
+}

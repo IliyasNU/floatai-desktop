@@ -75,7 +75,7 @@ The model must reply with JSON that names one option for each empty row, for exa
 
 FloatAI then picks the options in the empty lists one by one, and each list gets the same `input` and `change` events as when you pick an option yourself. Moodle saves the choices when you go to the next page. FloatAI reads every list back afterwards and reports success only if all of them hold the proposed options. If you change any list of the question while FloatAI waits for the reply, even if you change it back, or if Moodle replaces the question or its lists, FloatAI leaves the question alone. If the page changes a list while FloatAI fills it, FloatAI stops and says how many lists it filled. The chat shows the result as "row text → chosen option".
 
-**Select missing words** questions are described in the next section, and a number with a separate list of units after that. Other questions with drop-down lists need different handling and are not filled: **Embedded answers (Cloze)** (`multianswer`) and question types from plugins. FloatAI says why in the toolbar icon title and sends nothing.
+**Select missing words** questions are described in the next section, and a number with a separate list of units after that. Embedded answers (Cloze) have a separate composite adapter, described below. Unknown question plugins remain unsupported.
 
 ## Answer a Moodle missing words question
 
@@ -88,6 +88,14 @@ The model must reply with JSON that names one word for each empty blank, for exa
 FloatAI then picks the words in the empty blanks one by one, and each list gets the same `input` and `change` events as when you pick a word yourself. Moodle saves the choices when you go to the next page. FloatAI reads every list back afterwards. If you change any list of the question while FloatAI waits, even if you change it back, or if the passage, a list, or its words change, FloatAI leaves the question alone. If the page changes a list while FloatAI fills it, FloatAI stops, says how many blanks it filled, and does not undo them, so it never overwrites a choice you made later. The chat shows the result as "[B1] → word".
 
 FloatAI stops and fills nothing if one list shows the same word twice, because Moodle grades the exact entry and FloatAI cannot tell which one the model means. It also stops if a list sits outside the passage or the passage already contains labels like `[B1]`.
+
+## Answer a Moodle Cloze question
+
+Select a few words of a Cloze passage and use the answer shortcut, or click its passage in click mode. FloatAI reads the parent question, marks each part as `[P1]`, `[P2]`, and sends one request for the empty parts. It handles native text boxes, dropdown lists, horizontal or vertical radio groups, and horizontal or vertical checkbox groups. A Cloze question with only one part still uses this adapter.
+
+Already filled parts stay unchanged. Any checked checkbox makes its entire group filled, including a wrong or partial manual choice. If you edit any part while waiting, even if you undo the edit, the reply stays in chat. Every requested part and allowed option is checked before the first write. An unknown part, ambiguous choice, missing answer or stale control stops automatic filling. If page events interrupt the writes, FloatAI reports the interruption and keeps later manual edits.
+
+Cloze number and short-answer boxes have the same public HTML type. FloatAI does not guess their private grading rules from field width or hidden answers: it sends visible instructions and asks for an exact string. This does not validate the teacher's numeric tolerance or case rules. Image-only choice labels and custom widgets remain unsupported. No Check, Next or Submit action is performed.
 
 ## Answer a Moodle number with a unit
 
@@ -108,12 +116,12 @@ FloatAI first reads the question type that Moodle prints on the question. It fil
 - **Multiple choice** with one answer or several, **True/False**, and **Calculated multichoice**: radio buttons or checkboxes. A question with checkboxes can have only one right answer: the model decides how many to pick.
 - **Short answer**, **Numerical**, **Calculated**, **Simple calculated**, and **Essay** with a plain text area: one text box.
 - **Numerical**, **Calculated**, and **Simple calculated** with a separate unit list or unit buttons: the number and its unit, as described above.
-- **Drag and drop into text**, **Matching** (also **Random short-answer matching**), and **Select missing words**, as described above.
+- **Drag and drop into text**, **Matching** (also **Random short-answer matching**), **Select missing words**, and supported **Embedded answers (Cloze)**, as described above.
 
 It sends nothing, and says why in the toolbar icon title, for:
 
 - question types it does not know, including question types from plugins, even if they show a plain text box or radio buttons;
-- **Embedded answers (Cloze)**, **Ordering**, **Drag and drop onto image**, and **Drag and drop markers**;
+- **Ordering**, **Drag and drop onto image**, and **Drag and drop markers**;
 - a **Description**, which has nothing to answer;
 - a number you already typed without choosing its unit, so FloatAI never guesses the unit;
 - a question whose controls do not look like its type, for example a short-answer question with radio buttons;
@@ -206,4 +214,4 @@ The stand listens on `http://localhost:8765` only. Its test logins are in `tests
 
 ## Current limits
 
-FloatAI works in the main frame of regular web pages. It skips browser settings pages, PDFs, iframes, and editable fields. It expects an OpenAI-compatible Chat Completions API over HTTPS with a Bearer key. Responses arrive in one piece. Stopping or timing out ends the wait in FloatAI, though your provider may already have processed the request. In Moodle, FloatAI fills only the question types listed in [Which Moodle questions FloatAI fills](#which-moodle-questions-floatai-fills). Answer rich text editor, Cloze, ordering, image drag-and-drop, and plugin questions yourself. Moodle prints a Cloze question without the usual question text block, so in click mode a click on its text does nothing; select a few words and press the shortcut to see why FloatAI does not fill it. The Moodle support was tested on Moodle 4.5.16+ (Build: 20261124) with the standard Boost theme and deferred feedback; [docs/moodle-capabilities.md](docs/moodle-capabilities.md) lists the variants each test covers. Essays with a plain text area use the same checks as the tested types, but were not run on the local Moodle stand. Other Moodle versions or themes that change these question types, for example by replacing the drop-down lists with their own widgets, may need manual answers. FloatAI does not search the web, and a model answers only from its own knowledge, the question, and your course context.
+FloatAI works in the main frame of regular web pages. It skips browser settings pages, PDFs, iframes, and editable fields. It expects an OpenAI-compatible Chat Completions API over HTTPS with a Bearer key. Responses arrive in one piece. Stopping or timing out ends the wait in FloatAI, though your provider may already have processed the request. In Moodle, FloatAI fills only the question types listed in [Which Moodle questions FloatAI fills](#which-moodle-questions-floatai-fills). Answer rich text editor, ordering, image drag-and-drop, and unknown plugin questions yourself. Cloze uses a separate passage reader because core Moodle does not wrap it in the usual question text block. The Moodle support was tested on Moodle 4.5.16+ (Build: 20261124) with the standard Boost theme and deferred feedback; [docs/moodle-capabilities.md](docs/moodle-capabilities.md) lists the variants each test covers. Essays with a plain text area use the same checks as the tested types, but were not run on the local Moodle stand. Other Moodle versions or themes that change these question types, for example by replacing the drop-down lists with their own widgets, may need manual answers. FloatAI does not search the web, and a model answers only from its own knowledge, the question, and your course context.

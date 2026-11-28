@@ -17,6 +17,7 @@ import {
 } from './fieldReply';
 import { BEHAVIOUR_CONTROLS } from './moodleTypes';
 import { applyGapSelect, readGapSelect, type GapSelectQuestion } from './gapSelect';
+import { applyCloze, readCloze, type ClozeQuestion } from './cloze';
 import { applyNumberUnit, readNumberUnit, type NumberUnitQuestion } from './numberUnit';
 import { PortClient } from './port';
 import { PlainClickWatcher } from './questionClick';
@@ -112,8 +113,9 @@ type PageRequest = {
   id: string;
   timer: ReturnType<typeof setTimeout>;
   accepted: boolean;
-  target: FieldTarget | HighlightTarget | ChoiceTarget | MatchTarget | SelectTarget | UnitTarget | GapTarget;
+  target: FieldTarget | HighlightTarget | ChoiceTarget | MatchTarget | SelectTarget | UnitTarget | GapTarget | ClozeTarget;
 };
+type ClozeTarget = { kind: 'cloze'; url: string; cloze: ClozeQuestion; changed: AbortController };
 
 /** How many failed questions keep a «Повторить запрос» button. */
 const RETRY_MAX = 10;
@@ -534,6 +536,7 @@ export class Controller {
     else if (target.kind === 'select') this.submitQuestionSelect(question, limit, trigger);
     else if (target.kind === 'unit') this.submitQuestionUnit(question, limit, trigger);
     else if (target.kind === 'gapselect') this.submitQuestionGaps(question, limit, trigger);
+    else if (target.kind === 'cloze') this.submitQuestionCloze(question, limit, trigger);
     else this.submitQuestionChoice(question, limit, trigger);
     return true;
   }
@@ -553,6 +556,22 @@ export class Controller {
     this.clearSelection();
     const target: SelectTarget = { kind: 'select', url: location.href, lists, changed };
     this.startPageRequest(target, lists.text, lists.hiddenExcluded, encoded.data.length ? encoded.data : undefined, trigger);
+  }
+
+  private submitQuestionCloze(question: Element, limit: number, trigger: AnswerTrigger): void {
+    const cloze = readCloze(question, this.host);
+    if ('error' in cloze) return this.reportChoiceStatus(cloze.error);
+    if (Array.from(cloze.text).length > limit) return this.reportChoiceStatus('Вопрос длиннее лимита текста. Увеличьте лимит в настройках');
+    const encoded = encodeSelectedImages(cloze.images, 'question');
+    if ('error' in encoded) return this.reportChoiceStatus(encoded.error);
+    const changed = new AbortController();
+    const touched = (e: Event): void => {
+      if (e.target instanceof Element && e.target.matches('input,select,textarea') && !e.target.closest(BEHAVIOUR_CONTROLS)) changed.abort();
+    };
+    for (const type of ['input', 'change']) question.addEventListener(type, touched, { capture: true, signal: changed.signal });
+    this.clearSelection();
+    this.startPageRequest({ kind: 'cloze', url: location.href, cloze, changed }, cloze.text, cloze.hiddenExcluded,
+      encoded.data.length ? encoded.data : undefined, trigger);
   }
 
   private submitQuestionGaps(question: Element, limit: number, trigger: AnswerTrigger): void {
@@ -657,6 +676,7 @@ export class Controller {
       : target.kind === 'select' ? { choiceHint: 'select' as const }
       : target.kind === 'unit' ? { choiceHint: 'unit' as const }
       : target.kind === 'gapselect' ? { choiceHint: 'gapselect' as const }
+      : target.kind === 'cloze' ? { choiceHint: 'cloze' as const }
       : { choiceHint: target.kind === 'choice' ? (target.choice.multiple ? 'multiple' as const : 'question' as const) : true as const };
     // The worker refuses a click request if click mode is off in settings by now.
     const via = trigger === 'click' ? { trigger: 'click' as const } : {};
@@ -675,7 +695,7 @@ export class Controller {
       const { target } = this.pageRequest;
       if (target.kind === 'field') target.edited.abort();
       else if (target.kind === 'choice' || target.kind === 'match' || target.kind === 'select' || target.kind === 'unit' ||
-        target.kind === 'gapselect') target.changed.abort();
+        target.kind === 'gapselect' || target.kind === 'cloze') target.changed.abort();
     }
     this.pageRequest = null;
     this.pendingHighlight = null;
@@ -691,6 +711,7 @@ export class Controller {
     else if (target?.kind === 'select') this.reportChoiceStatus(`Списки не заполнены: ${message}`.slice(0, 160));
     else if (target?.kind === 'unit') this.reportChoiceStatus(`Ответ не вставлен: ${message}`.slice(0, 160));
     else if (target?.kind === 'gapselect') this.reportChoiceStatus(`Пропуски не заполнены: ${message}`.slice(0, 160));
+    else if (target?.kind === 'cloze') this.reportChoiceStatus(`Cloze не заполнен: ${message}`.slice(0, 160));
     else if (target?.source === 'command') this.reportChoiceStatus(`Ответ не вставлен: ${message}`.slice(0, 160));
     else this.toast(message, true);
   }
@@ -702,6 +723,7 @@ export class Controller {
     if (target.kind === 'select') return target.lists.question;
     if (target.kind === 'unit') return target.numberUnit.question;
     if (target.kind === 'gapselect') return target.gaps.question;
+    if (target.kind === 'cloze') return target.cloze.question;
     if (target.kind === 'field') return target.question;
     return null;
   }
@@ -780,6 +802,23 @@ export class Controller {
     }
     if (target.kind === 'gapselect') {
       this.applyQuestionGaps(target, turn, canApply);
+      return;
+    }
+    if (target.kind === 'cloze') {
+      const wasChanged = target.changed.signal.aborted;
+      this.resetPageRequest();
+      const reply = readQuestionReply(turn);
+      if (!reply?.ok || reply.value.kind !== 'cloze') {
+        if (canApply && !wasChanged) this.offerRetry(turn.turnId, target.cloze.question);
+        this.reportChoiceStatus(`${problemTitle(reply && !reply.ok ? reply.problem : 'bad_format')}. Ответ — в чате FloatAI`);
+      } else if (!canApply || wasChanged) {
+        this.reportChoiceStatus(`${!canApply ? 'Вкладка неактивна' : 'Ответ изменён вручную'}. Ответ — в чате FloatAI`);
+      } else {
+        let result: ReturnType<typeof applyCloze>;
+        try { result = applyCloze(target.cloze, reply.value.answers, this.host); }
+        catch { result = { ok: false, message: 'Заполнение Cloze прервано. Проверьте поля' }; }
+        this.reportChoiceStatus(result.ok ? 'Cloze заполнен на странице' : `${result.message}. Ответ — в чате FloatAI`.slice(0, 160));
+      }
       return;
     }
     if (target.kind === 'unit') {

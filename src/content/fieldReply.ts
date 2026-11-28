@@ -166,6 +166,13 @@ export function selectedQuestion(range: Range): SelectedQuestion {
  * make the target unclear.
  */
 export function clickedQuestion(target: Element): SelectedQuestion {
+  const cloze = target.closest('.que.multianswer');
+  if (cloze && target.closest('.formulation') && !target.closest(`${QUESTION_CHROME}, input,select,textarea,button,label,.accesshide,.sr-only,.answer,.subquestion`)) {
+    if (cloze.querySelectorAll('.formulation').length !== 1 || cloze.querySelector('.que') || cloze.parentElement?.closest('.que')) {
+      return { kind: 'error', message: 'Не удалось определить структуру Cloze' };
+    }
+    return { kind: 'question', question: cloze };
+  }
   const condition = target.closest(CONDITION) ?? matchRowText(target);
   const question = condition?.closest(QUESTION);
   if (!condition || !question) return { kind: 'none' };
@@ -187,6 +194,7 @@ export type QuestionTarget =
   | { kind: 'unit' }
   /** Blanks with drop-down lists in the passage of a "Select missing words" question: see gapSelect.ts. */
   | { kind: 'gapselect' }
+  | { kind: 'cloze' }
   | { kind: 'error'; message: string };
 
 /**
@@ -205,6 +213,7 @@ export function questionTarget(question: Element): QuestionTarget {
   if (type.route === 'ddwtos') return { kind: 'match' };
   if (type.route === 'select') return { kind: 'select' };
   if (type.route === 'gapselect') return { kind: 'gapselect' };
+  if (type.route === 'cloze') return { kind: 'cloze' };
   // A numerical or calculated question with a separate unit never falls back to the box alone.
   if (type.route === 'number' && question.querySelector(UNIT_CONTROLS)) return { kind: 'unit' };
   if (type.route !== 'generic' && type.route !== 'number') return { kind: 'unsupported' };

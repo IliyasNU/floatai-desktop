@@ -158,7 +158,7 @@ describe('reading a missing words question', () => {
       gapQuestion('2', '<p>The capital of France is {1}.</p>', [{ group: 1, options: [['1', 'Paris'], ['2', 'Rome']] }], { type: 'multianswer' }),
     );
     expect(questionTarget(el('#question-1'))).toEqual({ kind: 'gapselect' });
-    expect(questionTarget(el('#question-2'))).toEqual({ kind: 'error', message: 'FloatAI не заполняет вопросы типа «Вложенные ответы (Cloze)». Ответьте вручную' });
+    expect(questionTarget(el('#question-2'))).toEqual({ kind: 'cloze' });
     for (const select of lists('#question-1')) select.disabled = true;
     expect(questionTarget(el('#question-1'))).toEqual({ kind: 'error', message: 'Вопрос открыт только для просмотра' });
     for (const select of lists('#question-1')) select.disabled = false;

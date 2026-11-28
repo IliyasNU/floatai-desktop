@@ -144,7 +144,7 @@ describe('question types', () => {
       question('q3', '', 'Put the steps in order.', 'ordering'),
       question('q4', '', 'Read this passage first.', 'description'),
     );
-    expect(questionTarget(el('#q1'))).toEqual({ kind: 'error', message: refused('Вложенные ответы (Cloze)') });
+    expect(questionTarget(el('#q1'))).toEqual({ kind: 'cloze' });
     // "Select missing words" has its own adapter (gapSelect.ts), which checks the passage and its lists.
     expect(questionTarget(el('#q2'))).toEqual({ kind: 'gapselect' });
     expect(questionTarget(el('#q3'))).toEqual({ kind: 'error', message: refused('Упорядочивание') });
