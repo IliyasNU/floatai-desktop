@@ -1,5 +1,5 @@
 import type {
-  ActiveRequest, ApiView, Branch, ChoiceHintKind, ClientState, ErrorCategory, ErrorInfo, FieldAnswerKind, FieldReplyKind, Settings, TemplateId,
+  ActiveRequest, ApiView, Branch, Dialog, ChoiceHintKind, ClientState, ErrorCategory, ErrorInfo, FieldAnswerKind, FieldReplyKind, Settings, TemplateId,
   Turn,
 } from '../shared/types';
 import { isSystemicError } from '../shared/types';
@@ -9,7 +9,7 @@ import { branchContext, buildFollowupMessages, buildQuoteRequest, contextFromSet
 import { charLength, hashText, randomId } from '../shared/hash';
 import { chatCompletion, type AdapterResult } from './adapter';
 import { apiView, getApiSession, notReadyText, type ApiSession } from './apiConfig';
-import { findTurn, loadDialog, newDialog, recoverInterrupted, saveDialog } from './dialogStore';
+import { findTurn, loadDialog, loadTurnImages, newDialog, recoverInterrupted, saveDialog, StorageFullError } from './dialogStore';
 import { diag } from './diag';
 import { withLock } from './mutex';
 import { getAuto, isExcluded, RateLimiter, setAuto } from './policy';
@@ -38,12 +38,42 @@ export function notice(conn: Conn, message: string, clientId?: string): void {
   post(conn, { type: 'NOTICE', message, clientId });
 }
 
+const STORAGE_FULL = 'Не удалось сохранить историю: хранилище браузера переполнено. Очистите диалоги в настройках';
+
+/**
+ * Results the worker received but the browser refused to store, by document. The chat shows them until the dialog is
+ * saved again, so a received answer is never lost silently and the window never waits for ever. They live only as long
+ * as this worker; after a restart, recovery marks the stored request as interrupted.
+ */
+const unsaved = new Map<string, { requestId: string; dialog: Dialog }>();
+
+/** The dialog as the user should see it: the stored one, or the unsaved result of its running request. */
+async function currentDialog(documentId: string): Promise<Dialog | null> {
+  const stored = await loadDialog(documentId);
+  const memo = unsaved.get(documentId);
+  if (memo && stored?.activeRequest?.requestId === memo.requestId && stored.dialogId === memo.dialog.dialogId) {
+    return structuredClone(memo.dialog);
+  }
+  unsaved.delete(documentId);
+  return stored;
+}
+
+/** A branch whose turns carry their images again, for a request. A turn whose images are gone is marked so. */
+async function withImages(documentId: string, branch: Branch): Promise<Branch> {
+  const turns = await Promise.all(branch.turns.map(async (turn) => {
+    if (!turn.attachments?.length) return turn;
+    const images = await loadTurnImages(documentId, turn);
+    return images ? { ...turn, images } : { ...turn, attachments: undefined, imagesDropped: true };
+  }));
+  return { ...branch, turns };
+}
+
 export async function buildClientState(conn: Conn): Promise<ClientState> {
   const [settings, ui, session, dialog, auto] = await Promise.all([
     getSettings(),
     getUiPrefs(),
     getApiSession(),
-    loadDialog(conn.documentId),
+    currentDialog(conn.documentId),
     getAuto(conn.documentId),
   ]);
   const api = await apiView(session);
@@ -55,9 +85,11 @@ export async function buildClientState(conn: Conn): Promise<ClientState> {
       // The request context (course text, system instruction) stays in the worker.
       branches: dialog?.branches.map(({ context: _context, ...branch }) => ({
         ...branch,
-        turns: branch.turns.map(({ images, ...turn }) => images && turn.quote
-          ? { ...turn, quote: { ...turn.quote, imageCount: images.length } }
-          : turn),
+        // Image data and storage IDs stay in the worker; the page gets the count.
+        turns: branch.turns.map(({ images, attachments, ...turn }) => {
+          const count = images?.length ?? attachments?.length ?? 0;
+          return count && turn.quote ? { ...turn, quote: { ...turn.quote, imageCount: count } } : turn;
+        }),
       })) ?? [],
       busy: !!dialog?.activeRequest,
       busyTurnId: dialog?.activeRequest?.turnId ?? null,
@@ -110,7 +142,7 @@ function notReadyError(view: ApiView): ErrorInfo {
  * policy, and the chat shows both. A retry of the first turn calls this again: it sends today's settings and the note
  * shows them.
  */
-function startBranchRequest(settings: Settings, branch: Branch, turn: Turn): ChatMessage[] {
+function startBranchRequest(settings: Settings, branch: Branch, turn: Turn, images = turn.images): ChatMessage[] {
   const context = contextFromSettings(settings, turn.quote);
   branch.context = context;
   if (turn.quote) {
@@ -118,7 +150,7 @@ function startBranchRequest(settings: Settings, branch: Branch, turn: Turn): Cha
     turn.quote.courseContextChars = question ? charLength(context.courseContext) || undefined : undefined;
     turn.quote.answerPolicy = question ? context.policy : undefined;
   }
-  return buildQuoteRequest(context, turn);
+  return buildQuoteRequest(context, { ...turn, images });
 }
 
 function failTurn(turn: Turn, error: ErrorInfo): void {
@@ -182,8 +214,9 @@ async function runRequest(documentId: string, job: Job): Promise<void> {
     kind: req.kind,
   });
 
+  let storageFailed = false;
   const settled = await withLock(documentId, async (): Promise<{ ok: boolean; category?: ErrorCategory } | null> => {
-    const d = await loadDialog(documentId);
+    const d = await currentDialog(documentId);
     if (!d || d.dialogId !== req.dialogId || d.activeRequest?.requestId !== req.requestId) {
       diag({ event: 'late_drop' });
       return null;
@@ -209,15 +242,23 @@ async function runRequest(documentId: string, job: Job): Promise<void> {
       }
     }
     if (!result.ok && req.quoteHash) d.processed = d.processed.filter((h) => h !== req.quoteHash);
-    if (!(await saveDialog(d))) {
-      diag({ event: 'late_drop' });
-      return null;
+    try {
+      if (!(await saveDialog(d))) {
+        diag({ event: 'late_drop' });
+        return null;
+      }
+      unsaved.delete(documentId);
+    } catch (e) {
+      if (!(e instanceof StorageFullError)) throw e;
+      unsaved.set(documentId, { requestId: req.requestId, dialog: structuredClone(d) });
+      storageFailed = true;
     }
     return outcome;
   });
 
   const conn = connections.get(documentId);
   if (!conn) return;
+  if (storageFailed) notice(conn, 'Ответ получен, но не сохранён в истории: хранилище браузера переполнено. Скопируйте его сейчас');
   if (settled) {
     post(conn, { type: 'SETTLED', turnId: req.turnId, ok: settled.ok, category: settled.category, kind: req.kind });
     if (!settled.ok && req.kind === 'auto' && isSystemicError(settled.category)) {
@@ -286,7 +327,7 @@ export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> 
   const view = await apiView(session);
   const quoteHash = hashText(text);
   const job = await withLock(conn.documentId, async (): Promise<Job | null> => {
-    const d = (await loadDialog(conn.documentId)) ?? newDialog(conn.documentId, conn.tabId, conn.origin);
+    const d = (await currentDialog(conn.documentId)) ?? newDialog(conn.documentId, conn.tabId, conn.origin);
     if (d.seenClientIds.includes(cmd.clientId)) return null;
     d.seenClientIds.push(cmd.clientId);
     if (d.activeRequest) {
@@ -340,7 +381,7 @@ export async function submitQuote(conn: Conn, cmd: QuoteCommand): Promise<void> 
       return null;
     }
     return { req, messages, session, timeoutSec: settings.timeoutSec };
-  });
+  }).catch(storageRefused(conn, cmd.clientId));
   await pushState(conn);
   if (!job && cmd.kind === 'auto' && !view.ready) await pauseAuto(conn, 'API не готов');
   launch(conn.documentId, job);
@@ -357,7 +398,7 @@ export async function submitFollowup(conn: Conn, cmd: { clientId: string; text: 
   const session = await getApiSession();
   const view = await apiView(session);
   const job = await withLock(conn.documentId, async (): Promise<Job | null> => {
-    const d = (await loadDialog(conn.documentId)) ?? newDialog(conn.documentId, conn.tabId, conn.origin);
+    const d = (await currentDialog(conn.documentId)) ?? newDialog(conn.documentId, conn.tabId, conn.origin);
     if (d.seenClientIds.includes(cmd.clientId)) return null;
     d.seenClientIds.push(cmd.clientId);
     if (d.activeRequest) {
@@ -378,7 +419,7 @@ export async function submitFollowup(conn: Conn, cmd: { clientId: string; text: 
       return null;
     }
     // A follow-up uses the context its branch started with, never a newer one from settings.
-    const messages = buildFollowupMessages(branchContext(branch, settings), branch, turn.turnId);
+    const messages = buildFollowupMessages(branchContext(branch, settings), await withImages(conn.documentId, branch), turn.turnId);
     const req: ActiveRequest = {
       requestId: randomId(),
       dialogId: d.dialogId,
@@ -393,7 +434,7 @@ export async function submitFollowup(conn: Conn, cmd: { clientId: string; text: 
       return null;
     }
     return { req, messages, session, timeoutSec: settings.timeoutSec };
-  });
+  }).catch(storageRefused(conn));
   await pushState(conn);
   launch(conn.documentId, job);
 }
@@ -406,7 +447,7 @@ export async function retryTurn(conn: Conn, cmd: { clientId: string; turnId: str
   const session = await getApiSession();
   const view = await apiView(session);
   const job = await withLock(conn.documentId, async (): Promise<Job | null> => {
-    const d = await loadDialog(conn.documentId);
+    const d = await currentDialog(conn.documentId);
     if (!d || d.seenClientIds.includes(cmd.clientId)) return null;
     d.seenClientIds.push(cmd.clientId);
     const found = findTurn(d, cmd.turnId);
@@ -421,6 +462,16 @@ export async function retryTurn(conn: Conn, cmd: { clientId: string; turnId: str
       await saveDialog(d);
       return null;
     }
+    // A retry sends the same request again. If storage had to shorten its text or drop its images, it cannot.
+    const full = await withImages(conn.documentId, branch);
+    const first = index === 0 ? full.turns[0] : undefined;
+    if (first?.quote?.storageTrimmed || first?.imagesDropped) {
+      await saveDialog(d);
+      notice(conn, first.imagesDropped
+        ? 'Изображения этого вопроса удалены из истории, чтобы уложиться в лимит. Задайте вопрос заново'
+        : 'Текст этого вопроса сокращён в истории, чтобы уложиться в лимит. Выделите его заново');
+      return null;
+    }
     turn.status = 'pending';
     turn.error = undefined;
     turn.startedAt = Date.now();
@@ -429,8 +480,8 @@ export async function retryTurn(conn: Conn, cmd: { clientId: string; turnId: str
     // context, as for any follow-up.
     const messages =
       index === 0 && turn.quote
-        ? startBranchRequest(settings, branch, turn)
-        : buildFollowupMessages(branchContext(branch, settings), branch, turn.turnId);
+        ? startBranchRequest(settings, branch, turn, first?.images)
+        : buildFollowupMessages(branchContext(branch, settings), full, turn.turnId);
     const quoteHash = turn.quote?.fieldReply || turn.quote?.choiceHint || turn.images ? undefined : turn.quote?.hash;
     const req: ActiveRequest = {
       requestId: randomId(),
@@ -448,15 +499,24 @@ export async function retryTurn(conn: Conn, cmd: { clientId: string; turnId: str
       return null;
     }
     return { req, messages, session, timeoutSec: settings.timeoutSec };
-  });
+  }).catch(storageRefused(conn));
   await pushState(conn);
   launch(conn.documentId, job);
+}
+
+/** A request whose journal the browser refused to store is not sent: nothing waits, and the user is told why. */
+function storageRefused(conn: Conn, clientId?: string): (e: unknown) => null {
+  return (e) => {
+    if (!(e instanceof StorageFullError)) throw e;
+    notice(conn, STORAGE_FULL, clientId);
+    return null;
+  };
 }
 
 export async function stopRequest(conn: Conn): Promise<void> {
   if (abortDocument(conn.documentId, 'stop') > 0) return; // результат запишет runRequest
   await withLock(conn.documentId, async () => {
-    const d = await loadDialog(conn.documentId);
+    const d = await currentDialog(conn.documentId);
     if (!d?.activeRequest) return;
     const found = findTurn(d, d.activeRequest.turnId);
     if (found) {
@@ -465,7 +525,7 @@ export async function stopRequest(conn: Conn): Promise<void> {
       found.turn.finishedAt = Date.now();
     }
     d.activeRequest = null;
-    await saveDialog(d);
+    await saveDialog(d).catch(() => false);
   });
   await pushState(conn);
 }
@@ -474,7 +534,8 @@ export async function stopRequest(conn: Conn): Promise<void> {
 export async function clearDialog(conn: Conn): Promise<void> {
   await withLock(conn.documentId, async () => {
     abortDocument(conn.documentId, 'clear');
-    await saveDialog(newDialog(conn.documentId, conn.tabId, conn.origin));
+    unsaved.delete(conn.documentId);
+    await saveDialog(newDialog(conn.documentId, conn.tabId, conn.origin)).catch(() => false);
   });
   await pushState(conn);
 }

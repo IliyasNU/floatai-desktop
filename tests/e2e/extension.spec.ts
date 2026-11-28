@@ -2344,3 +2344,43 @@ test('answer policy persists through options and reaches question requests in an
     expect(await page.locator('#responseform').getAttribute('data-submitted')).toBeNull();
   } finally { provider.answer = old; await saveAnswerTrigger('selection'); await options.close(); await page.close(); }
 });
+
+test('an image-heavy history stays within the session storage budget as Chrome measures it', async () => {
+  const measured = await sw.evaluate(async () => {
+    type Hook = {
+      newDialog(documentId: string, tabId: number, origin: string): { branches: unknown[] };
+      saveDialog(d: unknown): Promise<boolean>;
+      deleteDialogsForTab(tabId: number): Promise<string[]>;
+    };
+    const hook = (self as unknown as { __floataiTest: Hook }).__floataiTest;
+    const area = chrome.storage.session as unknown as { getBytesInUse?: (keys: null) => Promise<number> };
+    const image = (n: number): string => `data:image/png;base64,${String(n % 10).repeat(150 * 1024)}`;
+    const tabs = Array.from({ length: 14 }, (_, i) => 990000 + i);
+    for (const [i, tab] of tabs.entries()) {
+      const d = hook.newDialog(`e2e-budget-${i}`, tab, 'https://localhost');
+      d.branches.push({
+        branchId: 'b', source: 'manual',
+        turns: [{
+          turnId: 't', kind: 'manual', status: 'done', startedAt: 1, answer: 'Ответ😀'.repeat(24000),
+          images: Array.from({ length: 6 }, (_, n) => image(n + i)),
+          quote: { text: 'Вопрос '.repeat(2800), length: 19600, hash: `h${i}`, hiddenExcluded: false, template: 'custom', translateLang: 'русский', customInstruction: '' },
+        }],
+      });
+      await hook.saveDialog(d);
+    }
+    const all = await chrome.storage.session.get(null);
+    const estimate = Object.entries(all).reduce((n, [k, v]) => n + k.length + new TextEncoder().encode(JSON.stringify(v)).length, 0);
+    const inUse = typeof area.getBytesInUse === 'function' ? await area.getBytesInUse(null) : null;
+    const dialogs = Object.keys(all).filter((k) => k.startsWith('dlg:e2e-budget-')).length;
+    for (const tab of tabs) await hook.deleteDialogsForTab(tab);
+    const left = Object.keys(await chrome.storage.session.get(null)).filter((k) => k.includes('e2e-budget-')).length;
+    return { estimate, inUse, dialogs, left };
+  });
+  console.log(`[storage] bytes in use ${measured.inUse ?? 'n/a'}, JSON estimate ${measured.estimate}, dialogs kept ${measured.dialogs}`);
+  expect(measured.inUse).not.toBeNull();
+  // 3 MB of records + 4 MB of images is the FloatAI budget; Chrome's session quota is 10 MB.
+  expect(measured.inUse!).toBeLessThanOrEqual(7.5 * 1024 * 1024);
+  expect(measured.dialogs).toBeGreaterThan(0);
+  expect(measured.dialogs).toBeLessThan(14);
+  expect(measured.left).toBe(0);
+});

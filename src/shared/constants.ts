@@ -27,8 +27,21 @@ export const CONTEXT_BUDGET_CHARS = 32000;
 /** Сколько последних пар ветки может войти в контекст помимо закреплённой первой. */
 export const CONTEXT_RECENT_PAIRS = 5;
 
+/**
+ * Budgets of the history in chrome.storage.session (10 MB for the whole extension). Sizes are UTF-8 bytes of the stored
+ * JSON. A dialog record holds text only; its images are stored in their own keys and counted separately.
+ * - one dialog record: DIALOG_MAX_BYTES, at most DIALOG_MAX_TURNS turns;
+ * - all dialog records: DIALOGS_MAX_BYTES, at most MAX_DIALOGS dialogs;
+ * - the images of one dialog: DIALOG_ATTACHMENTS_MAX_BYTES (one turn has at most
+ *   MAX_SELECTION_IMAGES × MAX_SELECTION_IMAGE_CHARS, about 1.3 MB, so it always fits);
+ * - the images of all dialogs: ATTACHMENTS_MAX_BYTES.
+ * Together at most 7 MB, which leaves room for the other session data and for the storage's own overhead.
+ */
 export const DIALOG_MAX_TURNS = 30;
 export const DIALOG_MAX_BYTES = 300 * 1024;
+export const DIALOGS_MAX_BYTES = 3 * 1024 * 1024;
+export const DIALOG_ATTACHMENTS_MAX_BYTES = 2 * 1024 * 1024;
+export const ATTACHMENTS_MAX_BYTES = 4 * 1024 * 1024;
 export const MAX_DIALOGS = 20;
 export const PROCESSED_MAX = 50;
 

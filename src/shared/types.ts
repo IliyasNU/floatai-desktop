@@ -97,6 +97,8 @@ export interface QuoteInfo {
   courseContextChars?: number;
   /** The reply contract the request asked for (FIELD_REPLY_CONTRACT). Missing in turns saved by earlier versions. */
   replyContract?: string;
+  /** The quote text was shortened to keep the history within its storage budget. It cannot be sent again. */
+  storageTrimmed?: boolean;
   answerPolicy?: 'best_effort' | 'strict';
 }
 
@@ -104,11 +106,22 @@ export interface Turn {
   turnId: string;
   kind: RequestKind;
   quote?: QuoteInfo;
+  /**
+   * Image data of a new turn. The first save moves it into attachments (dialogStore.ts), so the dialog record that is
+   * rewritten on every change holds no image data. Dialogs saved by earlier versions may still hold it here.
+   */
   images?: string[];
+  /** Images stored in their own keys, in marker order. */
+  attachments?: { id: string; bytes: number }[];
+  /** The images of this turn were removed to keep the history within its storage budget. */
+  imagesDropped?: boolean;
   question?: string;
   status: TurnStatus;
   answer?: string;
+  /** Set by the provider's length limit, or when FloatAI shortened the stored answer (`storageTrimmed`). */
   truncated?: boolean;
+  /** FloatAI shortened this answer to keep the history within its storage budget. The answer counts as cut. */
+  storageTrimmed?: boolean;
   refusal?: boolean;
   error?: ErrorInfo;
   startedAt: number;

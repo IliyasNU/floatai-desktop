@@ -68,8 +68,10 @@ export function turnUserContent(turn: Turn, nonce?: string, courseContext = ''):
   return turn.question ?? '';
 }
 
+const IMAGES_DROPPED = '\n\n(Изображения этого фрагмента удалены из истории, чтобы уложиться в лимит хранения.)';
+
 function userMessage(turn: Turn, nonce?: string, courseContext?: string): ChatMessage {
-  const text = turnUserContent(turn, nonce, courseContext);
+  const text = turnUserContent(turn, nonce, courseContext) + (turn.imagesDropped && !turn.images?.length ? IMAGES_DROPPED : '');
   if (!turn.images?.length) return { role: 'user', content: text };
   const content: MessagePart[] = [{ type: 'text', text }];
   for (const [index, url] of turn.images.entries()) {

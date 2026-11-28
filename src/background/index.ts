@@ -1,5 +1,5 @@
 import { onConnect } from './clientHandlers';
-import { deleteDialogsForTab } from './dialogStore';
+import { deleteDialogsForTab, newDialog, saveDialog } from './dialogStore';
 import { forgetTab } from './clickTabs';
 import { activateTab, autoStartOpenTabs, autoStartTab, injectInto, resumeClickMode } from './injection';
 import { onMessage } from './optionsHandlers';
@@ -79,5 +79,6 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 
 if (__FLOATAI_TEST__) {
   // Тестовый хук: клик по панели браузера не автоматизируется, поэтому e2e открывает окно напрямую.
-  (globalThis as unknown as { __floataiTest: unknown }).__floataiTest = { injectInto, onCommand };
+  // The storage functions let a browser test measure real quota use of a large history.
+  (globalThis as unknown as { __floataiTest: unknown }).__floataiTest = { injectInto, onCommand, newDialog, saveDialog, deleteDialogsForTab };
 }
