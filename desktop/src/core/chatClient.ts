@@ -1,6 +1,6 @@
 import type { ChatMessage, ErrorInfo, TokenUsage } from './types';
 import { classifyHttpError, maskSecret } from './errors';
-import { SseParser } from './sse';
+import { SseEventTooLarge, SseParser } from './sse';
 
 export const RESPONSE_MAX_BYTES = 4 * 1024 * 1024;
 export const ANSWER_MAX_CHARS = 200_000;
@@ -31,6 +31,48 @@ export interface StreamOptions {
 
 class TooLarge extends Error {}
 
+/** Body size read for an error status: enough for any provider message. */
+const ERROR_BODY_MAX_BYTES = 64 * 1024;
+
+/**
+ * Settles with `p`, or rejects as soon as `signal` aborts, even if whatever produced `p` ignores the signal (a fetch
+ * implementation or a body stream that never ends). A promise given up this way gets a no-op catch, so a late
+ * failure is not an unhandled rejection.
+ */
+function untilAbort<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
+  const abandon = (): void => void p.catch(() => undefined);
+  if (signal.aborted) {
+    abandon();
+    return Promise.reject(new DOMException('Aborted', 'AbortError'));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => {
+      abandon();
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    p.then(
+      (v) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(v);
+      },
+      (e: unknown) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(e);
+      },
+    );
+  });
+}
+
+/** Releases a body without waiting: a stream whose cancel never finishes must not hold up the answer. */
+function release(reader: ReadableStreamDefaultReader<Uint8Array>): void {
+  try {
+    void reader.cancel().catch(() => undefined);
+  } catch {
+    // already released
+  }
+}
+
 function authHeaders(apiKey: string): Record<string, string> {
   return apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
 }
@@ -60,10 +102,13 @@ const badResponse = (detail: string): ErrorInfo => ({
   retryable: true,
 });
 
-/** Reads a whole body with a size limit; used for errors and for providers that ignore `stream`. */
-async function readAll(res: Response, max: number, onChunk?: () => void): Promise<string> {
+/**
+ * Reads a whole body with a size limit; used for errors, for plain replies and for providers that ignore `stream`.
+ * The body is released on every way out: limit, abort, timeout or a broken connection.
+ */
+async function readAll(res: Response, max: number, signal: AbortSignal, onChunk?: () => void): Promise<string> {
   if (!res.body) {
-    const text = await res.text();
+    const text = await untilAbort(res.text(), signal);
     if (text.length > max) throw new TooLarge();
     return text;
   }
@@ -71,18 +116,31 @@ async function readAll(res: Response, max: number, onChunk?: () => void): Promis
   const decoder = new TextDecoder();
   let total = 0;
   let out = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    onChunk?.();
-    total += value.byteLength;
-    if (total > max) {
-      await reader.cancel().catch(() => undefined);
-      throw new TooLarge();
+  let complete = false;
+  try {
+    for (;;) {
+      const { done, value } = await untilAbort(reader.read(), signal);
+      if (done) break;
+      onChunk?.();
+      total += value.byteLength;
+      if (total > max) throw new TooLarge();
+      out += decoder.decode(value, { stream: true });
     }
-    out += decoder.decode(value, { stream: true });
+    complete = true;
+    return out + decoder.decode();
+  } finally {
+    if (!complete) release(reader);
   }
-  return out + decoder.decode();
+}
+
+/** What the stream said so far. Success needs [DONE] or a finish reason: a stream that just stops is not complete. */
+interface StreamState {
+  content: string;
+  refusal: string;
+  finish: unknown;
+  usage?: TokenUsage;
+  sawDone: boolean;
+  cut: boolean;
 }
 
 /** Finishes a whole (not streamed) Chat Completions reply. */
@@ -141,13 +199,12 @@ export async function streamChat(cfg: ChatConfig, messages: ChatMessage[], opts:
   else opts.signal.addEventListener('abort', onAbort, { once: true });
   arm();
 
-  let content = '';
-  let refusal = '';
+  const st: StreamState = { content: '', refusal: '', finish: null, sawDone: false, cut: false };
   const mask = (s: string): string => maskSecret(s, cfg.apiKey);
   const fail = (error: ErrorInfo): ChatResult => ({
     ok: false,
     error: { ...error, message: mask(error.message) },
-    partial: mask(content),
+    partial: mask(st.content),
     durationMs: Date.now() - started,
   });
   const transport = (): ErrorInfo => {
@@ -157,20 +214,65 @@ export async function streamChat(cfg: ChatConfig, messages: ChatMessage[], opts:
     if (opts.signal.aborted) return { category: 'aborted', message: 'Остановлено', retryable: true };
     return { category: 'network', message: `Не удалось соединиться с ${cfg.host} (сеть, прокси или сертификат)`, retryable: true };
   };
+  const tooLarge: ErrorInfo = { category: 'bad_response', message: 'Ответ провайдера слишком большой', retryable: false };
+
+  /** One `data:` payload of the stream. Returns an error to stop with, or null. */
+  const handle = (data: string): ErrorInfo | null => {
+    if (st.sawDone || st.cut) return null;
+    if (data.trim() === '[DONE]') {
+      st.sawDone = true;
+      return null;
+    }
+    let j: unknown;
+    try {
+      j = JSON.parse(data);
+    } catch {
+      return badResponse('поток не JSON');
+    }
+    if (!j || typeof j !== 'object') return badResponse('поток не объект');
+    const o = j as { error?: unknown; choices?: unknown; usage?: unknown };
+    // the provider's text is masked before it is shortened, so no part of the key can survive the cut
+    if (o.error) return classifyHttpError(500, mask(JSON.stringify({ error: o.error })), null, cfg.model);
+    st.usage = readUsage(o.usage) ?? st.usage;
+    if (!Array.isArray(o.choices) || o.choices.length === 0) return null;
+    const c = o.choices[0] as { delta?: { content?: unknown; refusal?: unknown }; finish_reason?: unknown } | null;
+    const piece = partText(c?.delta?.content);
+    if (piece) st.content += piece;
+    if (typeof c?.delta?.refusal === 'string') st.refusal += c.delta.refusal;
+    if (c?.finish_reason) st.finish = c.finish_reason;
+    if (st.content.length > ANSWER_MAX_CHARS) {
+      st.content = st.content.slice(0, ANSWER_MAX_CHARS);
+      st.cut = true;
+    }
+    return null;
+  };
+
+  /** The end of a stream: complete only with [DONE] or a finish reason. */
+  const finishStream = (): ChatResult => {
+    if (!st.sawDone && !st.finish && !st.cut) {
+      return fail({ category: 'network', message: `Соединение с ${cfg.host} закрылось до конца ответа. Получена только часть текста`, retryable: true });
+    }
+    const r = finishText(st.content, st.refusal, st.cut ? 'length' : st.finish, st.usage);
+    if (!r.ok) return fail(r.error);
+    return { ...r, content: mask(r.content), durationMs: Date.now() - started };
+  };
 
   try {
     let res: Response;
     try {
-      res = await opts.fetchImpl(cfg.endpoint, {
-        method: 'POST',
-        headers: { ...authHeaders(cfg.apiKey), 'Content-Type': 'application/json', Accept: stream ? 'text/event-stream' : 'application/json' },
-        body: JSON.stringify(stream ? { model: cfg.model, messages, stream: true } : { model: cfg.model, messages }),
-        credentials: 'omit',
-        referrerPolicy: 'no-referrer',
-        redirect: 'error',
-        cache: 'no-store',
-        signal: ctl.signal,
-      });
+      res = await untilAbort(
+        opts.fetchImpl(cfg.endpoint, {
+          method: 'POST',
+          headers: { ...authHeaders(cfg.apiKey), 'Content-Type': 'application/json', Accept: stream ? 'text/event-stream' : 'application/json' },
+          body: JSON.stringify(stream ? { model: cfg.model, messages, stream: true } : { model: cfg.model, messages }),
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+          redirect: 'error',
+          cache: 'no-store',
+          signal: ctl.signal,
+        }),
+        ctl.signal,
+      );
     } catch {
       return fail(transport());
     }
@@ -179,96 +281,86 @@ export async function streamChat(cfg: ChatConfig, messages: ChatMessage[], opts:
     if (!res.ok) {
       let body = '';
       try {
-        body = await readAll(res, 64 * 1024, arm);
+        body = await readAll(res, ERROR_BODY_MAX_BYTES, ctl.signal, arm);
       } catch {
         // the status alone is enough to explain the failure
       }
-      return fail(classifyHttpError(res.status, body, res.headers.get('retry-after'), cfg.model));
+      // the user's stop wins over an error the provider was still sending
+      if (opts.signal.aborted) return fail(transport());
+      return fail(classifyHttpError(res.status, mask(body), res.headers.get('retry-after'), cfg.model));
     }
 
     const type = (res.headers.get('content-type') ?? '').toLowerCase();
     if (!stream || !type.includes('text/event-stream') || !res.body) {
       let body: string;
       try {
-        body = await readAll(res, RESPONSE_MAX_BYTES, arm);
+        body = await readAll(res, RESPONSE_MAX_BYTES, ctl.signal, arm);
       } catch (e) {
-        if (e instanceof TooLarge) return fail({ category: 'bad_response', message: 'Ответ провайдера слишком большой', retryable: false });
+        if (e instanceof TooLarge) return fail(tooLarge);
         return fail(transport());
+      }
+      // Some proxies send a stream with a wrong content type. It is read as a stream, not refused.
+      if (stream && /^\s*(data|:|event)/.test(body) && !/^\s*[[{]/.test(body)) {
+        try {
+          const parser = new SseParser();
+          for (const d of [...parser.push(body), ...parser.flush()]) {
+            const err = handle(d);
+            if (err) return fail(err);
+          }
+        } catch (e) {
+          return fail(e instanceof SseEventTooLarge ? badResponse('событие потока слишком большое') : badResponse('поток не читается'));
+        }
+        if (st.content) opts.onText?.(mask(st.content));
+        return finishStream();
       }
       const r = finishPlain(body);
       if (!r.ok) return fail(r.error);
-      content = r.content;
-      opts.onText?.(mask(content));
+      st.content = r.content;
+      opts.onText?.(mask(st.content));
       return { ...r, content: mask(r.content), durationMs: Date.now() - started };
     }
 
     const parser = new SseParser();
     const decoder = new TextDecoder();
     const reader = res.body.getReader();
-    let finish: unknown = null;
-    let usage: TokenUsage | undefined;
     let bytes = 0;
-    let done = false;
-    let cut = false;
-
-    const handle = (data: string): ErrorInfo | null => {
-      if (data.trim() === '[DONE]') {
-        done = true;
-        return null;
-      }
-      let j: unknown;
-      try {
-        j = JSON.parse(data);
-      } catch {
-        return badResponse('поток не JSON');
-      }
-      if (!j || typeof j !== 'object') return badResponse('поток не объект');
-      const o = j as { error?: unknown; choices?: unknown; usage?: unknown };
-      if (o.error) return classifyHttpError(500, JSON.stringify({ error: o.error }), null, cfg.model);
-      usage = readUsage(o.usage) ?? usage;
-      if (!Array.isArray(o.choices) || o.choices.length === 0) return null;
-      const c = o.choices[0] as { delta?: { content?: unknown; refusal?: unknown }; finish_reason?: unknown } | null;
-      const piece = partText(c?.delta?.content);
-      if (piece) content += piece;
-      if (typeof c?.delta?.refusal === 'string') refusal += c.delta.refusal;
-      if (c?.finish_reason) finish = c.finish_reason;
-      if (content.length > ANSWER_MAX_CHARS) {
-        content = content.slice(0, ANSWER_MAX_CHARS);
-        cut = true;
-        done = true;
+    const feed = (text: string): ErrorInfo | null => {
+      for (const d of parser.push(text)) {
+        const err = handle(d);
+        if (err) return err;
+        if (st.sawDone || st.cut) break;
       }
       return null;
     };
 
     try {
-      while (!done) {
-        const { done: end, value } = await reader.read();
+      while (!st.sawDone && !st.cut) {
+        const { done: end, value } = await untilAbort(reader.read(), ctl.signal);
         if (end) {
+          // the last bytes may complete a character, and the last event may lack its blank line
+          const err = feed(decoder.decode());
+          if (err) return fail(err);
           for (const d of parser.flush()) {
-            const err = handle(d);
-            if (err) return fail(err);
+            const e2 = handle(d);
+            if (e2) return fail(e2);
           }
           break;
         }
         arm();
         bytes += value.byteLength;
-        if (bytes > RESPONSE_MAX_BYTES * 4) return fail({ category: 'bad_response', message: 'Ответ провайдера слишком большой', retryable: false });
-        const before = content.length;
-        for (const d of parser.push(decoder.decode(value, { stream: true }))) {
-          const err = handle(d);
-          if (err) return fail(err);
-          if (done) break;
-        }
-        if (content.length !== before) opts.onText?.(mask(content));
+        if (bytes > RESPONSE_MAX_BYTES * 4) return fail(tooLarge);
+        const before = st.content.length;
+        const err = feed(decoder.decode(value, { stream: true }));
+        if (err) return fail(err);
+        if (st.content.length !== before) opts.onText?.(mask(st.content));
       }
-    } catch {
+    } catch (e) {
+      if (e instanceof SseEventTooLarge) return fail(badResponse('событие потока слишком большое'));
       return fail(transport());
     } finally {
-      await reader.cancel().catch(() => undefined);
+      release(reader);
     }
-    const r = finishText(content, refusal, cut ? 'length' : finish, usage);
-    if (!r.ok) return fail(r.error);
-    return { ...r, content: mask(r.content), durationMs: Date.now() - started };
+    return finishStream();
   } finally {
     if (timer) clearTimeout(timer);
     opts.signal.removeEventListener('abort', onAbort);
@@ -278,21 +370,26 @@ export async function streamChat(cfg: ChatConfig, messages: ChatMessage[], opts:
 export type ModelList = { ok: true; models: string[] } | { ok: false; error: string };
 
 export async function listModels(baseUrl: string, apiKey: string, fetchImpl: FetchLike, timeoutMs = 15_000): Promise<ModelList> {
+  const signal = AbortSignal.timeout(timeoutMs);
   try {
-    const response = await fetchImpl(`${baseUrl}/models`, {
-      headers: authHeaders(apiKey),
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-      redirect: 'error',
-      cache: 'no-store',
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const response = await untilAbort(
+      fetchImpl(`${baseUrl}/models`, {
+        headers: authHeaders(apiKey),
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        redirect: 'error',
+        cache: 'no-store',
+        signal,
+      }),
+      signal,
+    );
     if (!response.ok) {
+      if (response.body) release(response.body.getReader());
       if (response.status === 401 || response.status === 403) return { ok: false, error: 'Провайдер не разрешил чтение списка. Проверьте ключ.' };
       if (response.status === 404 || response.status === 405) return { ok: false, error: 'Провайдер не выдаёт список моделей. Введите модель вручную.' };
       return { ok: false, error: `Не удалось загрузить модели (HTTP ${response.status}).` };
     }
-    const payload = JSON.parse(await readAll(response, RESPONSE_MAX_BYTES)) as { data?: Array<{ id?: unknown }>; models?: Array<{ name?: unknown }> } | null;
+    const payload = JSON.parse(await readAll(response, RESPONSE_MAX_BYTES, signal)) as { data?: Array<{ id?: unknown }>; models?: Array<{ name?: unknown }> } | null;
     const raw = Array.isArray(payload?.data) ? payload.data.map((m) => m?.id) : null;
     if (!raw) return { ok: false, error: 'Список моделей в неизвестном формате. Введите модель вручную.' };
     const ids = raw.filter(
