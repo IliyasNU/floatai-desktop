@@ -10,7 +10,7 @@ The app is in Russian, like the extension.
 
 ## Install
 
-Run `FloatAI-Setup-0.2.0.exe`. It installs for the current user only (no administrator rights), into
+Run `FloatAI-Setup-0.3.0.exe`. It installs for the current user only (no administrator rights), into
 `%LOCALAPPDATA%\Programs\FloatAI`, and adds a Start menu and a desktop shortcut.
 
 The installer is not code-signed. Windows SmartScreen may show "Windows protected your PC"; choose "More info" →
@@ -84,20 +84,26 @@ detects such a window.
 
 ## Data and privacy
 
-- Requests go only to the Base URL you set, when you send a chat message, test the connection, or press "Получить ответ" in the Moodle panel. FloatAI does not watch the screen and does
-  not run a local server.
+- Requests go only to the Base URL you set, when you send a chat message, test the connection, press "Получить ответ"
+  in the Moodle panel, or click a question with automatic answering enabled. Loading models also contacts that provider.
+  FloatAI does not run a local server. Click mode listens for mouse events locally; image capture requires the explicit
+  preview workflow below.
 - The API key is stored per Base URL in `%APPDATA%\FloatAI\secrets.json`, encrypted with Windows (Electron
   safeStorage / DPAPI). It is never sent to another address and never reaches the chat window. "Удалить ключ" removes
   it from the disk.
 - Settings are in `%APPDATA%\FloatAI\settings.json`. The chat history is kept in memory only and is gone when you quit.
+- When moving a profile, keep its `Local State` together with `secrets.json`: Electron needs the profile's encryption
+  metadata too. Copying only the encrypted secrets file can leave the key unreadable. The same Windows account is
+  required. Launching through a packaged desktop app can redirect this folder into that app's `LocalCache\Roaming`;
+  a normal upgrade preserves the current profile, but changing launch context may require an explicit profile move.
 - The log `%APPDATA%\FloatAI\logs\floatai.log` records events (request started, status, duration). It never records
   questions, answers, selected text, window titles or keys.
 - "Запускать вместе с Windows" adds a normal Windows "Run" entry. At startup FloatAI only shows its tray icon.
 
-## Moodle questions (desktop 0.2.0)
+## Moodle questions (desktop 0.3.0)
 
 The chat has a **Moodle · ответить на вопрос** panel. It uses Windows UI Automation, without a browser extension,
-DOM access, a debugging port, or screen coordinates. To use it:
+DOM access or a debugging port. Standard fields and drop zones use accessibility identities; free markers use freshly checked image coordinates. To use it:
 
 1. Open an editable Moodle quiz attempt in Chrome and press Ctrl+Alt+Q (or your configured FloatAI shortcut).
 2. Open the Moodle panel and press **Прочитать Moodle**. This reads the chosen browser locally; it sends no API request.
@@ -120,28 +126,82 @@ A change to **any question on the page** invalidates the snapshot. This conserva
 drafts too. Applying is one-shot, even after failure. If a later write fails, earlier writes may remain: the panel
 reports how many were verified and asks you to check the page. There is no automatic rollback or retry.
 
-Questions containing images use the existing screen-area/chat workflow and manual transfer for now. Ordering,
-drag-and-drop, rich essay editors, grouped lists, and plugin-specific widgets are not handled by this adapter.
-Pages with more than 20 lists are refused; use fewer questions per page. Automatic activation by clicking a question
-on the browser page is not implemented in the desktop app.
+### Click mode
 
-Validation: 63 unit tests and the Chrome accessibility test cover the workflow, values, events, stale replies and
-navigation with a local mock provider. Four unit fixtures were captured from real Moodle 4.5 markup. The production
-desktop path was also tested on an isolated Moodle 4.5.16+ server: single/multiple choice, text, matching, gapselect,
-number fields with radio/list units, and a mixed Cloze question. The test applied answers through UIA, saved with
-Moodle's own Next button, then compared a fresh server response. The mock answers test transfer and persistence,
-not model accuracy. Edge is accepted by the helper but has not been tested separately; Firefox is not supported by
-this adapter yet. See [the research notes](docs/moodle-accessibility.md).
+In settings, enable **Выбирать вопрос Moodle по клику на текст условия**. Click the question condition in Chrome:
+FloatAI identifies the question and opens its preview, without a shortcut. It keeps listening after navigation in the
+same window. The preference survives a restart. The optional second checkbox sends the clicked question to your
+provider and applies the answer automatically; leave it off to review each answer. Image questions always use the
+explicit image preview workflow. Browser control labels, answer options and unrelated pages do not trigger requests.
+A new click or scroll cancels a pending automatic answer. A slow accessibility hit test is skipped. A failed/restarted
+helper stops the mode, and FloatAI saves that disabled state when the settings file is writable. The tray menu can
+stop click mode and an in-progress application.
 
-Run the desktop browser check with `npx playwright test moodle.spec.ts` after `npm run build`. It starts a separate
-Chrome profile and a temporary FloatAI profile; it never uses your saved API key or browser profile.
+### Images and essays
 
-For the real-Moodle check, prepare a fresh isolated stand with the repository's `tests/moodle-stand` scripts, then
-set `FLOATAI_DESKTOP_MOODLE_URL=http://localhost:<port>` and run `npx playwright test moodle-stand.spec.ts`.
-Only localhost stands are allowed. This opt-in test uses the synthetic stand account and quiz (`cmid=1`), and needs
-a fresh attempt. Run the stand reset command with the matching Docker project before repeating it.
-The broader desktop regression run passed 19 selected tests; the free-hotkey registration test was excluded because
-the user's installed FloatAI held those shortcuts. No real API key was used for these new checks.
+For a question with pictures, press **Подготовить изображения**. FloatAI scrolls each picture into view and captures
+only its visible rectangle. Check the images and their option labels in the panel, then request the answer. Before
+application, FloatAI captures them again and compares hashes; a visual change requires a fresh answer. Images must
+fit fully within the browser viewport and one monitor. At most eight images per question are accepted.
+
+Visible top-level windows above the browser (including native password/save popups) cause a refusal if they overlap
+the image. An accessibility hit-test grid also detects many page overlays. Close an obstructing popup and prepare
+again. This is conservative: transparent overlays and animated images may be refused. The grid cannot prove that
+no small same-window overlay appeared between checks; inspect the preview. This is not background screen recording.
+
+Plain and monospaced essays, and an empty TinyMCE editor in its Moodle answer iframe, accept plain text with
+paragraphs. TinyMCE uses an explicit clipboard paste after checking the exact editor, editability and empty content.
+The previous clipboard is restored only if it has not changed. Existing drafts/templates and embedded images in the
+editor are protected. A clipboard with unsupported formats is refused. FloatAI does not submit the essay.
+
+### Drag and drop, markers and ordering
+
+- Text blanks (`ddwtos`) and fixed image drop zones (`ddimageortext`) use Moodle's keyboard path. Each cycle is
+  checked against the zone, choice group and already placed items. Reusable choices are supported; duplicate labels
+  within one group are refused rather than guessed.
+- Vertical and horizontal Ordering uses the widget's move buttons, re-reading and checking the item order after
+  every move. The model supplies a complete permutation of the numbered items, not control IDs.
+- Free image markers (`ddmarker`) require an image preview. The model returns positions relative to the fresh
+  background. FloatAI checks the image, viewport, marker identity and destination, then moves the pointer and verifies
+  placement. It stops if the pointer moves unexpectedly, focus changes or the operation is cancelled. Do not use
+  the mouse during application. Up to five uses of a marker are supported, including reusable and finite repeated
+  markers. Ambiguous labels, existing placements and covered destinations are refused.
+
+Press **Остановить** or **Esc** to stop an application between actions. Cancellation is signaled independently of the
+helper's command queue. A blocked Windows UI Automation call still has to return before the next cancellation check;
+a command timeout stops that helper and invalidates the snapshot. Commands are never automatically replayed. A partial
+failure identifies the field and reports how many fields were verified. It does not roll back: partial cycles,
+marker positions or sorting moves can remain, and must be checked on the page before continuing. FloatAI never presses
+Next, Check, Submit or Finish.
+
+### Validation and running the checks
+
+166 unit tests cover the adapters, stale sessions, independent cancellation, provider/stream faults, local storage,
+log masking and helper restarts. The packaged production regression run passed 26 tests (chat, clipboard, target fields,
+real Moodle, images, native clicks and cancellation). The free-hotkey registration test was excluded because the installed FloatAI
+held the default shortcuts. API tests use a mock provider and do not spend the user's key.
+
+The production path was tested in Chrome on an isolated Moodle 4.5.16+ server: choices, text, numbers/units, matching,
+gapselect, Cloze, essays/TinyMCE, text/image drop zones, both Ordering layouts and ordinary/repeated markers. The tests
+saved with Moodle's own Next button and checked fresh server responses. They verify transfer and persistence, not AI
+answer accuracy. Edge is accepted by the helper but was not tested separately. Firefox is not supported by this
+adapter. Grouped lists, other rich editors and plugin-specific widgets are not universally supported.
+
+Run `npm run build` first. For local browser fixtures use:
+
+```powershell
+npx playwright test moodle.spec.ts click.spec.ts cancel-apply.spec.ts
+```
+
+For real Moodle, prepare a fresh isolated stand with `tests/moodle-stand` in the parent repository, set
+`FLOATAI_DESKTOP_MOODLE_URL=http://localhost:<port>`, then run `moodle-stand.spec.ts`, `moodle-drag.spec.ts` and
+`moodle-media.spec.ts`. These tests use the synthetic stand account and quiz (`cmid=1`), not a real course. Reset
+attempts with the matching Docker project before repeating them. To create the image quiz, copy
+`tests/moodle-media.php` into the stand's web root and run it as www-data; pass its returned cmid as
+`FLOATAI_MEDIA_CMID`. It recreates only the synthetic FLOATAI-DESKTOP-MEDIA course. Tests create separate Chrome and
+FloatAI profiles, disable password saving in those test profiles, and never use the user's browser profile or API key.
+
+See [the Moodle notes](docs/moodle-accessibility.md) for the original UIA research and implementation details.
 
 ## Current limits
 
@@ -151,8 +211,8 @@ the user's installed FloatAI held those shortcuts. No real API key was used for 
 - Some programs do not report their selection or the active field. Then use copy and paste.
 - A screen area must be on one monitor.
 - Answers are not checked for correctness. Read them before you use them.
-- The browser extension still has more Moodle features (automatic click mode, images and drag and drop). See
-  [the Moodle notes](docs/moodle-accessibility.md) for what the desktop app can and cannot do in Moodle today.
+- Compatibility depends on the Moodle renderer, browser accessibility support and Windows focus behavior. Unknown or
+  ambiguous widgets are refused; use the chat and manual transfer for them.
 
 ## Development
 

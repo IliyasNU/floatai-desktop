@@ -1,8 +1,8 @@
 # Moodle through Windows accessibility: research notes
 
-Date: 2026-11-30. The original research below describes desktop 0.1.0. **Desktop 0.2.0 now has a first Moodle
+Date: 2026-11-30. The original research below describes desktop 0.1.0. **Desktop 0.3.0 has a Moodle
 adapter**, with question selection, local preview, structured model responses and guarded application through UIA.
-Its supported controls and test limits are described in [the desktop README](../README.md#moodle-questions-desktop-020).
+Its supported controls and test limits are described in [the desktop README](../README.md#moodle-questions-desktop-030).
 The original stand results below belong to the research script, not an end-to-end test of the new adapter.
 
 The original 0.1.0 workflow still works:
@@ -101,3 +101,29 @@ It does not mean that the model's answer is correct.
 The implementation uses the Windows patterns described in Microsoft's
 [UI Automation control pattern overview](https://learn.microsoft.com/en-us/dotnet/framework/ui-automation/ui-automation-control-patterns-overview).
 These patterns identify available actions; they do not guarantee how every browser or Moodle plugin exposes its UI.
+
+## Desktop 0.3.0
+
+The current README documents click mode, TinyMCE, image previews, keyboard drop-zone placement, Ordering and free
+markers. `MoodleInteraction.cs` contains the fast native mouse hook plus asynchronous hit testing; the low-level hook
+never calls UIA. `ClickMode` serializes question workflows and checks helper sessions. New mouse input invalidates
+pending automatic work. Marker/image workflows always require explicit previews.
+
+`MoodleMarkers.cs` uses the background's fresh physical rectangle and normalized model coordinates. Destination
+hit testing and post-drag placement verification are separate from the provider's answer. `ImageOcclusion.cs` checks
+all top-level windows above the browser, rather than three sample points. A separate hit-test grid checks same-window
+page content. These checks reduce risk; they cannot eliminate every time-of-check race or small same-window overlay.
+
+Cancellation uses a private temporary signal file plus a native Escape hook, independent of the helper's command
+queue. Checks run between writes/moves. A blocked OS/UIA call is bounded by the helper client timeout, not forcibly
+interrupted in-place. There is no automatic replay after a helper restart. Partial work is reported, not rolled back.
+
+Live tests: `moodle-drag.spec.ts` saves both Ordering layouts, fixed image/text zones and ordinary/repeated markers;
+`moodle-media.spec.ts` saves TinyMCE paragraphs, labels pictures by option, rejects a changed picture and a small
+foreign overlay over its corner. `cancel-apply.spec.ts` stops an active ordering operation by IPC and a real native
+Escape. `click.spec.ts` uses native mouse input to test navigation, pending-request cancellation and disabling the mode.
+
+The review findings in `interaction-review.md` were addressed as follows: z-order plus sampled hit testing for F1;
+out-of-queue cancellation for F2; skip slow hits for F3; persist disabled mode for F4; identify the affected field and
+explicitly report partial work for F5. F5's suggested automatic rollback was intentionally not adopted: cancellation
+and uncertain state must not trigger extra actions that could overwrite the user's work.

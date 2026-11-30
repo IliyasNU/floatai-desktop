@@ -4,6 +4,12 @@ Date: 2026-11-30. Branch `desktop-reliability`. New file only:
 `src/platform/windows/helper/ImageOcclusion.cs` (SHA-256 `091f46edb00774a39d407af7b5755f959c135a6837fa625a3490d2662d87934f`).
 No existing file was changed. Not wired in yet: Codex decides where to call it.
 
+Integration note (desktop 0.3.0): the historical handoff above describes the isolated contribution. The method is now
+called by the image and marker workflows, alongside the existing before/after geometry check and destination hit
+tests. A real desktop regression covers a small foreign window over an image corner. Unknown cloak status is evaluated
+only after the window bounds intersect the image, to avoid refusing unrelated windows. Multi-monitor and virtual-desktop
+cases listed below still need a separate manual pass.
+
 ## API
 
 ```csharp
