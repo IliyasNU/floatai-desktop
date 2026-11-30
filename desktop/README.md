@@ -10,7 +10,7 @@ The app is in Russian, like the extension.
 
 ## Install
 
-Run `FloatAI-Setup-0.3.0.exe`. It installs for the current user only (no administrator rights), into
+Run `FloatAI-Setup-0.3.1.exe`. It installs for the current user only (no administrator rights), into
 `%LOCALAPPDATA%\Programs\FloatAI`, and adds a Start menu and a desktop shortcut.
 
 The installer is not code-signed. Windows SmartScreen may show "Windows protected your PC"; choose "More info" →
@@ -116,6 +116,10 @@ DOM access or a debugging port. Standard fields and drop zones use accessibility
    control identities, choices and current answers against the snapshot before writing. It verifies each write.
    It never presses Next, Check, Submit, or Finish. Read the page again before asking another question.
 
+FloatAI estimates the most likely answer from the question, choices, optional context and general knowledge. Missing local
+category definitions alone do not force a refusal. Estimates can be wrong and are not verified course policy. This does
+not add web search. Essential unreadable or missing task data can still prevent an answer.
+
 The first adapter handles radio buttons (single choice and true/false), checkboxes, empty text/number fields,
 separate unit radios or lists, flat drop-down lists (matching and missing words), and Cloze combinations of these
 controls. Text answers must be one line. Numeric fields exposed as plain text cannot be distinguished reliably;
@@ -176,7 +180,7 @@ Next, Check, Submit or Finish.
 
 ### Validation and running the checks
 
-166 unit tests cover the adapters, stale sessions, independent cancellation, provider/stream faults, local storage,
+168 unit tests cover the adapters, stale sessions, independent cancellation, provider/stream faults, local storage,
 log masking and helper restarts. The packaged production regression run passed 26 tests (chat, clipboard, target fields,
 real Moodle, images, native clicks and cancellation). The free-hotkey registration test was excluded because the installed FloatAI
 held the default shortcuts. API tests use a mock provider and do not spend the user's key.

@@ -57,9 +57,11 @@ export class ClickMode {
     }
   }
   private async process(click: { window: WindowFacts; sequence: number }, epoch: number): Promise<void> {
+    let questionRead = false;
     try {
       const page = await this.service.read(click.window, click.sequence);
       if (epoch !== this.epoch) return;
+      questionRead = true;
       this.emit({ type: 'moodle-page', page });
       const qid = page.selected!;
       const q = page.questions.find((q) => q.id === qid)!;
@@ -73,10 +75,10 @@ export class ClickMode {
       if (epoch !== this.epoch) { this.service.cancel(); return; }
       const applied = await this.service.apply(answer.id);
       this.emit({ type: 'moodle-status', message: applied.complete ? `Ответ применён: ${applied.applied}. Страница не отправлялась` : `Применение остановлено. Подтверждено: ${applied.applied}. Проверьте вопрос вручную` });
-    } catch {
+    } catch (error) {
       if (epoch !== this.epoch) return;
       // Expected stale clicks and unsupported elements must never steal focus or retry a paid request.
-      this.emit({ type: 'moodle-status', message: 'Действие отменено или вопрос недоступен. Кликните по условию заново либо используйте панель Moodle' });
+      this.emit({ type: 'moodle-status', message: questionRead && error instanceof Error ? `Ответ не применён: ${error.message.slice(0, 600)}` : 'Действие отменено или вопрос недоступен. Кликните по условию заново либо используйте панель Moodle' });
     }
   }
 }

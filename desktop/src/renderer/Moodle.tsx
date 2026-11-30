@@ -72,7 +72,7 @@ export function Moodle() {
         </>}
         {q.fields.map((f) => <p key={f.id}>{f.id} · {f.label} ({kinds[f.kind]}){f.options ? `: ${f.options.map((s, i) => `${i + 1}. ${s}`).join(' / ')}` : ''}</p>)}
         {q.reason && <p>{q.reason}</p>}
-        <label>Контекст курса (необязательно)<textarea maxLength={10000} value={context} disabled={!!busy} onChange={(e) => setContext(e.target.value)} placeholder="Определения и правила, нужные для ответа" /></label>
+        <label>Контекст курса (необязательно; без него — наиболее вероятный ответ)<textarea maxLength={10000} value={context} disabled={!!busy} onChange={(e) => setContext(e.target.value)} placeholder="Определения и правила, нужные для ответа" /></label>
         <button className="chip" data-testid="moodle-solve" disabled={!!busy || !!q.reason || !!reply || !!q.imageCount && !q.images?.length} onClick={() => void solve()}>Получить ответ</button>
       </>}
     </>}

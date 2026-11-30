@@ -12,6 +12,18 @@ const rich = (text = '') => node('Group', 'tinymce', 'Essay', { rich: true, fram
 const drop = (place: number) => node('Group', '', `drop${place}`, { cls: `drop place${place} group1`, focusable: true });
 const drag = (choice: number, infinite = false) => node('Group', '', `drag${choice}`, { cls: `draghome choice${choice} group1 unplaced${infinite ? ' infinite' : ''}`, children: [node('Text', '', `Item ${choice}`)] });
 describe('advanced Moodle adapters', () => {
+  it('requests a most-likely answer without mandatory course definitions, while retaining null validation', () => {
+    const q = readQuestions(form(node('RadioButton', 'q1:1_answer0', 'Unintentional mistake'), node('RadioButton', 'q1:1_answer1', 'Repeated misconduct')))[0]!;
+    q.text = 'Which best describes a Category A violation?';
+    const system = moodleMessages(q, '')[0]!.content as string;
+    expect(system).toContain('select the most likely answer');
+    expect(system).toContain('Missing institution-specific definitions or category names alone are not a reason to abstain');
+    expect(system).toContain('this is an estimate, not verified course policy');
+    expect(system).not.toContain('Do not invent institutional rules');
+    expect(parseMoodleAnswer(reply(['1']), q).actions).toHaveLength(1);
+    expect(() => parseMoodleAnswer(JSON.stringify({ answers: null, reason: 'Image unreadable' }), q)).toThrow('Image unreadable');
+  });
+
   it('protects rich drafts and passes paragraphs as plain text to the exact editor', () => {
     expect(readQuestions(form(rich('keep draft')))[0]!.reason).toContain('текст');
     const q = readQuestions(form(rich()))[0]!;
@@ -57,6 +69,20 @@ describe('advanced Moodle adapters', () => {
   });
 });
 describe('operation state', () => {
+  it('shows the actual solve failure in click mode and does not apply or retry', async () => {
+    vi.useFakeTimers();
+    const window = { hwnd: '1', pid: 2, process: 'chrome', elevated: false, title: '', className: '' };
+    const request = vi.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({ sequence: 1, click: { window, sequence: 1, hits: ['question'], ageMs: 1 } }).mockResolvedValue({ sequence: 1 });
+    const service = { active: false, cancel: vi.fn(), read: vi.fn().mockResolvedValue({ id: 'page', selected: 'Q1', questions: [{ id: 'Q1', imageCount: 0 }] }), solve: vi.fn().mockRejectedValue(new Error('Image unreadable')), apply: vi.fn() };
+    const emit = vi.fn();
+    const mode = new ClickMode({ request, idle: true, sessionId: 1 } as unknown as HelperClient, service as unknown as MoodleService, emit, vi.fn(), () => false);
+    try {
+      await mode.configure(true, true); await vi.advanceTimersByTimeAsync(450);
+      expect(emit).toHaveBeenCalledWith({ type: 'moodle-status', message: 'Ответ не применён: Image unreadable' });
+      expect(service.solve).toHaveBeenCalledTimes(1); expect(service.apply).not.toHaveBeenCalled();
+    } finally { mode.stop(); vi.useRealTimers(); }
+  });
+
   it('ignores a stale poll failure after click mode was reconfigured', async () => {
     vi.useFakeTimers();
     let rejectPoll: (error: Error) => void = () => undefined;
