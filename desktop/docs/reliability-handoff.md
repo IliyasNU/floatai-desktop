@@ -119,3 +119,41 @@ The mock provider of the e2e tests sends `finish_reason` and `[DONE]`, so N1 sho
   that the app never handled could still reach the log if some code logged it. Today the main process logs no
   provider text.
 - Timings in tests (fake clocks, 300 ms timeouts) show the logic. They are not measurements on a slow network.
+
+## Second review (network client and context), on top of f39316e
+
+Scope: `src/core/chatClient.ts` and `src/core/conversation.ts` changed; `sse.ts` and `errors.ts` checked, not changed.
+Tests: `tests/unit/review.reliability.test.ts` (client) and `tests/unit/context.reliability.test.ts` (context).
+23 new tests. **8 failed on f39316e** (marked "confirmed defect" below); all pass now.
+
+### New commits, in order
+
+1. `1bacd17` Release late responses, limit plain replies and refuse tool calls
+2. `d940f2f` Keep images and text attachments within limits when building a request
+3. this update of the handoff
+
+### Findings
+
+| # | Question | Result on f39316e | Now |
+| --- | --- | --- | --- |
+| R1 | A fetch that was given up (stop or timeout) answers later with a Response. Is its body released? | **Confirmed defect** (2 tests): the late Response was dropped without releasing its body, which can keep the connection open. | The late Response's body is cancelled. This works for `streamChat` and `listModels`. |
+| R2 | Is a plain JSON answer limited like a streamed one after parsing? | **Confirmed defect**: the 4 MB byte limit applied, but a plain answer of 205 000 characters came back whole. A streamed answer is cut at `ANSWER_MAX_CHARS` (200 000). | Cut at `ANSWER_MAX_CHARS` and marked `truncated`, as for streams. |
+| R3 | Stop or timeout while an HTTP error body is read: is the category right? | **Already correct** (3 tests pass). A stop gives `aborted`. A timeout keeps the category of the HTTP status (`auth` for 401, `rate_limit` for 429), because the status is the real cause. The body is released in both cases. | No change. |
+| R4 | Is `finish_reason: tool_calls` treated as a successful text answer? | **Confirmed defect** (3 tests). Streamed text followed by `tool_calls`, or the old `function_call`, came back as a success. A plain reply with only `tool_calls` came back as "empty answer" (`bad_response`). | Any tool call or tool finish reason is a `model` error: "the model asked for a tool call; FloatAI does not run tools". The text so far is kept as `partial`. FloatAI sends no tools, so this only happens with providers or proxies that add tools themselves. |
+| R5a | Do stopped or failed answers reach the next request? Is the last question ever lost? | **Already correct** (2 tests). An answer marked `failed` (the window marks every answer that did not finish) is left out together with its question. The last question is always sent, also after an unanswered question. | No change. |
+| R5b | Are attachments limited in total? | **Confirmed defect at the builder level** (2 tests): `buildMessages` sent every image and every text it got, for example 7 images or 60 000 characters per attachment. Through IPC this was not reachable: `main` refuses more than `MAX_IMAGES_PER_TURN` images in the question and text attachments over `ATTACHMENT_TEXT_MAX`. | The builder sends at most `MAX_IMAGES_PER_TURN` images per question and cuts a text attachment at `ATTACHMENT_TEXT_MAX` with a visible note. Images from the history were already limited to `HISTORY_MAX_IMAGES` in total (test passes). The total text of one question is bounded by the number of attachments `main` allows (6 × 20 000 characters); the builder does not add its own total limit. |
+| R6 | Are promises, timers, listeners or readers left behind on any way out? | **Already correct** (8 tests), except R1: success, HTTP error, malformed stream, early close, a fetch that throws, a stop during the stream, an early stop. No timer is left (fake clock). The caller's signal loses its listener again, and nothing adds `unhandledRejection` handlers. | No change beyond R1. |
+
+### Checks
+
+From `desktop/`: `npm run typecheck` passed; `npm run lint` passed with no messages; `npm test` passed:
+7 files, **132 tests**.
+
+Not run (as agreed): Playwright, the GUI, browsers, Docker, real providers.
+
+### Limits of this review
+
+- R1 is shown with a test double whose `cancel` is visible. Electron's `session.fetch` was not used, so we did not
+  check whether its connection is closed at once.
+- R4 treats any tool call as unfinished, also if the text before it looks complete. This is deliberate: FloatAI cannot
+  run the tool, so the answer is not the model's final one.
