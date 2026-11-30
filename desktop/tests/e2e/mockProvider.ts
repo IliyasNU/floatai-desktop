@@ -2,6 +2,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 
 export const MOCK_KEY = 'mock-key-7c1e5a90f3b24d68';
+/** A reply callback may return this to make the provider fail with HTTP 500. */
+export const HTTP_500 = '__mock_http_500__';
 
 export interface Recorded {
   path: string;
@@ -60,6 +62,11 @@ export async function startMockProvider(reply?: (body: Recorded['body']) => stri
       if (text.includes('[multiline]')) answer = 'Первая строка ответа\nВторая строка ответа';
       if (text.includes('[short]')) answer = 'Короткий ответ 42';
       answer = reply?.(body) ?? answer;
+      if (answer === HTTP_500) {
+        res.writeHead(500, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: 'mock server failure' } }));
+        return;
+      }
       if (!body.stream) {
         const send = () => { if (!res.destroyed) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: answer }, finish_reason: 'stop' }] })); } };
         if (delayMs() > 0) setTimeout(send, delayMs()); else send();
