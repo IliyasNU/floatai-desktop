@@ -10,7 +10,7 @@ The app is in Russian, like the extension.
 
 ## Install
 
-Run `FloatAI-Setup-0.3.2.exe`. It installs for the current user only (no administrator rights), into
+Run `FloatAI-Setup-0.3.3.exe`. It installs for the current user only (no administrator rights), into
 `%LOCALAPPDATA%\Programs\FloatAI`, and adds a Start menu and a desktop shortcut.
 
 The installer is not code-signed. Windows SmartScreen may show "Windows protected your PC"; choose "More info" →
@@ -137,7 +137,7 @@ FloatAI identifies the question without a shortcut and keeps the chat hidden. Op
 same window. The preference survives a restart. The optional second checkbox sends the clicked question to your
 provider and applies the answer automatically, including question and option images. Those images are prepared and
 checked locally, then sent with the clicked question. Leave automatic answering off to review each answer manually. Browser control labels, answer options and unrelated pages do not trigger requests.
-A new click or scroll cancels a pending automatic answer. A slow accessibility hit test is skipped. A failed/restarted
+A new click cancels a pending automatic answer. Scrolling alone does not; the question and images are still checked before writing. A slow accessibility hit test is skipped. A failed/restarted
 helper stops the mode, and FloatAI saves that disabled state when the settings file is writable. The tray menu can
 stop click mode and an in-progress application.
 
@@ -145,7 +145,7 @@ stop click mode and an in-progress application.
 
 In the manual panel, for a question with pictures, press **Подготовить изображения**. FloatAI scrolls each picture into view and captures
 only its visible rectangle. Check the images and their option labels in the panel, then request the answer. Before
-application, FloatAI captures them again and compares hashes; a visual change requires a fresh answer. Images must
+application, FloatAI restores the recorded scroll position for each picture, captures it again and compares hashes; a visual change requires a fresh answer. Images must
 fit fully within the browser viewport and one monitor. At most eight images per question are accepted.
 
 Visible top-level windows above the browser (including native password/save popups) cause a refusal if they overlap
@@ -180,7 +180,7 @@ Next, Check, Submit or Finish.
 
 ### Validation and running the checks
 
-168 unit tests cover the adapters, stale sessions, independent cancellation, provider/stream faults, local storage,
+169 unit tests cover the adapters, stale sessions, independent cancellation, provider/stream faults, local storage,
 log masking and helper restarts. The packaged production regression run passed 26 tests (chat, clipboard, target fields,
 real Moodle, images, native clicks and cancellation). The free-hotkey registration test was excluded because the installed FloatAI
 held the default shortcuts. API tests use a mock provider and do not spend the user's key.

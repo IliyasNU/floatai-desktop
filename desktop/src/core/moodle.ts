@@ -111,8 +111,13 @@ export function readQuestions(tree: UiaNode): MoodleQuestion[] {
     const clickTargets = nodes.filter((n) => n.type === 'Text' && n.name.trim() && !notClickable.has(n) && !n.cls.includes('accesshide') && !/^(Not yet answered|Marked out of|Not answered|Answer saved|Question \d+)/i.test(n.name)).map((n) => n.rid);
     const imageLabels = images.map((im, i) => {
       const label = nodes.find((n) => /_label$/.test(n.aid) && [...walk(n)].includes(im));
-      const f = fields.find((f) => f.controls.some((c) => label?.aid === `${c.aid}_label` || [...walk(c)].includes(im)));
-      const index = f?.controls.findIndex((c) => label?.aid === `${c.aid}_label` || [...walk(c)].includes(im));
+      const owner = (c: UiaNode) => label?.aid === `${c.aid}_label` || [...walk(c)].includes(im);
+      // Chrome can flatten a native label: its image alt/name remains in the control's accessible name.
+      // Use this only when both the image name and matching answer control are unique in this question.
+      const named = im.name.trim() && images.filter((other) => other.name.trim() === im.name.trim()).length === 1
+        ? fields.filter((f) => f.kind === 'one' || f.kind === 'many').flatMap((f) => f.controls).filter((c) => c.name.includes(im.name.trim())) : [];
+      const f = fields.find((f) => f.controls.some(owner)) ?? (named.length === 1 ? fields.find((f) => f.controls.includes(named[0]!)) : undefined);
+      const index = f?.controls.findIndex((c) => owner(c) || named.length === 1 && c === named[0]);
       return `${heading} · I${i + 1} · ${f && index !== undefined && index >= 0 ? `${f.id}, option ${index + 1}: ${f.controls[index]!.name}` : 'question condition'} · ${im.name}`;
     });
     return { id: `Q${qi + 1}`, heading, text: condition, fields, reason, images, imageLabels, clickTargets };

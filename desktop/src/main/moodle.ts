@@ -13,7 +13,7 @@ import { join } from 'node:path';
 
 export class MoodleService {
   private page: { id: string; window: WindowFacts; data: MoodleTree; questions: MoodleQuestion[]; session: number; clickSequence?: number } | null = null;
-  private prepared: { qid: string; images: Attachment[]; hashes: string[] } | null = null;
+  private prepared: { qid: string; images: Attachment[]; hashes: string[]; positions: Array<number | null> } | null = null;
   private pending: { id: string; actions: MoodleAction[]; qid: string } | null = null;
   private running = false;
   private abort: AbortController | null = null;
@@ -49,12 +49,14 @@ export class MoodleService {
     } finally { this.running = false; }
   }
 
-  private async imageAttachments(q: MoodleQuestion): Promise<Attachment[]> {
+  private imagePositions: Array<number | null> = [];
+  private async imageAttachments(q: MoodleQuestion, positions?: Array<number | null>): Promise<Attachment[]> {
     const page = this.page;
     if (!page || page.session !== this.helper.sessionId) throw new Error('Системный помощник перезапущен. Прочитайте страницу заново');
     const images: Attachment[] = [];
+    this.imagePositions = [];
     for (const [i, im] of q.images.entries()) {
-      const args = { hwnd: page.window.hwnd, pid: page.window.pid, rid: im.rid, token: page.data.token, ...(page.clickSequence === undefined ? {} : { clickSequence: page.clickSequence }) };
+      const args = { hwnd: page.window.hwnd, pid: page.window.pid, rid: im.rid, token: page.data.token, ...(positions?.[i] != null ? { verticalPercent: positions[i] } : {}), ...(page.clickSequence === undefined ? {} : { clickSequence: page.clickSequence }) };
       const before = await this.imageRect(args);
       if (!this.captureImage) throw new Error('Снимки вопроса недоступны');
       const attachment = await this.captureImage(before.rect, q.imageLabels[i] ?? `Image I${i + 1}`);
@@ -62,10 +64,11 @@ export class MoodleService {
       this.checkSession();
       if (JSON.stringify(before.rect) !== JSON.stringify(after.rect)) throw new Error('Изображение переместилось во время снимка');
       images.push(attachment);
+      this.imagePositions.push(before.verticalPercent ?? null);
     }
     return images;
   }
-  private async imageRect(args: Record<string, unknown>): Promise<{ rect: Rect }> {
+  private async imageRect(args: Record<string, unknown>): Promise<{ rect: Rect; verticalPercent?: number | null }> {
     for (let attempt = 0; ; attempt++) {
       try { return await this.helper.request('moodleImage', args, 30000); }
       catch (error) {
@@ -85,7 +88,7 @@ export class MoodleService {
       if (page.clickSequence === undefined) await this.enterBrowser(page.window);
       const images = await this.imageAttachments(q);
       if (generation !== this.generation) throw new Error('Подготовка отменена');
-      this.prepared = { qid: q.id, images, hashes: images.map(imageHash) };
+      this.prepared = { qid: q.id, images, hashes: images.map(imageHash), positions: [...this.imagePositions] };
       return { ...previewQuestion(q), images };
     } finally { this.running = false; }
   }
@@ -131,7 +134,7 @@ export class MoodleService {
       const prepared = this.prepared;
       if (prepared?.qid === pending.qid) {
         const q = page.questions.find((q) => q.id === pending.qid)!;
-        const hashes = (await this.imageAttachments(q)).map(imageHash);
+        const hashes = (await this.imageAttachments(q, prepared.positions)).map(imageHash);
         if (JSON.stringify(hashes) !== JSON.stringify(prepared.hashes)) throw new Error('Изображение вопроса изменилось. Получите новый ответ');
       }
       if (generation !== this.generation) throw new Error('Применение отменено');

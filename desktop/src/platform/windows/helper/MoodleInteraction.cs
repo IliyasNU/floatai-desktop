@@ -190,7 +190,7 @@ namespace FloatAI
                 // Our own marker drag must not cancel its initiating click; real user clicks still cancel.
                 if ((eventData.flags & 1u) != 0 && eventData.extra.ToUInt64() == markerInputTag) return Native.CallNextHookEx(mouseHook, code, message, data);
                 int m = message.ToInt32();
-                if (m == 0x201 || m == 0x204 || m == 0x207 || m == 0x20A || m == 0x20E) Interlocked.Increment(ref mouseSequence);
+                if (m == 0x201 || m == 0x204 || m == 0x207) Interlocked.Increment(ref mouseSequence);
                 if (m == 0x202)
                 {
                     var e = (Native.MSHOOK)Marshal.PtrToStructure(data, typeof(Native.MSHOOK));
@@ -266,7 +266,7 @@ namespace FloatAI
             if (!req.ContainsKey("clickSequence")) return;
             long sequence;
             if (!long.TryParse(Str(req, "clickSequence"), out sequence) || !mouseEnabled || Interlocked.Read(ref mouseSequence) != sequence)
-                throw new HelperError("cancelled", "Another click or scroll cancelled this answer");
+                throw new HelperError("cancelled", "Another click cancelled this answer");
         }
 
         static long escapeVersion;
@@ -313,6 +313,12 @@ namespace FloatAI
             if (Environment.GetEnvironmentVariable("FLOATAI_TEST") != "1") throw new HelperError("bad_command", "Test-only command");
             int x = Int(req, "x", 0), y = Int(req, "y", 0);
             Native.SetCursorPos(x, y);
+            if (req.ContainsKey("wheel"))
+            {
+                var wheel = new Native.INPUT { type = 0, U = new Native.InputUnion { mi = new Native.MOUSEINPUT { dwFlags = 0x0800, mouseData = unchecked((uint)Int(req, "wheel", 0)) } } };
+                if (Native.SendInput(1, new [] { wheel }, Marshal.SizeOf(typeof(Native.INPUT))) != 1) throw new HelperError("input_blocked", "Test scroll blocked");
+                return new Dictionary<string, object> { { "sent", true } };
+            }
             var input = new Native.INPUT { type = 0, U = new Native.InputUnion { mi = new Native.MOUSEINPUT { dwFlags = 0x0002 } } };
             Native.SendInput(1, new [] { input }, Marshal.SizeOf(typeof(Native.INPUT)));
             input.U.mi.dwFlags = 0x0004;

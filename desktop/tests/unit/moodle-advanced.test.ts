@@ -12,6 +12,15 @@ const rich = (text = '') => node('Group', 'tinymce', 'Essay', { rich: true, fram
 const drop = (place: number) => node('Group', '', `drop${place}`, { cls: `drop place${place} group1`, focusable: true });
 const drag = (choice: number, infinite = false) => node('Group', '', `drag${choice}`, { cls: `draghome choice${choice} group1 unplaced${infinite ? ' infinite' : ''}`, children: [node('Text', '', `Item ${choice}`)] });
 describe('advanced Moodle adapters', () => {
+  it('binds flattened image labels only through unique accessible names', () => {
+    const first = node('Image', '', '2sedscee'), second = node('Image', '', '3sedscee');
+    const q = readQuestions(form(node('RadioButton', 'q1:1_answer0', 'a. 2sedscee'), first, node('RadioButton', 'q1:1_answer1', 'b. 3sedscee'), second))[0]!;
+    expect(q.imageLabels[0]).toContain('F1, option 1');
+    expect(q.imageLabels[1]).toContain('F1, option 2');
+    const ambiguous = readQuestions(form(node('RadioButton', 'q1:1_answer0', 'a. repeated'), node('Image', '', 'repeated'), node('RadioButton', 'q1:1_answer1', 'b. repeated'), node('Image', '', 'repeated')))[0]!;
+    expect(ambiguous.imageLabels.every((s) => s.includes('question condition'))).toBe(true);
+  });
+
   it('requests a most-likely answer without mandatory course definitions, while retaining null validation', () => {
     const q = readQuestions(form(node('RadioButton', 'q1:1_answer0', 'Unintentional mistake'), node('RadioButton', 'q1:1_answer1', 'Repeated misconduct')))[0]!;
     q.text = 'Which best describes a Category A violation?';

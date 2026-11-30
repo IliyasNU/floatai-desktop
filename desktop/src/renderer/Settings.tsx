@@ -255,7 +255,7 @@ export function Settings({ state, onState, onNotice }: Props) {
         <h2>Поведение</h2>
         <label className="check"><input type="checkbox" checked={s.moodleClick} onChange={(e) => void save({ moodleClick: e.target.checked })} data-testid="moodle-click-mode" />Выбирать вопрос Moodle по клику на текст условия</label>
         <label className="check"><input type="checkbox" checked={s.moodleClickAutoApply} onChange={(e) => void save({ moodleClickAutoApply: e.target.checked })} data-testid="moodle-click-auto" />После клика отправлять вопрос в API и применять ответ автоматически</label>
-        <div className="hint">Новый клик или прокрутка отменяют ожидающий ответ. В автоматическом режиме клик отправляет также изображения выбранного вопроса; окно не открывается. Остановить режим можно из трея.</div>
+        <div className="hint">Новый клик отменяет ожидающий ответ; прокрутка не отменяет запрос. В автоматическом режиме клик отправляет также изображения выбранного вопроса; окно не открывается. Остановить режим можно из трея.</div>
         <label className="check">
           <input type="checkbox" checked={state.autostartActive} disabled={!state.autostartAvailable} onChange={(e) => void save({ autostart: e.target.checked })} data-testid="autostart" />
           Запускать вместе с Windows (только значок в трее, без снимков и запросов)

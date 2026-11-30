@@ -59,10 +59,10 @@ test('image clicks prepare and apply without revealing chat, including failures 
   const server = createServer((req, res) => {
     const fail = req.url === '/error', unsupported = req.url === '/unsupported';
     res.setHeader('content-type', 'text/html');
-    res.end(`<!doctype html><title>Click image fixture</title><form id="responseform" aria-label="Quiz"><h3 class="no">Question 1</h3><p>Choose the picture.${fail ? ' [error500]' : ''}</p>${unsupported ? '<button type="button">Unsupported widget</button>' : `<input aria-label="a." id="q1:1_answer0" type="radio" name="q"><label role="group" id="q1:1_answer0_label" for="q1:1_answer0">a.<img alt="First option" src="${picture}"></label><input aria-label="b." id="q1:1_answer1" type="radio" name="q"><label role="group" id="q1:1_answer1_label" for="q1:1_answer1">b.<img alt="Second option" src="${picture}"></label>`}</form>`);
+    res.end(`<!doctype html><title>Click image fixture</title><style>body{min-height:2000px}form{margin-top:200px}</style><form id="responseform" aria-label="Quiz"><h3 class="no">Question 1</h3><p>Choose the picture.${fail ? ' [error500]' : ''}</p>${unsupported ? '<button type="button">Unsupported widget</button>' : `<input id="q1:1_answer0" type="radio" name="q"><label id="q1:1_answer0_label" for="q1:1_answer0">a.<img alt="First option" src="${picture}"></label><input id="q1:1_answer1" type="radio" name="q"><label id="q1:1_answer1_label" for="q1:1_answer1">b.<img alt="Second option" src="${picture}"></label>`}</form>`);
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  const mock = await startMockProvider(() => JSON.stringify({ answers: [{ field: 'F1', value: '2' }], reason: 'Picture fixture' }));
+  const mock = await startMockProvider(() => JSON.stringify({ answers: [{ field: 'F1', value: '2' }], reason: 'Picture fixture' }), () => 1200);
   const browser = await chromium.launchPersistentContext(chromeProfile('auto-image'), { channel: 'chrome', headless: false, viewport: null });
   try {
     const page = browser.pages()[0]!; const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -72,6 +72,9 @@ test('image clicks prepare and apply without revealing chat, including failures 
     await captureBrowser(app, page);
     await app.evaluate(({ BrowserWindow }) => { const state = globalThis as unknown as { imageReveals: number }; state.imageReveals = 0; BrowserWindow.getAllWindows()[0]!.on('show', () => state.imageReveals++); });
     await nativeClick(app, 'Choose the picture.');
+    await expect.poll(() => mock.requests.length).toBe(1);
+    await app.evaluate(async () => (globalThis as unknown as Hooks).__floatai.helper.request('testClick', { x: 350, y: 550, wheel: -120 }));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
     await expect.poll(async () => `${await page.locator('[id="q1:1_answer1"]').isChecked()}:${await win.getByTestId('moodle-status').textContent()}`, { timeout: 30000 }).toMatch(/^true:/);
     expect(mock.requests).toHaveLength(1);
     const content = mock.requests[0]!.body!.messages!.at(-1)!.content as Array<{type: string; text?: string}>;

@@ -980,9 +980,19 @@ namespace FloatAI
             if (e.Current.ControlType != ControlType.Image || e.Current.IsPassword) throw new HelperError("unsupported", "Not a question image");
             object p;
             if (e.TryGetCurrentPattern(ScrollItemPattern.Pattern, out p)) { ((ScrollItemPattern)p).ScrollIntoView(); Thread.Sleep(150); }
-            var r = e.Current.BoundingRectangle;
             var parent = TreeWalker.ControlViewWalker.GetParent(form);
             while (parent != null && parent.Current.ControlType != ControlType.Document) parent = TreeWalker.ControlViewWalker.GetParent(parent);
+            object scrollObject;
+            ScrollPattern scroll = null;
+            var scrollParent = parent;
+            for (int depth = 0; scrollParent != null && depth < 8; depth++, scrollParent = TreeWalker.ControlViewWalker.GetParent(scrollParent))
+                if (scrollParent.TryGetCurrentPattern(ScrollPattern.Pattern, out scrollObject)) { scroll = (ScrollPattern)scrollObject; break; }
+            if (req.ContainsKey("verticalPercent") && scroll != null)
+            {
+                scroll.SetScrollPercent(ScrollPattern.NoScroll, Convert.ToDouble(req["verticalPercent"]));
+                Thread.Sleep(200);
+            }
+            var r = e.Current.BoundingRectangle;
             if (e.Current.IsOffscreen || r.IsEmpty || r.Width < 2 || r.Height < 2 || parent == null || !parent.Current.BoundingRectangle.Contains(r))
                 throw new HelperError("image_not_visible", "The whole image must fit in the browser viewport");
             if (Native.GetForegroundWindow() != Hwnd(req)) throw new HelperError("window_changed", "Browser lost focus");
@@ -996,7 +1006,7 @@ namespace FloatAI
                     if (RuntimeId(hit) == RuntimeId(e) || HasClass(e.Current.ClassName, "dropbackground") && (HasClass(hit.Current.ClassName, "dropzone") || HasClass(hit.Current.ClassName, "marker"))) { belongs = true; break; }
                 if (!belongs) throw new HelperError("image_occluded", "Image is covered by page content");
             }
-            return new Dictionary<string, object> { { "rect", Rect(r) }, { "rid", RuntimeId(e) } };
+            return new Dictionary<string, object> { { "rect", Rect(r) }, { "rid", RuntimeId(e) }, { "verticalPercent", scroll == null ? (object)null : scroll.Current.VerticalScrollPercent } };
         }
 
         // Production Moodle access is restricted to the active browser responseform. Generic research act/dumpTree
