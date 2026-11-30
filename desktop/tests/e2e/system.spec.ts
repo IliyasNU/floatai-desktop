@@ -276,6 +276,29 @@ test.describe('Windows integration', () => {
     }
   });
 
+  test('the chosen field survives a screen area capture: the answer to the picture goes into it', async () => {
+    await target.cmd('focus answer');
+    await activate(app, target.state()!.hwnd);
+    await hooks(app).call('onToggle');
+    await expect(win.getByTestId('target')).toContainText('Поле:');
+    const before = await hooks(app).helper('snapshot', {});
+    const overlay = app.waitForEvent('window', (p) => p.url().endsWith('capture.html'));
+    void hooks(app).call('onArea');
+    const page = await overlay;
+    await page.waitForFunction(() => (document.getElementById('shot') as HTMLImageElement).src.startsWith('data:'));
+    await page.mouse.move(80, 80);
+    await page.mouse.down();
+    await page.mouse.move(600, 180, { steps: 4 });
+    await page.mouse.up();
+    await expect(win.getByTestId('pending').locator('img')).toBeVisible();
+    await ask(win, '[short]', 'Короткий ответ 42');
+    await win.getByTestId('insert-answer').last().click();
+    const after = await hooks(app).helper('snapshot', {});
+    expect((after.element as Record<string, unknown>)?.runtimeId).toBe((before.element as Record<string, unknown>)?.runtimeId);
+    await expect(win.getByTestId('toast')).toContainText('Ответ вставлен');
+    await expect.poll(() => target.state()?.answer).toBe('Короткий ответ 42');
+  });
+
   test('area capture: own window excluded, native pixel size, image sent to the model; Esc cancels', async () => {
     // Paint FloatAI's window magenta; a plain test window (not hidden by FloatAI) is green as a positive control.
     const chatBounds = await app.evaluate(async ({ BrowserWindow }) => {
