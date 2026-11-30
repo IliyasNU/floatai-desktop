@@ -16,6 +16,10 @@ const api: FloatApi = {
   insertAnswer: (text, confirm) => ipcRenderer.invoke(CHANNELS.insertAnswer, text, confirm),
   clearTarget: () => ipcRenderer.invoke(CHANNELS.clearTarget),
   hideWindow: () => ipcRenderer.invoke(CHANNELS.hideWindow),
+  readMoodle: () => ipcRenderer.invoke(CHANNELS.readMoodle),
+  solveMoodle: (pageId, questionId, context) => ipcRenderer.invoke(CHANNELS.solveMoodle, pageId, questionId, context),
+  applyMoodle: (replyId) => ipcRenderer.invoke(CHANNELS.applyMoodle, replyId),
+  cancelMoodle: () => ipcRenderer.invoke(CHANNELS.cancelMoodle),
   onEvent: (listener) => {
     const wrapped = (_e: IpcRendererEvent, event: MainEvent): void => listener(event);
     ipcRenderer.on(CHANNELS.event, wrapped);

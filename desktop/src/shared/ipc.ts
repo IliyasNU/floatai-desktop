@@ -3,6 +3,11 @@ import type { Settings, SettingsPatch, HotkeyAction } from '../core/settings';
 import type { TargetView } from '../core/target';
 import type { Attachment, ErrorInfo } from '../core/types';
 import type { Turn } from '../core/conversation';
+import type { MoodlePreview } from '../core/moodle';
+
+export interface MoodlePageView { id: string; questions: Array<MoodlePreview & { id: string; reason?: string }> }
+export interface MoodleReply { id: string; summary: string; reason: string }
+export type MoodleResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
 export type { Settings, SettingsPatch, HotkeyAction, TargetView, Attachment, ErrorInfo, Turn };
 
@@ -68,6 +73,10 @@ export interface FloatApi {
   insertAnswer(text: string, confirm: InsertConfirm): Promise<InsertReply>;
   clearTarget(): Promise<AppState>;
   hideWindow(): Promise<void>;
+  readMoodle(): Promise<MoodleResult<MoodlePageView>>;
+  solveMoodle(pageId: string, questionId: string, context: string): Promise<MoodleResult<MoodleReply>>;
+  applyMoodle(replyId: string): Promise<MoodleResult<{ complete: boolean; applied: number; error?: string }>>;
+  cancelMoodle(): Promise<void>;
   onEvent(listener: (event: MainEvent) => void): () => void;
 }
 
@@ -97,6 +106,10 @@ export const CHANNELS = {
   insertAnswer: 'floatai:insert-answer',
   clearTarget: 'floatai:clear-target',
   hideWindow: 'floatai:hide-window',
+  readMoodle: 'floatai:moodle-read',
+  solveMoodle: 'floatai:moodle-solve',
+  applyMoodle: 'floatai:moodle-apply',
+  cancelMoodle: 'floatai:moodle-cancel',
   event: 'floatai:event',
   captureInit: 'floatai:capture-init',
   captureFinish: 'floatai:capture-finish',

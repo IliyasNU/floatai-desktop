@@ -1,0 +1,698 @@
+{
+ "type": "Group",
+ "name": "",
+ "aid": "responseform",
+ "cls": "",
+ "rid": "42.1181590.4.6.23.3390",
+ "patterns": [
+  "Invoke",
+  "ScrollItem"
+ ],
+ "children": [
+  {
+   "type": "Text",
+   "name": "Question 3",
+   "aid": "",
+   "cls": "no",
+   "rid": "42.1181590.4.6.23.4122",
+   "patterns": [
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Not yet answered",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1181590.4.6.23.4127",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Marked out of 1.00",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1181590.4.6.23.4129",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Button",
+   "name": "Flagged",
+   "aid": "",
+   "cls": "aabtn",
+   "rid": "42.1181590.4.6.23.4950",
+   "patterns": [
+    "Toggle",
+    "ScrollItem"
+   ],
+   "toggle": "Off"
+  },
+  {
+   "type": "Text",
+   "name": "Question text",
+   "aid": "",
+   "cls": "accesshide",
+   "rid": "42.1181590.4.6.23.4135",
+   "patterns": [
+    "Scroll",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Which planet is known as the Red Planet?",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1181590.4.6.23.4138",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Group",
+   "name": "Question 3 Answer",
+   "aid": "",
+   "cls": "ablock no-overflow visual-scroll-x",
+   "rid": "42.1181590.4.6.23.3505",
+   "patterns": [
+    "ScrollItem"
+   ],
+   "children": [
+    {
+     "type": "Text",
+     "name": "Question 3",
+     "aid": "",
+     "cls": "",
+     "rid": "42.1181590.4.6.23.4141",
+     "patterns": [
+      "Text",
+      "ScrollItem"
+     ]
+    },
+    {
+     "type": "Text",
+     "name": "Answer",
+     "aid": "",
+     "cls": "",
+     "rid": "42.1181590.4.6.23.4142",
+     "patterns": [
+      "Text",
+      "ScrollItem"
+     ]
+    },
+    {
+     "type": "RadioButton",
+     "name": "a. Mars",
+     "aid": "q8:3_answer0",
+     "cls": "",
+     "rid": "42.1181590.4.6.23.3506",
+     "patterns": [
+      "Invoke",
+      "Value",
+      "SelectionItem",
+      "ScrollItem"
+     ],
+     "selected": false,
+     "value": "",
+     "readOnly": false
+    },
+    {
+     "type": "Group",
+     "name": "",
+     "aid": "q8:3_answer0_label",
+     "cls": "d-flex w-auto",
+     "rid": "42.1181590.4.6.23.3507",
+     "patterns": [
+      "Invoke",
+      "ScrollItem"
+     ],
+     "children": [
+      {
+       "type": "Text",
+       "name": "a.",
+       "aid": "",
+       "cls": "",
+       "rid": "42.1181590.4.6.23.4146",
+       "patterns": [
+        "Text",
+        "ScrollItem"
+       ]
+      },
+      {
+       "type": "Text",
+       "name": "Mars",
+       "aid": "",
+       "cls": "",
+       "rid": "42.1181590.4.6.23.4148",
+       "patterns": [
+        "Text",
+        "ScrollItem"
+       ]
+      }
+     ]
+    },
+    {
+     "type": "RadioButton",
+     "name": "b. Venus",
+     "aid": "q8:3_answer1",
+     "cls": "",
+     "rid": "42.1181590.4.6.23.3508",
+     "patterns": [
+      "Invoke",
+      "Value",
+      "SelectionItem",
+      "ScrollItem"
+     ],
+     "selected": false,
+     "value": "",
+     "readOnly": false
+    },
+    {
+     "type": "Group",
+     "name": "",
+     "aid": "q8:3_answer1_label",
+     "cls": "d-flex w-auto",
+     "rid": "42.1181590.4.6.23.3509",
+     "patterns": [
+      "Invoke",
+      "ScrollItem"
+     ],
+     "children": [
+      {
+       "type": "Text",
+       "name": "b.",
+       "aid": "",
+       "cls": "",
+       "rid": "42.1181590.4.6.23.4151",
+       "patterns": [
+        "Text",
+        "ScrollItem"
+       ]
+      },
+      {
+       "type": "Text",
+       "name": "Venus",
+       "aid": "",
+       "cls": "",
+       "rid": "42.1181590.4.6.23.4153",
+       "patterns": [
+        "Text",
+        "ScrollItem"
+       ]
+      }
+     ]
+    },
+    {
+     "type": "RadioButton",
+     "name": "c. Jupiter",
+     "aid": "q8:3_answer2",
+     "cls": "",
+     "rid": "42.1181590.4.6.23.3510",
+     "patterns": [
+      "Invoke",
+      "Value",
+      "SelectionItem",
+      "ScrollItem"
+     ],
+     "selected": false,
+     "value": "",
+     "readOnly": false
+    },
+    {
+     "type": "Group",
+     "name": "",
+     "aid": "q8:3_answer2_label",
+     "cls": "d-flex w-auto",
+     "rid": "42.1181590.4.6.23.3511",
+     "patterns": [
+      "Invoke",
+      "ScrollItem"
+     ],
+     "children": [
+      {
+       "type": "Text",
+       "name": "c.",
+       "aid": "",
+       "cls": "",
+       "rid": "42.1181590.4.6.23.4156",
+       "patterns": [
+        "Text",
+        "ScrollItem"
+       ]
+      },
+      {
+       "type": "Text",
+       "name": "Jupiter",
+       "aid": "",
+       "cls": "",
+       "rid": "42.1181590.4.6.23.4158",
+       "patterns": [
+        "Text",
+        "ScrollItem"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Question 4",
+   "aid": "",
+   "cls": "no",
+   "rid": "42.1181590.4.6.23.4163",
+   "patterns": [
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Not yet answered",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1181590.4.6.23.4168",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Marked out of 1.00",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1181590.4.6.23.4170",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Button",
+   "name": "Flagged",
+   "aid": "",
+   "cls": "aabtn",
+   "rid": "42.1181590.4.6.23.4953",
+   "patterns": [
+    "Toggle",
+    "ScrollItem"
+   ],
+   "toggle": "Off"
+  },
+  {
+   "type": "Text",
+   "name": "Question text",
+   "aid": "",
+   "cls": "accesshide",
+   "rid": "42.1181590.4.6.23.4176",
+   "patterns": [
+    "Scroll",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Which of these numbers are prime? Select all that apply.",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1181590.4.6.23.4179",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Group",
+   "name": "Question 4 Answer",
+   "aid": "",
+   "cls": "ablock no-overflow visual-scroll-x",
+   "rid": "42.1181590.4.6.23.3520",
+   "patterns": [
+    "ScrollItem"
+   ],
+   "children": [
+    {
+     "type": "Text",
+     "name": "Question 4",
+     "aid": "",
+     "cls": "",
+     "rid": "42.1181590.4.6.23.4182",
+     "patterns": [
+      "Text",
+      "ScrollItem"
+     ]
+    },
+    {
+     "type": "Text",
+     "name": "Answer",
+     "aid": "",
+     "cls": "",
+     "rid": "42.1181590.4.6.23.4183",
+     "patterns": [
+      "Text",
+      "ScrollItem"
+     ]
+    },
+    {
+     "type": "CheckBox",
+     "name": "a. 2",
+     "aid": "q8:4_choice0",
+     "cls": "",
+     "rid": "42.1181590.4.6.23.3522",
+     "patterns": [
+      "Value",
+      "Toggle",
+      "ScrollItem"
+     ],
+     "toggle": "Off",
+     "value": "",
+     "readOnly": false
+    },
+    {
+     "type": "Group",
+     "name": "",
+     "aid": "q8:4_choice0_label",
+     "cls": "d-flex w-auto",
+     "rid": "42.1181590.4.6.23.3523",
+     "patterns": [
+      "Invoke",
+      "ScrollItem"
+     ],
+     "children": [
+      {
+       "type": "Text",
+       "name": "a.",
+       "aid": "",
+       "cls": "",
+       "rid": "42.1181590.4.6.23.4187",
+       "patterns": [
+        "Text",
+        "ScrollItem"
+       ]
+      },
+      {
+       "type": "Text",
+       "name": "2",
+       "aid": "",
+       "cls": "",
+       "rid": "42.1181590.4.6.23.4189",
+       "patterns": [
+        "Text",
+        "ScrollItem"
+       ]
+      }
+     ]
+    },
+    {
+     "type": "CheckBox",
+     "name": "b. 4",
+     "aid": "q8:4_choice1",
+     "cls": "",
+     "rid": "42.1181590.4.6.23.3525",
+     "patterns": [
+      "Value",
+      "Toggle",
+      "ScrollItem"
+     ],
+     "toggle": "Off",
+     "value": "",
+     "readOnly": false
+    },
+    {
+     "type": "Group",
+     "name": "",
+     "aid": "q8:4_choice1_label",
+     "cls": "d-flex w-auto",
+     "rid": "42.1181590.4.6.23.3526",
+     "patterns": [
+      "Invoke",
+      "ScrollItem"
+     ],
+     "children": [
+      {
+       "type": "Text",
+       "name": "b.",
+       "aid": "",
+       "cls": "",
+       "rid": "42.1181590.4.6.23.4192",
+       "patterns": [
+        "Text",
+        "ScrollItem"
+       ]
+      },
+      {
+       "type": "Text",
+       "name": "4",
+       "aid": "",
+       "cls": "",
+       "rid": "42.1181590.4.6.23.4194",
+       "patterns": [
+        "Text",
+        "ScrollItem"
+       ]
+      }
+     ]
+    },
+    {
+     "type": "CheckBox",
+     "name": "c. 5",
+     "aid": "q8:4_choice2",
+     "cls": "",
+     "rid": "42.1181590.4.6.23.3528",
+     "patterns": [
+      "Value",
+      "Toggle",
+      "ScrollItem"
+     ],
+     "toggle": "Off",
+     "value": "",
+     "readOnly": false
+    },
+    {
+     "type": "Group",
+     "name": "",
+     "aid": "q8:4_choice2_label",
+     "cls": "d-flex w-auto",
+     "rid": "42.1181590.4.6.23.3529",
+     "patterns": [
+      "Invoke",
+      "ScrollItem"
+     ],
+     "children": [
+      {
+       "type": "Text",
+       "name": "c.",
+       "aid": "",
+       "cls": "",
+       "rid": "42.1181590.4.6.23.4197",
+       "patterns": [
+        "Text",
+        "ScrollItem"
+       ]
+      },
+      {
+       "type": "Text",
+       "name": "5",
+       "aid": "",
+       "cls": "",
+       "rid": "42.1181590.4.6.23.4199",
+       "patterns": [
+        "Text",
+        "ScrollItem"
+       ]
+      }
+     ]
+    },
+    {
+     "type": "CheckBox",
+     "name": "d. 9",
+     "aid": "q8:4_choice3",
+     "cls": "",
+     "rid": "42.1181590.4.6.23.3531",
+     "patterns": [
+      "Value",
+      "Toggle",
+      "ScrollItem"
+     ],
+     "toggle": "Off",
+     "value": "",
+     "readOnly": false
+    },
+    {
+     "type": "Group",
+     "name": "",
+     "aid": "q8:4_choice3_label",
+     "cls": "d-flex w-auto",
+     "rid": "42.1181590.4.6.23.3532",
+     "patterns": [
+      "Invoke",
+      "ScrollItem"
+     ],
+     "children": [
+      {
+       "type": "Text",
+       "name": "d.",
+       "aid": "",
+       "cls": "",
+       "rid": "42.1181590.4.6.23.4202",
+       "patterns": [
+        "Text",
+        "ScrollItem"
+       ]
+      },
+      {
+       "type": "Text",
+       "name": "9",
+       "aid": "",
+       "cls": "",
+       "rid": "42.1181590.4.6.23.4204",
+       "patterns": [
+        "Text",
+        "ScrollItem"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Question 5",
+   "aid": "",
+   "cls": "no",
+   "rid": "42.1181590.4.6.23.4206",
+   "patterns": [
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Not yet answered",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1181590.4.6.23.4211",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Marked out of 1.00",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1181590.4.6.23.4213",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Button",
+   "name": "Flagged",
+   "aid": "",
+   "cls": "aabtn",
+   "rid": "42.1181590.4.6.23.4956",
+   "offscreen": true,
+   "patterns": [
+    "Toggle",
+    "ScrollItem"
+   ],
+   "toggle": "Off"
+  },
+  {
+   "type": "Text",
+   "name": "Question text",
+   "aid": "",
+   "cls": "accesshide",
+   "rid": "42.1181590.4.6.23.4219",
+   "patterns": [
+    "Scroll",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "What is the capital of France? Write one word.",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1181590.4.6.23.4223",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Answer: ",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1181590.4.6.23.4226",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Question 5",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1181590.4.6.23.4228",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Edit",
+   "name": "Answer: Question 5",
+   "aid": "q8:5_answer",
+   "cls": "form-control d-inline",
+   "rid": "42.1181590.4.6.23.3391",
+   "offscreen": true,
+   "patterns": [
+    "Value",
+    "Text",
+    "ScrollItem"
+   ],
+   "value": "",
+   "readOnly": false
+  },
+  {
+   "type": "Button",
+   "name": "Previous page",
+   "aid": "mod_quiz-prev-nav",
+   "cls": "mod_quiz-prev-nav btn btn-secondary",
+   "rid": "42.1181590.4.6.23.3539",
+   "offscreen": true,
+   "patterns": [
+    "Invoke",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Button",
+   "name": "Next page",
+   "aid": "mod_quiz-next-nav",
+   "cls": "mod_quiz-next-nav btn btn-primary",
+   "rid": "42.1181590.4.6.23.3540",
+   "offscreen": true,
+   "patterns": [
+    "Invoke",
+    "ScrollItem"
+   ]
+  }
+ ]
+}

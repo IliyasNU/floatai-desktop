@@ -1,0 +1,770 @@
+{
+ "type": "Group",
+ "name": "",
+ "aid": "responseform",
+ "cls": "",
+ "rid": "42.789440.4.6.26.5115",
+ "patterns": [
+  "Invoke",
+  "ScrollItem"
+ ],
+ "children": [
+  {
+   "type": "Text",
+   "name": "Question 6",
+   "aid": "",
+   "cls": "no",
+   "rid": "42.789440.4.6.26.5868",
+   "patterns": [
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Not yet answered",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.5873",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Marked out of 1.00",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.5875",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Button",
+   "name": "Flagged",
+   "aid": "",
+   "cls": "aabtn",
+   "rid": "42.789440.4.6.26.6826",
+   "patterns": [
+    "Toggle",
+    "ScrollItem"
+   ],
+   "toggle": "Off"
+  },
+  {
+   "type": "Text",
+   "name": "Question text",
+   "aid": "",
+   "cls": "accesshide",
+   "rid": "42.789440.4.6.26.5881",
+   "patterns": [
+    "Scroll",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Decide whether each incident is a safety issue or a security issue.",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.5885",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "A forklift tips over in the warehouse.",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.5891",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Answer 1 Question 6",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.5894",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "ComboBox",
+   "name": "Answer 1 Question 6",
+   "aid": "menuq8:6_sub0",
+   "cls": "select custom-select custom-select ms-1",
+   "rid": "42.789440.4.6.26.5116",
+   "patterns": [
+    "Value",
+    "ExpandCollapse",
+    "ScrollItem"
+   ],
+   "expand": "Collapsed",
+   "value": "Choose...",
+   "readOnly": false
+  },
+  {
+   "type": "Text",
+   "name": "A phishing email collects staff passwords.",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.5901",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Answer 2 Question 6",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.5904",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "ComboBox",
+   "name": "Answer 2 Question 6",
+   "aid": "menuq8:6_sub1",
+   "cls": "select custom-select custom-select ms-1",
+   "rid": "42.789440.4.6.26.5117",
+   "patterns": [
+    "Value",
+    "ExpandCollapse",
+    "ScrollItem"
+   ],
+   "expand": "Collapsed",
+   "value": "Choose...",
+   "readOnly": false
+  },
+  {
+   "type": "Text",
+   "name": "Someone copies exam files from an unlocked laptop.",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.5911",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Answer 3 Question 6",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.5914",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "ComboBox",
+   "name": "Answer 3 Question 6",
+   "aid": "menuq8:6_sub2",
+   "cls": "select custom-select custom-select ms-1",
+   "rid": "42.789440.4.6.26.5118",
+   "patterns": [
+    "Value",
+    "ExpandCollapse",
+    "ScrollItem"
+   ],
+   "expand": "Collapsed",
+   "value": "Choose...",
+   "readOnly": false
+  },
+  {
+   "type": "Text",
+   "name": "An overheated battery starts a small fire in the lab.",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.5921",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Answer 4 Question 6",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.5924",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "ComboBox",
+   "name": "Answer 4 Question 6",
+   "aid": "menuq8:6_sub3",
+   "cls": "select custom-select custom-select ms-1",
+   "rid": "42.789440.4.6.26.5119",
+   "patterns": [
+    "Value",
+    "ExpandCollapse",
+    "ScrollItem"
+   ],
+   "expand": "Collapsed",
+   "value": "Choose...",
+   "readOnly": false
+  },
+  {
+   "type": "Text",
+   "name": "A wet floor makes a visitor slip in the lobby.",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.5931",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Answer 5 Question 6",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.5934",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "ComboBox",
+   "name": "Answer 5 Question 6",
+   "aid": "menuq8:6_sub4",
+   "cls": "select custom-select custom-select ms-1",
+   "rid": "42.789440.4.6.26.5120",
+   "patterns": [
+    "Value",
+    "ExpandCollapse",
+    "ScrollItem"
+   ],
+   "expand": "Collapsed",
+   "value": "Choose...",
+   "readOnly": false
+  },
+  {
+   "type": "Text",
+   "name": "Question 7",
+   "aid": "",
+   "cls": "no",
+   "rid": "42.789440.4.6.26.5940",
+   "patterns": [
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Not yet answered",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.5945",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Marked out of 1.00",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.5947",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Button",
+   "name": "Flagged",
+   "aid": "",
+   "cls": "aabtn",
+   "rid": "42.789440.4.6.26.6829",
+   "patterns": [
+    "Toggle",
+    "ScrollItem"
+   ],
+   "toggle": "Off"
+  },
+  {
+   "type": "Text",
+   "name": "Question text",
+   "aid": "",
+   "cls": "accesshide",
+   "rid": "42.789440.4.6.26.5953",
+   "patterns": [
+    "Scroll",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Match each country with its capital.",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.5957",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "France",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.5962",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Answer 1 Question 7",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.5965",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "ComboBox",
+   "name": "Answer 1 Question 7",
+   "aid": "menuq8:7_sub0",
+   "cls": "select custom-select custom-select ms-1",
+   "rid": "42.789440.4.6.26.5121",
+   "patterns": [
+    "Value",
+    "ExpandCollapse",
+    "ScrollItem"
+   ],
+   "expand": "Collapsed",
+   "value": "Choose...",
+   "readOnly": false
+  },
+  {
+   "type": "Text",
+   "name": "Italy",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.5973",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Answer 2 Question 7",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.5976",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "ComboBox",
+   "name": "Answer 2 Question 7",
+   "aid": "menuq8:7_sub1",
+   "cls": "select custom-select custom-select ms-1",
+   "rid": "42.789440.4.6.26.5122",
+   "patterns": [
+    "Value",
+    "ExpandCollapse",
+    "ScrollItem"
+   ],
+   "expand": "Collapsed",
+   "value": "Choose...",
+   "readOnly": false
+  },
+  {
+   "type": "Text",
+   "name": "Japan",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.5984",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Answer 3 Question 7",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.5987",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "ComboBox",
+   "name": "Answer 3 Question 7",
+   "aid": "menuq8:7_sub2",
+   "cls": "select custom-select custom-select ms-1",
+   "rid": "42.789440.4.6.26.5123",
+   "patterns": [
+    "Value",
+    "ExpandCollapse",
+    "ScrollItem"
+   ],
+   "expand": "Collapsed",
+   "value": "Choose...",
+   "readOnly": false
+  },
+  {
+   "type": "Text",
+   "name": "Question 8",
+   "aid": "",
+   "cls": "no",
+   "rid": "42.789440.4.6.26.5995",
+   "offscreen": true,
+   "patterns": [
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Not yet answered",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.6000",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Marked out of 1.00",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.6002",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Button",
+   "name": "Flagged",
+   "aid": "",
+   "cls": "aabtn",
+   "rid": "42.789440.4.6.26.6832",
+   "offscreen": true,
+   "patterns": [
+    "Toggle",
+    "ScrollItem"
+   ],
+   "toggle": "Off"
+  },
+  {
+   "type": "Text",
+   "name": "Question text",
+   "aid": "",
+   "cls": "accesshide",
+   "rid": "42.789440.4.6.26.6008",
+   "offscreen": true,
+   "patterns": [
+    "Scroll",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "At sea level, water boils at ",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.6012",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Blank 1 Question 8",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.6015",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "ComboBox",
+   "name": "Blank 1 Question 8",
+   "aid": "q8_8_p1",
+   "cls": "select custom-select custom-select place1",
+   "rid": "42.789440.4.6.26.5124",
+   "offscreen": true,
+   "patterns": [
+    "Value",
+    "ExpandCollapse",
+    "ScrollItem"
+   ],
+   "expand": "Collapsed",
+   "value": " ",
+   "readOnly": false
+  },
+  {
+   "type": "Text",
+   "name": "degrees Celsius.",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.6020",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Question 9",
+   "aid": "",
+   "cls": "no",
+   "rid": "42.789440.4.6.26.6022",
+   "offscreen": true,
+   "patterns": [
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Not yet answered",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.6027",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Marked out of 1.00",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.6029",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Button",
+   "name": "Flagged",
+   "aid": "",
+   "cls": "aabtn",
+   "rid": "42.789440.4.6.26.6835",
+   "offscreen": true,
+   "patterns": [
+    "Toggle",
+    "ScrollItem"
+   ],
+   "toggle": "Off"
+  },
+  {
+   "type": "Text",
+   "name": "Question text",
+   "aid": "",
+   "cls": "accesshide",
+   "rid": "42.789440.4.6.26.6035",
+   "offscreen": true,
+   "patterns": [
+    "Scroll",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Match each question with its short answer.",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.6039",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Which planet is the largest in the solar system?",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.6044",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Answer 1 Question 9",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.6047",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "ComboBox",
+   "name": "Answer 1 Question 9",
+   "aid": "menuq8:9_sub0",
+   "cls": "select custom-select custom-select ms-1",
+   "rid": "42.789440.4.6.26.5125",
+   "offscreen": true,
+   "patterns": [
+    "Value",
+    "ExpandCollapse",
+    "ScrollItem"
+   ],
+   "expand": "Collapsed",
+   "value": "Choose...",
+   "readOnly": false
+  },
+  {
+   "type": "Text",
+   "name": "What is the capital of France? Write one word.",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.6054",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Answer 2 Question 9",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.6057",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "ComboBox",
+   "name": "Answer 2 Question 9",
+   "aid": "menuq8:9_sub1",
+   "cls": "select custom-select custom-select ms-1",
+   "rid": "42.789440.4.6.26.5126",
+   "offscreen": true,
+   "patterns": [
+    "Value",
+    "ExpandCollapse",
+    "ScrollItem"
+   ],
+   "expand": "Collapsed",
+   "value": "Choose...",
+   "readOnly": false
+  },
+  {
+   "type": "Text",
+   "name": "What is the chemical symbol for gold?",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.6064",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Answer 3 Question 9",
+   "aid": "",
+   "cls": "",
+   "rid": "42.789440.4.6.26.6067",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "ComboBox",
+   "name": "Answer 3 Question 9",
+   "aid": "menuq8:9_sub2",
+   "cls": "select custom-select custom-select ms-1",
+   "rid": "42.789440.4.6.26.5127",
+   "offscreen": true,
+   "patterns": [
+    "Value",
+    "ExpandCollapse",
+    "ScrollItem"
+   ],
+   "expand": "Collapsed",
+   "value": "Choose...",
+   "readOnly": false
+  },
+  {
+   "type": "Button",
+   "name": "Previous page",
+   "aid": "mod_quiz-prev-nav",
+   "cls": "mod_quiz-prev-nav btn btn-secondary",
+   "rid": "42.789440.4.6.26.5284",
+   "offscreen": true,
+   "patterns": [
+    "Invoke",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Button",
+   "name": "Next page",
+   "aid": "mod_quiz-next-nav",
+   "cls": "mod_quiz-next-nav btn btn-primary",
+   "rid": "42.789440.4.6.26.5285",
+   "offscreen": true,
+   "patterns": [
+    "Invoke",
+    "ScrollItem"
+   ]
+  }
+ ]
+}

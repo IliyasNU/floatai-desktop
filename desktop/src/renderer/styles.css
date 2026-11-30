@@ -529,3 +529,7 @@ kbd {
 .about {
   color: var(--muted);
 }
+.moodle-panel { padding: 10px 14px; border-bottom: 1px solid var(--border); max-height: 55vh; overflow: auto; flex-shrink: 0; font-size: 12px; }
+.moodle-panel summary { cursor: pointer; padding-bottom: 8px; }
+.moodle-panel select, .moodle-panel textarea { width: 100%; margin: 5px 0; }
+.moodle-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow: auto; font: inherit; }

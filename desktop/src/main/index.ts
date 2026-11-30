@@ -19,6 +19,8 @@ import { readJson, writeJson } from './jsonFile';
 import { SecretStore } from './secrets';
 import { captureArea } from './capture';
 import { forgetSecret, initLog, log, rememberSecret } from './log';
+import { MoodleService } from './moodle';
+import type { WindowFacts } from '../core/target';
 
 // ---------- paths and single instance ----------
 const testUserData = process.env.FLOATAI_USER_DATA;
@@ -83,6 +85,23 @@ const apiFetch: FetchLike = (url, init) => {
   apiSession ??= session.fromPartition('floatai-api', { cache: false });
   return apiSession.fetch(url, init as RequestInit);
 };
+
+const moodle = new MoodleService(helper, async (w: WindowFacts) => {
+  const fg = await helper.request<{ window: WindowFacts }>('foreground');
+  if (fg.window.pid !== process.pid && (fg.window.hwnd !== w.hwnd || fg.window.pid !== w.pid)) throw new Error('Активно другое окно. Вернитесь к выбранному браузеру через Ctrl+Alt+Q');
+  const alive = await helper.request<{ alive: boolean }>('windowAlive', { hwnd: w.hwnd, pid: w.pid });
+  if (!alive.alive) throw new Error('Окно браузера закрыто');
+  chatWin?.hide();
+  const activated = await helper.request<{ active: boolean }>('activate', { hwnd: w.hwnd });
+  if (!activated.active) throw new Error('Не удалось активировать выбранный браузер');
+}, async (messages, signal) => {
+  const cfg = apiConfig();
+  if (!cfg.ok) throw new Error(cfg.reason);
+  log('moodle request start');
+  const result = await streamChat({ endpoint: cfg.endpoint, apiKey: cfg.key, model: cfg.model, timeoutMs: settings.timeoutSec * 1000, host: cfg.host }, messages, { signal, fetchImpl: apiFetch, stream: false });
+  log(`moodle request end ok=${result.ok}`);
+  return result;
+});
 
 // ---------- autostart ----------
 const loginName = app.isPackaged ? 'FloatAI' : 'FloatAI (dev)';
@@ -400,6 +419,7 @@ function createTray(): void {
 
 function quit(): void {
   quitting = true;
+  moodle.cancel();
   for (const c of requests.values()) c.abort();
   app.quit();
 }
@@ -434,6 +454,18 @@ const TurnSchema = z.object({
 const RequestId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
 function registerIpc(): void {
+  const moodleResult = async <T,>(fn: () => Promise<T>) => {
+    try { return { ok: true as const, data: await fn() }; }
+    catch (e) { return { ok: false as const, error: e instanceof HelperError ? `Страница недоступна или изменилась (${e.code}: ${e.message}). Прочитайте её заново` : e instanceof Error ? e.message : 'Ошибка Moodle' }; }
+    finally { showChat('chat'); }
+  };
+  handle(CHANNELS.readMoodle, z.tuple([]), () => moodleResult(async () => {
+    if (!target) throw new Error('В браузере Moodle нажмите Ctrl+Alt+Q, затем «Прочитать Moodle»');
+    return moodle.read(target.snapshot.window);
+  }));
+  handle(CHANNELS.solveMoodle, z.tuple([z.string().uuid(), z.string().regex(/^Q\d+$/), z.string().max(10000)]), (pageId, qid, context) => moodleResult(() => moodle.solve(pageId, qid, context)));
+  handle(CHANNELS.applyMoodle, z.tuple([z.string().uuid()]), (id) => moodleResult(() => moodle.apply(id)));
+  handle(CHANNELS.cancelMoodle, z.tuple([]), () => moodle.cancel());
   handle(CHANNELS.getState, z.tuple([]), () => state());
 
   handle(CHANNELS.saveSettings, z.tuple([SettingsPatchSchema]), (patch) => {
@@ -624,6 +656,7 @@ app.on('before-quit', () => {
   quitting = true;
 });
 app.on('will-quit', () => {
+  moodle.cancel();
   globalShortcut.unregisterAll();
   helper.stop();
   log('quit');

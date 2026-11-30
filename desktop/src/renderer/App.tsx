@@ -3,6 +3,7 @@ import type { AppState, Attachment, MainEvent } from '../shared/ipc';
 import { api } from './api';
 import { Chat, type ChatHandle } from './Chat';
 import { Settings } from './Settings';
+import { Moodle } from './Moodle';
 import { IconBack, IconClose, IconGear, IconPin, IconPlus } from './icons';
 
 export interface Notice {
@@ -106,6 +107,7 @@ export function App() {
       </header>
       <main className="body">
         <div hidden={view !== 'chat'} className="view">
+          <Moodle />
           <Chat ref={chat} state={state} onState={setState} onNotice={showNotice} onOpenSettings={() => setView('settings')} />
         </div>
         {view === 'settings' && <Settings state={state} onState={setState} onNotice={showNotice} />}

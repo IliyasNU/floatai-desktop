@@ -1,0 +1,1072 @@
+{
+ "type": "Group",
+ "name": "",
+ "aid": "responseform",
+ "cls": "",
+ "rid": "42.1968022.4.6.51.14669",
+ "patterns": [
+  "Invoke",
+  "ScrollItem"
+ ],
+ "children": [
+  {
+   "type": "Text",
+   "name": "Question 31",
+   "aid": "",
+   "cls": "no",
+   "rid": "42.1968022.4.6.51.15400",
+   "patterns": [
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Not yet answered",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15405",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Marked out of 7.00",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15407",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Button",
+   "name": "Flagged",
+   "aid": "",
+   "cls": "aabtn",
+   "rid": "42.1968022.4.6.51.16307",
+   "patterns": [
+    "Toggle",
+    "ScrollItem"
+   ],
+   "toggle": "Off"
+  },
+  {
+   "type": "Text",
+   "name": "Question text",
+   "aid": "",
+   "cls": "accesshide",
+   "rid": "42.1968022.4.6.51.15413",
+   "patterns": [
+    "Scroll",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Complete all parts. The capital of France is ",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15416",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Answer 1 Question 31",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15419",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Edit",
+   "name": "Answer 1 Question 31",
+   "aid": "q8:32_sub1_answer",
+   "cls": "form-control d-inline mb-1",
+   "rid": "42.1968022.4.6.51.14670",
+   "patterns": [
+    "Value",
+    "Text",
+    "ScrollItem"
+   ],
+   "value": "",
+   "readOnly": false
+  },
+  {
+   "type": "Text",
+   "name": ". Solve 3x + 5 = 20: x = ",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15421",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Answer 2 Question 31",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15424",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Edit",
+   "name": "Answer 2 Question 31",
+   "aid": "q8:32_sub2_answer",
+   "cls": "form-control d-inline mb-1",
+   "rid": "42.1968022.4.6.51.14671",
+   "patterns": [
+    "Value",
+    "Text",
+    "ScrollItem"
+   ],
+   "value": "",
+   "readOnly": false
+  },
+  {
+   "type": "Text",
+   "name": ". The Red Planet is ",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15426",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Answer 3 Question 31",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15429",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "ComboBox",
+   "name": "Answer 3 Question 31",
+   "aid": "q8:32_sub3_answer",
+   "cls": "select custom-select menuq8:32_sub3_answer",
+   "rid": "42.1968022.4.6.51.14672",
+   "patterns": [
+    "Value",
+    "ExpandCollapse",
+    "ScrollItem"
+   ],
+   "expand": "Collapsed",
+   "value": " ",
+   "readOnly": false
+  },
+  {
+   "type": "Text",
+   "name": ".",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15435",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Two is even:",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15437",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Group",
+   "name": "Multiple choice 1 Question 31",
+   "aid": "",
+   "cls": "answer",
+   "rid": "42.1968022.4.6.51.15438",
+   "patterns": [
+    "ScrollItem"
+   ],
+   "children": [
+    {
+     "type": "Text",
+     "name": "Multiple choice 1 Question 31",
+     "aid": "",
+     "cls": "",
+     "rid": "42.1968022.4.6.51.15440",
+     "offscreen": true,
+     "patterns": [
+      "Text",
+      "ScrollItem"
+     ]
+    },
+    {
+     "type": "RadioButton",
+     "name": "False",
+     "aid": "q8:32_sub4_answer0",
+     "cls": "form-check-input",
+     "rid": "42.1968022.4.6.51.14677",
+     "patterns": [
+      "Invoke",
+      "Value",
+      "SelectionItem",
+      "ScrollItem"
+     ],
+     "selected": false,
+     "value": "",
+     "readOnly": false
+    },
+    {
+     "type": "RadioButton",
+     "name": "True",
+     "aid": "q8:32_sub4_answer1",
+     "cls": "form-check-input",
+     "rid": "42.1968022.4.6.51.14678",
+     "patterns": [
+      "Invoke",
+      "Value",
+      "SelectionItem",
+      "ScrollItem"
+     ],
+     "selected": false,
+     "value": "",
+     "readOnly": false
+    }
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Three is even:",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15449",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Group",
+   "name": "Multiple choice 2 Question 31",
+   "aid": "",
+   "cls": "answer",
+   "rid": "42.1968022.4.6.51.15450",
+   "patterns": [
+    "ScrollItem"
+   ],
+   "children": [
+    {
+     "type": "Text",
+     "name": "Multiple choice 2 Question 31",
+     "aid": "",
+     "cls": "",
+     "rid": "42.1968022.4.6.51.15452",
+     "offscreen": true,
+     "patterns": [
+      "Text",
+      "ScrollItem"
+     ]
+    },
+    {
+     "type": "RadioButton",
+     "name": "False",
+     "aid": "q8:32_sub5_answer0",
+     "cls": "form-check-input",
+     "rid": "42.1968022.4.6.51.14679",
+     "patterns": [
+      "Invoke",
+      "Value",
+      "SelectionItem",
+      "ScrollItem"
+     ],
+     "selected": false,
+     "value": "",
+     "readOnly": false
+    },
+    {
+     "type": "RadioButton",
+     "name": "True",
+     "aid": "q8:32_sub5_answer1",
+     "cls": "form-check-input",
+     "rid": "42.1968022.4.6.51.14680",
+     "patterns": [
+      "Invoke",
+      "Value",
+      "SelectionItem",
+      "ScrollItem"
+     ],
+     "selected": false,
+     "value": "",
+     "readOnly": false
+    }
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Select primes:",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15461",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "CheckBox",
+   "name": "2",
+   "aid": "q8:32_sub6_choice0",
+   "cls": "form-check-input",
+   "rid": "42.1968022.4.6.51.14681",
+   "patterns": [
+    "Value",
+    "Toggle",
+    "ScrollItem"
+   ],
+   "toggle": "Off",
+   "value": "",
+   "readOnly": false
+  },
+  {
+   "type": "CheckBox",
+   "name": "4",
+   "aid": "q8:32_sub6_choice1",
+   "cls": "form-check-input",
+   "rid": "42.1968022.4.6.51.14682",
+   "patterns": [
+    "Value",
+    "Toggle",
+    "ScrollItem"
+   ],
+   "toggle": "Off",
+   "value": "",
+   "readOnly": false
+  },
+  {
+   "type": "CheckBox",
+   "name": "5",
+   "aid": "q8:32_sub6_choice2",
+   "cls": "form-check-input",
+   "rid": "42.1968022.4.6.51.14683",
+   "patterns": [
+    "Value",
+    "Toggle",
+    "ScrollItem"
+   ],
+   "toggle": "Off",
+   "value": "",
+   "readOnly": false
+  },
+  {
+   "type": "CheckBox",
+   "name": "9",
+   "aid": "q8:32_sub6_choice3",
+   "cls": "form-check-input",
+   "rid": "42.1968022.4.6.51.14684",
+   "patterns": [
+    "Value",
+    "Toggle",
+    "ScrollItem"
+   ],
+   "toggle": "Off",
+   "value": "",
+   "readOnly": false
+  },
+  {
+   "type": "Text",
+   "name": "Select squares:",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15477",
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Group",
+   "name": "4",
+   "aid": "",
+   "cls": "form-check text-wrap text-break form-check-inline",
+   "rid": "42.1968022.4.6.51.15481",
+   "patterns": [
+    "ScrollItem"
+   ],
+   "children": [
+    {
+     "type": "CheckBox",
+     "name": "4",
+     "aid": "q8:32_sub7_choice0",
+     "cls": "form-check-input",
+     "rid": "42.1968022.4.6.51.14685",
+     "patterns": [
+      "Value",
+      "Toggle",
+      "ScrollItem"
+     ],
+     "toggle": "Off",
+     "value": "",
+     "readOnly": false
+    }
+   ]
+  },
+  {
+   "type": "Group",
+   "name": "5",
+   "aid": "",
+   "cls": "form-check text-wrap text-break form-check-inline",
+   "rid": "42.1968022.4.6.51.15484",
+   "patterns": [
+    "ScrollItem"
+   ],
+   "children": [
+    {
+     "type": "CheckBox",
+     "name": "5",
+     "aid": "q8:32_sub7_choice1",
+     "cls": "form-check-input",
+     "rid": "42.1968022.4.6.51.14686",
+     "patterns": [
+      "Value",
+      "Toggle",
+      "ScrollItem"
+     ],
+     "toggle": "Off",
+     "value": "",
+     "readOnly": false
+    }
+   ]
+  },
+  {
+   "type": "Group",
+   "name": "9",
+   "aid": "",
+   "cls": "form-check text-wrap text-break form-check-inline",
+   "rid": "42.1968022.4.6.51.15487",
+   "patterns": [
+    "ScrollItem"
+   ],
+   "children": [
+    {
+     "type": "CheckBox",
+     "name": "9",
+     "aid": "q8:32_sub7_choice2",
+     "cls": "form-check-input",
+     "rid": "42.1968022.4.6.51.14687",
+     "patterns": [
+      "Value",
+      "Toggle",
+      "ScrollItem"
+     ],
+     "toggle": "Off",
+     "value": "",
+     "readOnly": false
+    }
+   ]
+  },
+  {
+   "type": "Group",
+   "name": "2",
+   "aid": "",
+   "cls": "form-check text-wrap text-break form-check-inline",
+   "rid": "42.1968022.4.6.51.15490",
+   "patterns": [
+    "ScrollItem"
+   ],
+   "children": [
+    {
+     "type": "CheckBox",
+     "name": "2",
+     "aid": "q8:32_sub7_choice3",
+     "cls": "form-check-input",
+     "rid": "42.1968022.4.6.51.14688",
+     "patterns": [
+      "Value",
+      "Toggle",
+      "ScrollItem"
+     ],
+     "toggle": "Off",
+     "value": "",
+     "readOnly": false
+    }
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Question 32",
+   "aid": "",
+   "cls": "no",
+   "rid": "42.1968022.4.6.51.15495",
+   "offscreen": true,
+   "patterns": [
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Not yet answered",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15500",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Marked out of 7.00",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15502",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Button",
+   "name": "Flagged",
+   "aid": "",
+   "cls": "aabtn",
+   "rid": "42.1968022.4.6.51.16310",
+   "offscreen": true,
+   "patterns": [
+    "Toggle",
+    "ScrollItem"
+   ],
+   "toggle": "Off"
+  },
+  {
+   "type": "Text",
+   "name": "Question text",
+   "aid": "",
+   "cls": "accesshide",
+   "rid": "42.1968022.4.6.51.15508",
+   "offscreen": true,
+   "patterns": [
+    "Scroll",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Complete all parts. The capital of France is ",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15511",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Answer 1 Question 32",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15514",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Edit",
+   "name": "Answer 1 Question 32",
+   "aid": "q8:33_sub1_answer",
+   "cls": "form-control d-inline mb-1",
+   "rid": "42.1968022.4.6.51.14673",
+   "offscreen": true,
+   "patterns": [
+    "Value",
+    "Text",
+    "ScrollItem"
+   ],
+   "value": "",
+   "readOnly": false
+  },
+  {
+   "type": "Text",
+   "name": ". Solve 3x + 5 = 20: x = ",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15516",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Answer 2 Question 32",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15519",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Edit",
+   "name": "Answer 2 Question 32",
+   "aid": "q8:33_sub2_answer",
+   "cls": "form-control d-inline mb-1",
+   "rid": "42.1968022.4.6.51.14674",
+   "offscreen": true,
+   "patterns": [
+    "Value",
+    "Text",
+    "ScrollItem"
+   ],
+   "value": "",
+   "readOnly": false
+  },
+  {
+   "type": "Text",
+   "name": ". The Red Planet is ",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15521",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Answer 3 Question 32",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15524",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "ComboBox",
+   "name": "Answer 3 Question 32",
+   "aid": "q8:33_sub3_answer",
+   "cls": "select custom-select menuq8:33_sub3_answer",
+   "rid": "42.1968022.4.6.51.14675",
+   "offscreen": true,
+   "patterns": [
+    "Value",
+    "ExpandCollapse",
+    "ScrollItem"
+   ],
+   "expand": "Collapsed",
+   "value": " ",
+   "readOnly": false
+  },
+  {
+   "type": "Text",
+   "name": ".",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15530",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Two is even:",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15532",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Group",
+   "name": "Multiple choice 1 Question 32",
+   "aid": "",
+   "cls": "answer",
+   "rid": "42.1968022.4.6.51.15533",
+   "offscreen": true,
+   "patterns": [
+    "ScrollItem"
+   ],
+   "children": [
+    {
+     "type": "Text",
+     "name": "Multiple choice 1 Question 32",
+     "aid": "",
+     "cls": "",
+     "rid": "42.1968022.4.6.51.15535",
+     "offscreen": true,
+     "patterns": [
+      "Text",
+      "ScrollItem"
+     ]
+    },
+    {
+     "type": "RadioButton",
+     "name": "False",
+     "aid": "q8:33_sub4_answer0",
+     "cls": "form-check-input",
+     "rid": "42.1968022.4.6.51.14690",
+     "offscreen": true,
+     "patterns": [
+      "Invoke",
+      "Value",
+      "SelectionItem",
+      "ScrollItem"
+     ],
+     "selected": false,
+     "value": "",
+     "readOnly": false
+    },
+    {
+     "type": "RadioButton",
+     "name": "True",
+     "aid": "q8:33_sub4_answer1",
+     "cls": "form-check-input",
+     "rid": "42.1968022.4.6.51.14691",
+     "offscreen": true,
+     "patterns": [
+      "Invoke",
+      "Value",
+      "SelectionItem",
+      "ScrollItem"
+     ],
+     "selected": false,
+     "value": "",
+     "readOnly": false
+    }
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Three is even:",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15544",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Group",
+   "name": "Multiple choice 2 Question 32",
+   "aid": "",
+   "cls": "answer",
+   "rid": "42.1968022.4.6.51.15545",
+   "offscreen": true,
+   "patterns": [
+    "ScrollItem"
+   ],
+   "children": [
+    {
+     "type": "Text",
+     "name": "Multiple choice 2 Question 32",
+     "aid": "",
+     "cls": "",
+     "rid": "42.1968022.4.6.51.15547",
+     "offscreen": true,
+     "patterns": [
+      "Text",
+      "ScrollItem"
+     ]
+    },
+    {
+     "type": "RadioButton",
+     "name": "False",
+     "aid": "q8:33_sub5_answer0",
+     "cls": "form-check-input",
+     "rid": "42.1968022.4.6.51.14692",
+     "offscreen": true,
+     "patterns": [
+      "Invoke",
+      "Value",
+      "SelectionItem",
+      "ScrollItem"
+     ],
+     "selected": false,
+     "value": "",
+     "readOnly": false
+    },
+    {
+     "type": "RadioButton",
+     "name": "True",
+     "aid": "q8:33_sub5_answer1",
+     "cls": "form-check-input",
+     "rid": "42.1968022.4.6.51.14693",
+     "offscreen": true,
+     "patterns": [
+      "Invoke",
+      "Value",
+      "SelectionItem",
+      "ScrollItem"
+     ],
+     "selected": false,
+     "value": "",
+     "readOnly": false
+    }
+   ]
+  },
+  {
+   "type": "Text",
+   "name": "Select primes:",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15556",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "CheckBox",
+   "name": "2",
+   "aid": "q8:33_sub6_choice0",
+   "cls": "form-check-input",
+   "rid": "42.1968022.4.6.51.14694",
+   "offscreen": true,
+   "patterns": [
+    "Value",
+    "Toggle",
+    "ScrollItem"
+   ],
+   "toggle": "Off",
+   "value": "",
+   "readOnly": false
+  },
+  {
+   "type": "CheckBox",
+   "name": "4",
+   "aid": "q8:33_sub6_choice1",
+   "cls": "form-check-input",
+   "rid": "42.1968022.4.6.51.14695",
+   "offscreen": true,
+   "patterns": [
+    "Value",
+    "Toggle",
+    "ScrollItem"
+   ],
+   "toggle": "Off",
+   "value": "",
+   "readOnly": false
+  },
+  {
+   "type": "CheckBox",
+   "name": "5",
+   "aid": "q8:33_sub6_choice2",
+   "cls": "form-check-input",
+   "rid": "42.1968022.4.6.51.14696",
+   "offscreen": true,
+   "patterns": [
+    "Value",
+    "Toggle",
+    "ScrollItem"
+   ],
+   "toggle": "Off",
+   "value": "",
+   "readOnly": false
+  },
+  {
+   "type": "CheckBox",
+   "name": "9",
+   "aid": "q8:33_sub6_choice3",
+   "cls": "form-check-input",
+   "rid": "42.1968022.4.6.51.14697",
+   "offscreen": true,
+   "patterns": [
+    "Value",
+    "Toggle",
+    "ScrollItem"
+   ],
+   "toggle": "Off",
+   "value": "",
+   "readOnly": false
+  },
+  {
+   "type": "Text",
+   "name": "Select squares:",
+   "aid": "",
+   "cls": "",
+   "rid": "42.1968022.4.6.51.15572",
+   "offscreen": true,
+   "patterns": [
+    "Text",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Group",
+   "name": "4",
+   "aid": "",
+   "cls": "form-check text-wrap text-break form-check-inline",
+   "rid": "42.1968022.4.6.51.15576",
+   "offscreen": true,
+   "patterns": [
+    "ScrollItem"
+   ],
+   "children": [
+    {
+     "type": "CheckBox",
+     "name": "4",
+     "aid": "q8:33_sub7_choice0",
+     "cls": "form-check-input",
+     "rid": "42.1968022.4.6.51.14698",
+     "offscreen": true,
+     "patterns": [
+      "Value",
+      "Toggle",
+      "ScrollItem"
+     ],
+     "toggle": "Off",
+     "value": "",
+     "readOnly": false
+    }
+   ]
+  },
+  {
+   "type": "Group",
+   "name": "5",
+   "aid": "",
+   "cls": "form-check text-wrap text-break form-check-inline",
+   "rid": "42.1968022.4.6.51.15579",
+   "offscreen": true,
+   "patterns": [
+    "ScrollItem"
+   ],
+   "children": [
+    {
+     "type": "CheckBox",
+     "name": "5",
+     "aid": "q8:33_sub7_choice1",
+     "cls": "form-check-input",
+     "rid": "42.1968022.4.6.51.14699",
+     "offscreen": true,
+     "patterns": [
+      "Value",
+      "Toggle",
+      "ScrollItem"
+     ],
+     "toggle": "Off",
+     "value": "",
+     "readOnly": false
+    }
+   ]
+  },
+  {
+   "type": "Group",
+   "name": "9",
+   "aid": "",
+   "cls": "form-check text-wrap text-break form-check-inline",
+   "rid": "42.1968022.4.6.51.15582",
+   "offscreen": true,
+   "patterns": [
+    "ScrollItem"
+   ],
+   "children": [
+    {
+     "type": "CheckBox",
+     "name": "9",
+     "aid": "q8:33_sub7_choice2",
+     "cls": "form-check-input",
+     "rid": "42.1968022.4.6.51.14700",
+     "offscreen": true,
+     "patterns": [
+      "Value",
+      "Toggle",
+      "ScrollItem"
+     ],
+     "toggle": "Off",
+     "value": "",
+     "readOnly": false
+    }
+   ]
+  },
+  {
+   "type": "Group",
+   "name": "2",
+   "aid": "",
+   "cls": "form-check text-wrap text-break form-check-inline",
+   "rid": "42.1968022.4.6.51.15585",
+   "offscreen": true,
+   "patterns": [
+    "ScrollItem"
+   ],
+   "children": [
+    {
+     "type": "CheckBox",
+     "name": "2",
+     "aid": "q8:33_sub7_choice3",
+     "cls": "form-check-input",
+     "rid": "42.1968022.4.6.51.14701",
+     "offscreen": true,
+     "patterns": [
+      "Value",
+      "Toggle",
+      "ScrollItem"
+     ],
+     "toggle": "Off",
+     "value": "",
+     "readOnly": false
+    }
+   ]
+  },
+  {
+   "type": "Button",
+   "name": "Previous page",
+   "aid": "mod_quiz-prev-nav",
+   "cls": "mod_quiz-prev-nav btn btn-secondary",
+   "rid": "42.1968022.4.6.51.14818",
+   "offscreen": true,
+   "patterns": [
+    "Invoke",
+    "ScrollItem"
+   ]
+  },
+  {
+   "type": "Button",
+   "name": "Next page",
+   "aid": "mod_quiz-next-nav",
+   "cls": "mod_quiz-next-nav btn btn-primary",
+   "rid": "42.1968022.4.6.51.14819",
+   "offscreen": true,
+   "patterns": [
+    "Invoke",
+    "ScrollItem"
+   ]
+  }
+ ]
+}

@@ -168,6 +168,8 @@ namespace FloatAI
                 case "clipTest": return ClipTest(req);
                 case "activate": return new Dictionary<string, object> { { "active", Activate(Hwnd(req)) } };
                 case "act": return Act(Hwnd(req), Str(req, "runtimeId"), Str(req, "action"), Str(req, "value"));
+                case "moodleRead": return MoodleRead(req);
+                case "moodleApply": return MoodleApply(req);
                 default: throw new HelperError("bad_command", "Unknown command");
             }
         }
@@ -827,9 +829,10 @@ namespace FloatAI
             count++;
             var cur = e.Current;
             var n = new Dictionary<string, object> {
-                { "type", cur.ControlType.ProgrammaticName.Replace("ControlType.", "") }, { "name", Clip(cur.Name, 300) },
+                { "type", cur.ControlType.ProgrammaticName.Replace("ControlType.", "") }, { "name", Clip(cur.Name, 4000) },
                 { "aid", Clip(cur.AutomationId, 120) }, { "cls", Clip(cur.ClassName, 120) }, { "rid", RuntimeId(e) },
             };
+            if (cur.Name.Length > 4000) n["truncated"] = true;
             if (cur.HasKeyboardFocus) n["focused"] = true;
             if (cur.IsPassword) n["password"] = true;
             if (!cur.IsEnabled) n["disabled"] = true;
@@ -843,7 +846,9 @@ namespace FloatAI
             if (e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out v)) n["expand"] = ((ExpandCollapsePattern)v).Current.ExpandCollapseState.ToString();
             if (!cur.IsPassword && e.TryGetCurrentPattern(ValuePattern.Pattern, out v))
             {
-                n["value"] = Clip(((ValuePattern)v).Current.Value, 200);
+                string fullValue = ((ValuePattern)v).Current.Value;
+                n["value"] = Clip(fullValue, 10000);
+                if (fullValue.Length > 10000) n["truncated"] = true;
                 n["readOnly"] = ((ValuePattern)v).Current.IsReadOnly;
             }
             if (depth < maxDepth && count < maxNodes)
@@ -853,12 +858,264 @@ namespace FloatAI
                 try { c = TreeWalker.ControlViewWalker.GetFirstChild(e); } catch { }
                 while (c != null && count < maxNodes)
                 {
-                    try { kids.Add(Node(c, depth + 1, maxDepth, maxNodes, ref count)); } catch { }
+                    try { kids.Add(Node(c, depth + 1, maxDepth, maxNodes, ref count)); } catch { n["truncated"] = true; }
                     try { c = TreeWalker.ControlViewWalker.GetNextSibling(c); } catch { c = null; }
                 }
                 if (kids.Count > 0) n["children"] = kids.ToArray();
             }
+            if (count >= maxNodes) n["truncated"] = true;
+            if (depth >= maxDepth && TreeWalker.ControlViewWalker.GetFirstChild(e) != null) n["truncated"] = true;
             return n;
+        }
+
+        // Production Moodle access is restricted to the active browser responseform. Generic research act/dumpTree
+        // are never exposed to the renderer. The snapshot token includes text, identities and every answer state.
+        static AutomationElement MoodleForm(Dictionary<string, object> req)
+        {
+            IntPtr h = Hwnd(req);
+            uint pid; Native.GetWindowThreadProcessId(h, out pid);
+            string process = ProcessName(pid).ToLowerInvariant();
+            if (!Native.IsWindow(h) || pid != (uint)Int(req, "pid", 0) || (process != "chrome" && process != "msedge"))
+                throw new HelperError("window_changed", "Browser window changed");
+            if (Native.GetForegroundWindow() != h) throw new HelperError("window_changed", "Browser is not active");
+            object elevated = Elevated(pid);
+            if (elevated is bool && (bool)elevated) throw new HelperError("elevated", "Elevated browser");
+            var root = AutomationElement.FromHandle(h);
+            var form = root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "responseform"));
+            for (int retry = 0; form == null && retry < 5; retry++)
+            {
+                Thread.Sleep(250);
+                root = AutomationElement.FromHandle(h);
+                form = root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "responseform"));
+            }
+            if (form == null) throw new HelperError("not_moodle", "No editable Moodle attempt");
+            return form;
+        }
+
+        static AutomationElement FindMoodleControl(AutomationElement form, string aid)
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(aid, @"^(menu)?q\d+(:|_)\d+_")) throw new HelperError("bad_args", "Not an answer control");
+            var all = form.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, aid));
+            if (all.Count != 1) throw new HelperError("changed", "Answer control is missing or ambiguous");
+            var el = all[0];
+            if (!el.Current.IsEnabled || el.Current.IsPassword) throw new HelperError("changed", "Answer control is unavailable");
+            return el;
+        }
+
+        static List<AutomationElement> ListOptions(AutomationElement el)
+        {
+            object p;
+            if (!el.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out p)) throw new HelperError("unsupported", "List has no accessibility pattern");
+            ((ExpandCollapsePattern)p).Expand();
+            Thread.Sleep(400);
+            var result = new List<AutomationElement>();
+            CollectOptions(el, result, 0);
+            return result;
+        }
+
+        static void CollectOptions(AutomationElement parent, List<AutomationElement> result, int depth)
+        {
+            if (depth > 10 || result.Count > 200) throw new HelperError("unsupported", "List is too large");
+            var child = TreeWalker.ControlViewWalker.GetFirstChild(parent);
+            while (child != null)
+            {
+                if (child.Current.ControlType == ControlType.ListItem) result.Add(child);
+                else if (child.Current.ControlType == ControlType.Text && !string.IsNullOrWhiteSpace(child.Current.Name)) throw new HelperError("unsupported", "List has an inaccessible item or group");
+                else CollectOptions(child, result, depth + 1);
+                child = TreeWalker.ControlViewWalker.GetNextSibling(child);
+            }
+        }
+
+        static void CollapseList(AutomationElement el)
+        {
+            object p; if (el.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out p)) ((ExpandCollapsePattern)p).Collapse();
+            Thread.Sleep(150);
+        }
+
+        static void AddListOptions(Dictionary<string, object> node, AutomationElement form, IntPtr h)
+        {
+            if (Str(node, "type") == "ComboBox")
+            {
+                if (Native.GetForegroundWindow() != h) throw new HelperError("window_changed", "Browser lost focus");
+                var el = FindMoodleControl(form, Str(node, "aid"));
+                try
+                {
+                    var labels = new List<string>();
+                    foreach (var item in ListOptions(el))
+                    {
+                        string label = item.Current.Name;
+                        if (string.IsNullOrWhiteSpace(label) || label == "Choose..." || label == "Select...") continue;
+                        if (labels.Count >= 200 || label.Length > 4000 || !item.Current.IsEnabled) throw new HelperError("unsupported", "List is too large or disabled");
+                        labels.Add(label);
+                    }
+                    node["options"] = labels.ToArray();
+                }
+                finally { CollapseList(el); }
+            }
+            object kids;
+            if (node.TryGetValue("children", out kids)) foreach (Dictionary<string, object> child in (object[])kids) AddListOptions(child, form, h);
+        }
+
+        static void TokenParts(Dictionary<string, object> n, StringBuilder s, bool options = true)
+        {
+            string type = Str(n, "type");
+            bool control = type == "Edit" || type == "RadioButton" || type == "CheckBox" || type == "ComboBox";
+            bool form = Str(n, "aid") == "responseform";
+            bool text = type == "Text" || type == "Image";
+            // Chrome changes generic label wrappers' IDs when a choice gets focus. Compare meaningful content
+            // and answer-control identities, not layout wrappers. Question order and text order are retained.
+            if (control || form || text)
+            {
+                s.Append(type).Append(':').Append(Json.Serialize(Str(n, "name")));
+                if (control || form)
+                    foreach (string k in new [] { "aid", "rid", "value", "selected", "toggle", "disabled", "password", "readOnly", "truncated", "options" })
+                        if ((options || k != "options") && n.ContainsKey(k)) s.Append(k).Append(':').Append(Json.Serialize(n[k]));
+                s.Append('|');
+            }
+            object kids;
+            if (!control && n.TryGetValue("children", out kids)) foreach (Dictionary<string, object> child in (object[])kids) TokenParts(child, s, options);
+        }
+
+        static string StateToken(Dictionary<string, object> tree)
+        {
+            var s = new StringBuilder(); TokenParts(tree, s, false); return s.ToString();
+        }
+
+        static void NormalizeMoodleTree(Dictionary<string, object> node)
+        {
+            object raw;
+            if (!node.TryGetValue("children", out raw)) return;
+            var kids = (object[])raw;
+            var kept = new List<object>();
+            for (int i = 0; i < kids.Length; i++)
+            {
+                var child = (Dictionary<string, object>)kids[i];
+                NormalizeMoodleTree(child);
+                kept.Add(child);
+                if (Str(child, "cls") != "no") continue;
+                // Moodle flattens its info box (status, marks, flag) before this hidden question-text marker.
+                // Autosave may replace that box while answers are being applied. It is not question content.
+                for (int j = i + 1; j < kids.Length; j++)
+                {
+                    var next = (Dictionary<string, object>)kids[j];
+                    if (Str(next, "cls") == "no") break;
+                    if (Str(next, "cls") == "accesshide") { i = j - 1; break; }
+                }
+            }
+            node["children"] = kept.ToArray();
+        }
+
+        static void RecordApplied(Dictionary<string, object> node, string aid, string kind, string value)
+        {
+            if (Str(node, "aid") == aid)
+            {
+                if (kind == "text" || kind == "list") node["value"] = value;
+                else if (kind == "one") node["selected"] = true;
+                else node["toggle"] = "On";
+            }
+            object kids;
+            if (node.TryGetValue("children", out kids)) foreach (Dictionary<string, object> child in (object[])kids) RecordApplied(child, aid, kind, value);
+        }
+
+        static Dictionary<string, object> MoodleRead(Dictionary<string, object> req)
+        {
+            var form = MoodleForm(req);
+            if (form.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ComboBox)).Count > 20)
+                throw new HelperError("unsupported", "Too many lists; use fewer questions per page");
+            int count = 0;
+            var tree = Node(form, 0, 35, 6000, ref count);
+            NormalizeMoodleTree(tree);
+            AddListOptions(tree, form, Hwnd(req));
+            var parts = new StringBuilder(); TokenParts(tree, parts);
+            string token;
+            using (var sha = System.Security.Cryptography.SHA256.Create()) token = Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(parts.ToString())));
+            return new Dictionary<string, object> { { "tree", tree }, { "token", token } };
+        }
+
+        static Dictionary<string, object> MoodleApply(Dictionary<string, object> req)
+        {
+            var before = MoodleRead(req);
+            if (Str(before, "token") != Str(req, "token")) throw new HelperError("changed", "Question or answers changed; read the page again");
+            var form = MoodleForm(req);
+            var expectedTree = (Dictionary<string, object>)before["tree"];
+            object raw;
+            if (!req.TryGetValue("actions", out raw) || !(raw is ArrayList)) throw new HelperError("bad_args", "No actions");
+            var actions = (ArrayList)raw;
+            if (actions.Count == 0 || actions.Count > 150) throw new HelperError("bad_args", "Too many actions");
+            // Validate the entire batch before its first write.
+            foreach (Dictionary<string, object> a in actions)
+            {
+                var el = FindMoodleControl(form, Str(a, "aid"));
+                if (RuntimeId(el) != Str(a, "rid")) throw new HelperError("changed", "Control identity changed");
+                string kind = Str(a, "kind"); object p;
+                if (kind == "text")
+                {
+                    if (el.Current.ControlType != ControlType.Edit || !el.TryGetCurrentPattern(ValuePattern.Pattern, out p) || ((ValuePattern)p).Current.IsReadOnly || ((ValuePattern)p).Current.Value.Length > 0)
+                        throw new HelperError("changed", "Text field is not empty or editable");
+                }
+                else if (kind == "one")
+                {
+                    if (el.Current.ControlType != ControlType.RadioButton || !el.TryGetCurrentPattern(SelectionItemPattern.Pattern, out p) || ((SelectionItemPattern)p).Current.IsSelected) throw new HelperError("changed", "Radio unavailable");
+                }
+                else if (kind == "many")
+                {
+                    if (el.Current.ControlType != ControlType.CheckBox || !el.TryGetCurrentPattern(TogglePattern.Pattern, out p) || ((TogglePattern)p).Current.ToggleState != ToggleState.Off) throw new HelperError("changed", "Checkbox unavailable");
+                }
+                else if (kind != "list" || el.Current.ControlType != ControlType.ComboBox) throw new HelperError("bad_args", "Unsupported action");
+            }
+            int applied = 0;
+            try
+            {
+                foreach (Dictionary<string, object> a in actions)
+                {
+                    if (Native.GetForegroundWindow() != Hwnd(req) || RuntimeId(MoodleForm(req)) != RuntimeId(form)) throw new HelperError("changed", "Page changed during apply");
+                    int stateCount = 0;
+                    var currentTree = Node(form, 0, 35, 6000, ref stateCount);
+                    NormalizeMoodleTree(currentTree);
+                    if (StateToken(currentTree) != StateToken(expectedTree)) throw new HelperError("changed", "Page changed during apply");
+                    var el = FindMoodleControl(form, Str(a, "aid"));
+                    if (RuntimeId(el) != Str(a, "rid")) throw new HelperError("changed", "Control replaced during apply");
+                    string kind = Str(a, "kind"), value = Str(a, "value"); object p;
+                    if (kind == "text")
+                    {
+                        p = el.GetCurrentPattern(ValuePattern.Pattern);
+                        if (((ValuePattern)p).Current.Value.Length > 0 || ((ValuePattern)p).Current.IsReadOnly) throw new HelperError("changed", "User edited field");
+                        ((ValuePattern)p).SetValue(value);
+                        Thread.Sleep(150);
+                        if (((ValuePattern)p).Current.Value != value) throw new HelperError("unverified", "Field did not accept the value");
+                    }
+                    else if (kind == "one")
+                    {
+                        p = el.GetCurrentPattern(SelectionItemPattern.Pattern); ((SelectionItemPattern)p).Select();
+                        Thread.Sleep(150);
+                        if (!((SelectionItemPattern)p).Current.IsSelected) throw new HelperError("unverified", "Radio not selected");
+                    }
+                    else if (kind == "many")
+                    {
+                        p = el.GetCurrentPattern(TogglePattern.Pattern);
+                        if (((TogglePattern)p).Current.ToggleState != ToggleState.Off) throw new HelperError("changed", "User changed checkbox");
+                        ((TogglePattern)p).Toggle();
+                        Thread.Sleep(150);
+                        if (((TogglePattern)p).Current.ToggleState != ToggleState.On) throw new HelperError("unverified", "Checkbox not selected");
+                    }
+                    else
+                    {
+                        try
+                        {
+                            var matches = ListOptions(el).FindAll(item => item.Current.Name == value);
+                            if (matches.Count != 1) throw new HelperError("changed", "Ambiguous list option");
+                            p = matches[0].GetCurrentPattern(SelectionItemPattern.Pattern); ((SelectionItemPattern)p).Select();
+                            Thread.Sleep(150);
+                            if (!((SelectionItemPattern)p).Current.IsSelected) throw new HelperError("unverified", "List option not selected");
+                        }
+                        finally { CollapseList(el); }
+                    }
+                    RecordApplied(expectedTree, Str(a, "aid"), kind, value);
+                    applied++;
+                }
+            }
+            catch (Exception e) { return new Dictionary<string, object> { { "applied", applied }, { "complete", false }, { "error", e is HelperError ? ((HelperError)e).Code : e.GetType().Name } }; }
+            return new Dictionary<string, object> { { "applied", applied }, { "complete", true } };
         }
 
         /// One UI Automation action on one element of a window, found by its runtime id from dumpTree. Used to study
