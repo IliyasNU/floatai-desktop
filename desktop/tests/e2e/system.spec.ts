@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { closeAll, configure, launch, quit, tempDir } from './fixtures';
 import { MOCK_KEY, startMockProvider } from './mockProvider';
 
-type Hooks = { __floatai: { [k: string]: (...a: never[]) => unknown; helper: { request(cmd: string, args?: object, ms?: number): Promise<Record<string, unknown>> } } };
+type Hooks = { __floatai: Record<string, (...a: never[]) => unknown> & { helper: { request(cmd: string, args?: object, ms?: number): Promise<Record<string, unknown>> } } };
 
 interface TargetState {
   hwnd: string;
@@ -32,7 +32,7 @@ class Target {
     const f = join(this.dir, 'state.json');
     if (!existsSync(f)) return null;
     try {
-      return JSON.parse(readFileSync(f, 'utf8').replace(/^﻿/, '')) as TargetState;
+      return JSON.parse(readFileSync(f, 'utf8').replace(/^\s+/, '')) as TargetState;
     } catch {
       return null;
     }
