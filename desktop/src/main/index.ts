@@ -120,7 +120,12 @@ function persistClickStop(): void {
   try { saveSettings(next); } catch { settings = next; emit({ type: 'notice', message: 'Режим остановлен, но сохранить выключение не удалось. Проверьте настройки после перезапуска', tone: 'error' }); }
   pushState();
 }
-const clickMode = new ClickMode(helper, moodle, emit, () => chatWin?.hide(), () => busy || requests.size > 0, persistClickStop);
+/** Click-mode results stay readable without opening the window: the last status is also the tray icon's tooltip. */
+function emitClick(event: MainEvent): void {
+  if (event.type === 'moodle-status') tray?.setToolTip(`FloatAI — ${event.message}`.slice(0, 127));
+  emit(event);
+}
+const clickMode = new ClickMode(helper, moodle, emitClick, () => chatWin?.hide(), () => busy || requests.size > 0, persistClickStop);
 
 // ---------- autostart ----------
 const loginName = app.isPackaged ? 'FloatAI' : 'FloatAI (dev)';
@@ -730,5 +735,6 @@ void app.whenReady().then(() => {
 if (process.env.FLOATAI_TEST === '1') {
   (globalThis as Record<string, unknown>).__floatai = {
     onToggle, onSelection, onArea, quit, helper, getTarget: () => target, setTarget, state, showChat, chatWindow: () => chatWin,
+    capturePhysicalImage,
   };
 }

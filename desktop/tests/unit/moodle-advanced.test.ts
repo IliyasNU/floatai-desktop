@@ -12,13 +12,20 @@ const rich = (text = '') => node('Group', 'tinymce', 'Essay', { rich: true, fram
 const drop = (place: number) => node('Group', '', `drop${place}`, { cls: `drop place${place} group1`, focusable: true });
 const drag = (choice: number, infinite = false) => node('Group', '', `drag${choice}`, { cls: `draghome choice${choice} group1 unplaced${infinite ? ' infinite' : ''}`, children: [node('Text', '', `Item ${choice}`)] });
 describe('advanced Moodle adapters', () => {
-  it('binds flattened image labels only through unique accessible names', () => {
-    const first = node('Image', '', '2sedscee'), second = node('Image', '', '3sedscee');
-    const q = readQuestions(form(node('RadioButton', 'q1:1_answer0', 'a. 2sedscee'), first, node('RadioButton', 'q1:1_answer1', 'b. 3sedscee'), second))[0]!;
-    expect(q.imageLabels[0]).toContain('F1, option 1');
-    expect(q.imageLabels[1]).toContain('F1, option 2');
-    const ambiguous = readQuestions(form(node('RadioButton', 'q1:1_answer0', 'a. repeated'), node('Image', '', 'repeated'), node('RadioButton', 'q1:1_answer1', 'b. repeated'), node('Image', '', 'repeated')))[0]!;
-    expect(ambiguous.imageLabels.every((s) => s.includes('question condition'))).toBe(true);
+  it('binds flattened image labels only when the following nodes reproduce the accessible name', () => {
+    // Shape seen in Chrome when Moodle's label wrapper is flattened: numbering text, then the picture.
+    const q = readQuestions(form(node('RadioButton', 'q1:1_answer0', 'a. 2sedscee'), node('Text', '', 'a.'), node('Image', '', '2sedscee'), node('RadioButton', 'q1:1_answer1', 'b. 3sedscee'), node('Text', '', 'b.'), node('Image', '', '3sedscee')))[0]!;
+    expect(q.reason).toBeUndefined();
+    expect(q.imageLabels[0]).toContain('F1, option 1 (a.)');
+    expect(q.imageLabels[1]).toContain('F1, option 2 (b.)');
+    expect(q.fields[0]!.options).toEqual(['a. [Image I1]', 'b. [Image I2]']);
+    // Duplicate alt texts no longer fall back to "question text".
+    const repeated = readQuestions(form(node('RadioButton', 'q1:1_answer0', 'a. repeated'), node('Text', '', 'a.'), node('Image', '', 'repeated'), node('RadioButton', 'q1:1_answer1', 'b. repeated'), node('Text', '', 'b.'), node('Image', '', 'repeated')))[0]!;
+    expect(repeated.reason).toBeUndefined();
+    expect(repeated.imageLabels[0]).toContain('F1, option 1 (a.)'); expect(repeated.imageLabels[1]).toContain('F1, option 2 (b.)');
+    // A picture after the choices that no label accounts for is refused, never assigned by order.
+    const stray = readQuestions(form(node('RadioButton', 'q1:1_answer0', 'a. Red'), node('Text', '', 'a. Red'), node('RadioButton', 'q1:1_answer1', 'b. Blue'), node('Text', '', 'b. Blue'), node('Image', '', 'mystery')))[0]!;
+    expect(stray.reason).toContain('связать');
   });
 
   it('requests a most-likely answer without mandatory course definitions, while retaining null validation', () => {
@@ -156,10 +163,12 @@ describe('operation state', () => {
     const request = vi.fn().mockResolvedValueOnce({}).mockRejectedValueOnce(new HelperError('watch_timeout', 'slow')).mockResolvedValue({ sequence: 0 });
     const service = { cancel: vi.fn(), active: false };
     const disabled = vi.fn();
-    const click = new ClickMode({ request, idle: true, sessionId: 1 } as unknown as HelperClient, service as unknown as MoodleService, vi.fn(), vi.fn(), () => false, disabled);
+    const emit = vi.fn();
+    const click = new ClickMode({ request, idle: true, sessionId: 1 } as unknown as HelperClient, service as unknown as MoodleService, emit, vi.fn(), () => false, disabled);
     try {
       await click.configure(true, false); await vi.advanceTimersByTimeAsync(500);
       expect(request).toHaveBeenCalledTimes(3); expect(disabled).not.toHaveBeenCalled();
+      expect(emit).toHaveBeenCalledWith({ type: 'moodle-status', message: expect.stringContaining('Кликните по условию ещё раз') });
     } finally { click.stop(); vi.useRealTimers(); }
   });
 });

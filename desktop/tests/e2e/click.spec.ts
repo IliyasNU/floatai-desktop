@@ -62,7 +62,7 @@ test('image clicks prepare and apply without revealing chat, including failures 
     res.end(`<!doctype html><title>Click image fixture</title><style>body{min-height:2000px}form{margin-top:200px}</style><form id="responseform" aria-label="Quiz"><h3 class="no">Question 1</h3><p>Choose the picture.${fail ? ' [error500]' : ''}</p>${unsupported ? '<button type="button">Unsupported widget</button>' : `<input id="q1:1_answer0" type="radio" name="q"><label id="q1:1_answer0_label" for="q1:1_answer0">a.<img alt="First option" src="${picture}"></label><input id="q1:1_answer1" type="radio" name="q"><label id="q1:1_answer1_label" for="q1:1_answer1">b.<img alt="Second option" src="${picture}"></label>`}</form>`);
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  const mock = await startMockProvider(() => JSON.stringify({ answers: [{ field: 'F1', value: '2' }], reason: 'Picture fixture' }), () => 1200);
+  const mock = await startMockProvider(() => JSON.stringify({ answers: [{ field: 'F1', value: '2' }], reason: 'Picture fixture' }), () => 2500);
   const browser = await chromium.launchPersistentContext(chromeProfile('auto-image'), { channel: 'chrome', headless: false, viewport: null });
   try {
     const page = browser.pages()[0]!; const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -73,6 +73,14 @@ test('image clicks prepare and apply without revealing chat, including failures 
     await app.evaluate(({ BrowserWindow }) => { const state = globalThis as unknown as { imageReveals: number }; state.imageReveals = 0; BrowserWindow.getAllWindows()[0]!.on('show', () => state.imageReveals++); });
     await nativeClick(app, 'Choose the picture.');
     await expect.poll(() => mock.requests.length).toBe(1);
+    // A click on the page outside the attempt form (here 100 px above it) does not cancel the pending answer.
+    const formRect = await app.evaluate(async () => {
+      const h = (globalThis as unknown as Hooks).__floatai, hwnd = h.getTarget().snapshot.window.hwnd;
+      const t = await h.helper.request<{ tree: UiaNode }>('dumpTree', { hwnd, maxDepth: 35, maxNodes: 2000 });
+      const find = (n: UiaNode): UiaNode | undefined => n.aid === 'responseform' ? n : (n.children ?? []).map(find).find(Boolean);
+      return find(t.tree)!.rect!;
+    });
+    await app.evaluate(async (_e, p) => (globalThis as unknown as Hooks).__floatai.helper.request('testClick', p), { x: Math.round(formRect.x + 20), y: Math.round(formRect.y - 100) });
     await app.evaluate(async () => (globalThis as unknown as Hooks).__floatai.helper.request('testClick', { x: 350, y: 550, wheel: -120 }));
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
     await expect.poll(async () => `${await page.locator('[id="q1:1_answer1"]').isChecked()}:${await win.getByTestId('moodle-status').textContent()}`, { timeout: 30000 }).toMatch(/^true:/);

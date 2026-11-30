@@ -149,6 +149,8 @@ namespace FloatAI
         {
             public long Sequence; public int X; public int Y; public IntPtr Window; public ulong At;
             public string[] Hits; public bool Ready;
+            /// formSequence after this click was classified: the identity of the click for click mode.
+            public long FormSequence;
         }
         static readonly object mouseLock = new object();
         static readonly AutoResetEvent hitSignal = new AutoResetEvent(false);
@@ -156,6 +158,9 @@ namespace FloatAI
         static IntPtr mouseHook;
         static volatile bool mouseEnabled;
         static long mouseSequence;
+        // Clicks that landed inside a Moodle attempt form (classified off the hook thread). Only these cancel a pending
+        // automatic answer: a click in another program, on the browser's scroll bar or outside the attempt form does not.
+        static long formSequence;
         static WatchedClick pendingClick;
         static WatchedClick lastClick;
         static bool mouseStarted;
@@ -227,7 +232,8 @@ namespace FloatAI
                     }
                 }
                 catch { hits.Clear(); }
-                lock (mouseLock) { click.Hits = hits.ToArray(); click.Ready = true; }
+                long form = hits.Count > 0 ? Interlocked.Increment(ref formSequence) : Interlocked.Read(ref formSequence);
+                lock (mouseLock) { click.Hits = hits.ToArray(); click.FormSequence = form; click.Ready = true; }
             }
         }
 
@@ -236,7 +242,7 @@ namespace FloatAI
             if (enabled) EnsureMouseHook();
             mouseEnabled = enabled;
             lock (mouseLock) { pendingClick = null; lastClick = null; }
-            return new Dictionary<string, object> { { "enabled", mouseEnabled }, { "sequence", Interlocked.Read(ref mouseSequence) } };
+            return new Dictionary<string, object> { { "enabled", mouseEnabled }, { "sequence", Interlocked.Read(ref formSequence) } };
         }
 
         static Dictionary<string, object> MousePoll()
@@ -248,11 +254,11 @@ namespace FloatAI
                 if (click != null && !click.Ready && Native.GetTickCount64() - click.At < 2500) click = null;
                 else pendingClick = null;
             }
-            var reply = new Dictionary<string, object> { { "sequence", Interlocked.Read(ref mouseSequence) } };
+            var reply = new Dictionary<string, object> { { "sequence", Interlocked.Read(ref formSequence) } };
             if (click != null)
             {
                 if (!click.Ready) throw new HelperError("watch_timeout", "Browser accessibility hit test timed out");
-                reply["click"] = new Dictionary<string, object> { { "sequence", click.Sequence }, { "window", WindowInfo(click.Window) },
+                reply["click"] = new Dictionary<string, object> { { "sequence", click.FormSequence }, { "window", WindowInfo(click.Window) },
                     { "ageMs", (long)(Native.GetTickCount64() - click.At) }, { "hits", click.Hits } };
             }
             return reply;
@@ -265,8 +271,8 @@ namespace FloatAI
             if (req.ContainsKey("escapeVersion") && Str(req, "escapeVersion") != Interlocked.Read(ref escapeVersion).ToString()) throw new HelperError("cancelled", "Escape cancelled this operation");
             if (!req.ContainsKey("clickSequence")) return;
             long sequence;
-            if (!long.TryParse(Str(req, "clickSequence"), out sequence) || !mouseEnabled || Interlocked.Read(ref mouseSequence) != sequence)
-                throw new HelperError("cancelled", "Another click cancelled this answer");
+            if (!long.TryParse(Str(req, "clickSequence"), out sequence) || !mouseEnabled || Interlocked.Read(ref formSequence) != sequence)
+                throw new HelperError("cancelled", "Another click in the attempt cancelled this answer");
         }
 
         static long escapeVersion;
@@ -301,7 +307,7 @@ namespace FloatAI
             if (!req.ContainsKey("clickSequence")) return new string[0];
             GuardClick(req);
             WatchedClick click; lock (mouseLock) click = lastClick;
-            if (click == null || !click.Ready || click.Sequence != Interlocked.Read(ref mouseSequence) || click.Hits == null || click.Hits.Length == 0 || Native.GetTickCount64() - click.At > 5000)
+            if (click == null || !click.Ready || click.FormSequence != Interlocked.Read(ref formSequence) || click.Hits == null || click.Hits.Length == 0 || Native.GetTickCount64() - click.At > 5000)
                 throw new HelperError("cancelled", "Click is no longer current");
             var hit = FindRuntime(form, click.Hits[0]);
             if (!hit.Current.BoundingRectangle.Contains(new System.Windows.Point(click.X, click.Y))) throw new HelperError("changed", "Question moved after the click");
@@ -313,6 +319,7 @@ namespace FloatAI
             if (Environment.GetEnvironmentVariable("FLOATAI_TEST") != "1") throw new HelperError("bad_command", "Test-only command");
             int x = Int(req, "x", 0), y = Int(req, "y", 0);
             Native.SetCursorPos(x, y);
+            if (Bool(req, "moveOnly")) return new Dictionary<string, object> { { "moved", true } };
             if (req.ContainsKey("wheel"))
             {
                 var wheel = new Native.INPUT { type = 0, U = new Native.InputUnion { mi = new Native.MOUSEINPUT { dwFlags = 0x0800, mouseData = unchecked((uint)Int(req, "wheel", 0)) } } };

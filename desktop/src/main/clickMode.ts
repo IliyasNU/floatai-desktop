@@ -46,7 +46,11 @@ export class ClickMode {
       }
     } catch (error) {
       if (epoch !== this.epoch) return;
-      if (error instanceof HelperError && error.code === 'watch_timeout') return;
+      if (error instanceof HelperError && error.code === 'watch_timeout') {
+        // The click is skipped, never retried later; say so instead of staying silent.
+        this.emit({ type: 'moodle-status', message: 'Не удалось быстро определить вопрос под курсором. Кликните по условию ещё раз' });
+        return;
+      }
       this.stop();
       void this.helper.request('mouseWatch', { enabled: false }).catch(() => undefined);
       this.disabled();
