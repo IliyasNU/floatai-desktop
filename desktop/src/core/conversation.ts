@@ -47,11 +47,18 @@ export function quoteBlock(text: string, source: string, random: () => string = 
   );
 }
 
+/** A text attachment longer than ATTACHMENT_TEXT_MAX is cut, with a note, whatever the caller checked before. */
+function limitText(text: string): string {
+  if (text.length <= ATTACHMENT_TEXT_MAX) return text;
+  return `${text.slice(0, ATTACHMENT_TEXT_MAX)}\n[Фрагмент обрезан: не отправлено ${text.length - ATTACHMENT_TEXT_MAX} символов.]`;
+}
+
 export function userContent(turn: Turn, includeImages: boolean, random?: () => string): string | MessagePart[] {
   const question = turn.text.trim() || (turn.attachments?.length ? DEFAULT_QUESTION : '');
   const texts = (turn.attachments ?? []).filter((a) => a.kind === 'text');
-  const images = includeImages ? (turn.attachments ?? []).filter((a) => a.kind === 'image') : [];
-  const blocks = texts.map((a) => quoteBlock(a.data, a.source, random));
+  // at most MAX_IMAGES_PER_TURN images per question, also if a caller passed more
+  const images = includeImages ? (turn.attachments ?? []).filter((a) => a.kind === 'image').slice(0, MAX_IMAGES_PER_TURN) : [];
+  const blocks = texts.map((a) => quoteBlock(limitText(a.data), a.source, random));
   const omitted = !includeImages && turn.attachments?.some((a) => a.kind === 'image') ? ['[Ранее здесь было изображение.]'] : [];
   const text = [...blocks, ...omitted, question].filter(Boolean).join('\n\n');
   if (images.length === 0) return text;
@@ -76,7 +83,7 @@ export function buildMessages(systemPrompt: string, turns: Turn[], random?: () =
   const system = (systemPrompt.trim() || DEFAULT_SYSTEM_PROMPT).slice(0, SYSTEM_PROMPT_MAX);
 
   let images = 0;
-  const countImages = (t: Turn): number => (t.attachments ?? []).filter((a) => a.kind === 'image').length;
+  const countImages = (t: Turn): number => Math.min(MAX_IMAGES_PER_TURN, (t.attachments ?? []).filter((a) => a.kind === 'image').length);
   const lastImages = Math.min(countImages(last), MAX_IMAGES_PER_TURN);
   images += lastImages;
   const current: ChatMessage = { role: 'user', content: userContent(last, true, random) };
