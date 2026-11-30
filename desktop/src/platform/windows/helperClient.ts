@@ -28,6 +28,10 @@ export class HelperClient {
   private nextId = 1;
   private pending = new Map<number, Pending>();
   private stopped = false;
+  private epoch = 0;
+
+  get sessionId(): number { return this.epoch; }
+  get idle(): boolean { return this.pending.size === 0; }
 
   constructor(
     private readonly exePath: string,
@@ -44,8 +48,11 @@ export class HelperClient {
     this.ready = new Promise<void>((resolve, reject) => {
       const proc = spawn(this.exePath, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
       this.proc = proc;
+      this.epoch++;
       let started = false;
+      const startupTimer = setTimeout(() => { fail('startup timeout'); proc.kill(); }, 5000);
       const fail = (why: string): void => {
+        clearTimeout(startupTimer);
         this.log(`helper stopped: ${why}`);
         if (this.proc === proc) {
           this.proc = null;
@@ -64,6 +71,7 @@ export class HelperClient {
       proc.stderr.on('data', () => undefined);
       const rl = createInterface({ input: proc.stdout });
       rl.on('line', (line) => {
+        if (this.proc !== proc) return;
         let msg: Record<string, unknown>;
         try {
           msg = JSON.parse(line) as Record<string, unknown>;
@@ -71,13 +79,14 @@ export class HelperClient {
           return;
         }
         if (!started && msg.ready === true) {
+          clearTimeout(startupTimer);
           started = true;
           resolve();
           return;
         }
         const id = typeof msg.id === 'number' ? msg.id : -1;
         const p = this.pending.get(id);
-        if (!p) return;
+        if (!p || p.proc !== proc) return;
         this.pending.delete(id);
         clearTimeout(p.timer);
         if (msg.ok === true) p.resolve(msg);
@@ -98,10 +107,12 @@ export class HelperClient {
         this.pending.delete(id);
         reject(new HelperError('timeout', `Helper did not answer ${cmd}`));
         // A stuck helper (for example, a hung UI Automation call) is replaced on the next request.
-        this.restart();
+        if (this.proc === proc) this.restart();
       }, timeoutMs);
       this.pending.set(id, { resolve: resolve as (v: Record<string, unknown>) => void, reject, timer, proc });
-      proc.stdin.write(`${JSON.stringify({ ...args, id, cmd })}\n`);
+      proc.stdin.write(`${JSON.stringify({ ...args, id, cmd })}\n`, (error) => {
+        if (error && this.proc === proc) this.restart();
+      });
     });
   }
 
@@ -109,6 +120,12 @@ export class HelperClient {
     const proc = this.proc;
     this.proc = null;
     this.ready = null;
+    for (const [id, p] of this.pending) {
+      if (p.proc !== proc) continue;
+      this.pending.delete(id);
+      clearTimeout(p.timer);
+      p.reject(new HelperError('helper_unavailable', 'Helper restarted; repeat the action'));
+    }
     proc?.kill();
   }
 
