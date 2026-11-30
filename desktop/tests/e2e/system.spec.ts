@@ -38,8 +38,9 @@ class Target {
     }
   }
   async ready(): Promise<TargetState> {
-    await expect.poll(() => this.state()?.hwnd ?? null, { timeout: 30_000 }).not.toBeNull();
-    return this.state()!;
+    let snapshot: TargetState | null = null;
+    await expect.poll(() => { snapshot = this.state(); return snapshot?.hwnd ?? null; }, { timeout: 30_000 }).not.toBeNull();
+    return snapshot!;
   }
   async cmd(...lines: string[]): Promise<void> {
     const before = this.state()?.done ?? 0;
@@ -110,7 +111,7 @@ test.describe('Windows integration', () => {
     await setClipboard(app, 'ORIGINAL');
     const seq = (await hooks(app).helper('clipSeq')).seq;
     await target.cmd('select question 10 21');
-    await activate(app, target.state()!.hwnd);
+    await activate(app, (await target.ready()).hwnd);
     await hooks(app).call('onSelection');
     await expect(win.getByTestId('pending')).toContainText('what is two plus two?');
     expect((await hooks(app).helper('clipSeq')).seq).toBe(seq);
@@ -125,7 +126,7 @@ test.describe('Windows integration', () => {
     await setClipboard(app, 'ORIGINAL');
     expect(await formats(app)).toContain('HTML Format');
     await target.cmd('focus copybox', 'copymode normal');
-    await activate(app, target.state()!.hwnd);
+    await activate(app, (await target.ready()).hwnd);
     await hooks(app).call('onSelection');
     await expect(win.getByTestId('pending')).toContainText('copied-by-app');
     expect(await hooks(app).readClipboard()).toBe('ORIGINAL');
@@ -135,7 +136,7 @@ test.describe('Windows integration', () => {
   test('a failed copy never uses the old clipboard', async () => {
     await setClipboard(app, 'ORIGINAL');
     await target.cmd('focus copybox', 'copymode none');
-    await activate(app, target.state()!.hwnd);
+    await activate(app, (await target.ready()).hwnd);
     await hooks(app).call('onSelection');
     await expect(win.getByTestId('toast')).toContainText('не скопировал');
     await expect(win.getByTestId('pending')).toHaveCount(0);
@@ -145,7 +146,7 @@ test.describe('Windows integration', () => {
   test('a clipboard change after the copy is kept, not overwritten', async () => {
     await setClipboard(app, 'ORIGINAL');
     await target.cmd('focus copybox', 'copymode late');
-    await activate(app, target.state()!.hwnd);
+    await activate(app, (await target.ready()).hwnd);
     await hooks(app).call('onSelection');
     await expect(win.getByTestId('pending')).toContainText('copied-by-app');
     await expect.poll(() => hooks(app).readClipboard(), { timeout: 3000 }).toBe('late-write');
@@ -161,7 +162,7 @@ test.describe('Windows integration', () => {
     await setClipboard(app, 'ORIGINAL');
     const seq = (await hooks(app).helper('clipSeq')).seq;
     await target.cmd('focus copybox', 'copymode normal');
-    await activate(app, target.state()!.hwnd);
+    await activate(app, (await target.ready()).hwnd);
     await hooks(app).call('onSelection');
     await expect(win.getByTestId('toast')).toContainText('выключено');
     expect((await hooks(app).helper('clipSeq')).seq).toBe(seq);
@@ -169,7 +170,7 @@ test.describe('Windows integration', () => {
 
   test('a password box is never read or written', async () => {
     await target.cmd('settext password secret-value', 'select password 0 12');
-    await activate(app, target.state()!.hwnd);
+    await activate(app, (await target.ready()).hwnd);
     await hooks(app).call('onSelection');
     await expect(win.getByTestId('toast')).toContainText('пароля');
     await expect(win.getByTestId('target')).toContainText('пароля');
@@ -180,7 +181,7 @@ test.describe('Windows integration', () => {
   test('a single-line answer is typed into the chosen field without Enter and without the clipboard', async () => {
     await setClipboard(app, 'ORIGINAL');
     await target.cmd('focus answer');
-    await activate(app, target.state()!.hwnd);
+    await activate(app, (await target.ready()).hwnd);
     await hooks(app).call('onToggle');
     await expect(win.getByTestId('target')).toContainText('Поле:');
     await ask(win, '[short]', 'Короткий ответ 42');
@@ -188,28 +189,28 @@ test.describe('Windows integration', () => {
     await win.getByTestId('insert-answer').last().click();
     await expect(win.getByTestId('toast')).toContainText('Ответ вставлен');
     await expect.poll(() => target.state()?.answer).toBe('Короткий ответ 42');
-    expect(target.state()!.submitted).toBe(0);
+    await expect.poll(() => target.state()?.submitted).toBe(0);
     expect((await hooks(app).helper('clipSeq')).seq).toBe(seq);
   });
 
   test('a multi-line answer is pasted, the clipboard comes back, and nothing is submitted', async () => {
     await setClipboard(app, 'ORIGINAL');
     await target.cmd('focus notes');
-    await activate(app, target.state()!.hwnd);
+    await activate(app, (await target.ready()).hwnd);
     await hooks(app).call('onToggle');
     await ask(win, '[multiline]', 'Вторая строка ответа');
     await win.getByTestId('insert-answer').last().click();
     await expect(win.getByTestId('toast')).toContainText('Ответ вставлен');
     await expect.poll(() => target.state()?.notes).toContain('Вторая строка ответа');
     expect(target.state()?.notes).toContain('Первая строка ответа');
-    expect(target.state()!.submitted).toBe(0);
+    await expect.poll(() => target.state()?.submitted).toBe(0);
     expect(await hooks(app).readClipboard()).toBe('ORIGINAL');
     expect(await formats(app)).toContain('HTML Format');
   });
 
   test('the answer is not inserted when the field content changed after the question', async () => {
     await target.cmd('focus answer');
-    await activate(app, target.state()!.hwnd);
+    await activate(app, (await target.ready()).hwnd);
     await hooks(app).call('onToggle');
     await ask(win, '[short]', 'Короткий ответ 42');
     await target.cmd('settext answer user typed');
@@ -220,7 +221,7 @@ test.describe('Windows integration', () => {
 
   test('the answer is not inserted when another field became active', async () => {
     await target.cmd('focus answer');
-    await activate(app, target.state()!.hwnd);
+    await activate(app, (await target.ready()).hwnd);
     await hooks(app).call('onToggle');
     await ask(win, '[short]', 'Короткий ответ 42');
     await target.cmd('focus notes');
@@ -232,7 +233,7 @@ test.describe('Windows integration', () => {
 
   test('the answer stays in FloatAI when the target window is closed', async () => {
     await target.cmd('focus answer');
-    await activate(app, target.state()!.hwnd);
+    await activate(app, (await target.ready()).hwnd);
     await hooks(app).call('onToggle');
     await ask(win, '[short]', 'Короткий ответ 42');
     target.kill();
@@ -244,7 +245,7 @@ test.describe('Windows integration', () => {
 
   test('selected text in the field is replaced only after confirmation', async () => {
     await target.cmd('settext answer abc', 'select answer 0 3');
-    await activate(app, target.state()!.hwnd);
+    await activate(app, (await target.ready()).hwnd);
     await hooks(app).call('onToggle');
     await ask(win, '[short]', 'Короткий ответ 42');
     await win.getByTestId('insert-answer').last().click();
@@ -259,18 +260,18 @@ test.describe('Windows integration', () => {
     try {
       await other.ready();
       await target.cmd('focus answer');
-      await activate(app, target.state()!.hwnd);
+      await activate(app, (await target.ready()).hwnd);
       await hooks(app).call('onToggle');
       await win.getByTestId('input').fill('[slow]');
       await win.getByTestId('send').click();
       await expect(win.getByTestId('answer').last()).toContainText('часть1');
       await other.cmd('focus answer');
-      await activate(app, other.state()!.hwnd);
+      await activate(app, (await other.ready()).hwnd);
       await expect(win.getByTestId('insert-answer').last()).toBeVisible({ timeout: 20_000 });
       await win.getByTestId('insert-answer').last().click();
       await expect(win.getByTestId('toast')).toContainText('Ответ вставлен');
       await expect.poll(() => target.state()?.answer).toContain('часть59');
-      expect(other.state()!.answer).toBe('');
+      await expect.poll(() => other.state()?.answer).toBe('');
     } finally {
       other.kill();
     }
@@ -278,7 +279,7 @@ test.describe('Windows integration', () => {
 
   test('the chosen field survives a screen area capture: the answer to the picture goes into it', async () => {
     await target.cmd('focus answer');
-    await activate(app, target.state()!.hwnd);
+    await activate(app, (await target.ready()).hwnd);
     await hooks(app).call('onToggle');
     await expect(win.getByTestId('target')).toContainText('Поле:');
     const before = await hooks(app).helper('snapshot', {});
