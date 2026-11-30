@@ -18,6 +18,7 @@ const api: FloatApi = {
   hideWindow: () => ipcRenderer.invoke(CHANNELS.hideWindow),
   readMoodle: () => ipcRenderer.invoke(CHANNELS.readMoodle),
   solveMoodle: (pageId, questionId, context) => ipcRenderer.invoke(CHANNELS.solveMoodle, pageId, questionId, context),
+  prepareMoodle: (pageId, questionId) => ipcRenderer.invoke(CHANNELS.prepareMoodle, pageId, questionId),
   applyMoodle: (replyId) => ipcRenderer.invoke(CHANNELS.applyMoodle, replyId),
   cancelMoodle: () => ipcRenderer.invoke(CHANNELS.cancelMoodle),
   onEvent: (listener) => {

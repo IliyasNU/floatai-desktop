@@ -35,6 +35,8 @@ export const SettingsSchema = z.object({
   autostart: z.boolean(),
   clipboardFallback: z.boolean(),
   alwaysOnTop: z.boolean(),
+  moodleClick: z.boolean(),
+  moodleClickAutoApply: z.boolean(),
   windowBounds: Bounds.nullable(),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
@@ -50,6 +52,8 @@ export const DEFAULT_SETTINGS: Settings = {
   autostart: false,
   clipboardFallback: true,
   alwaysOnTop: true,
+  moodleClick: false,
+  moodleClickAutoApply: false,
   windowBounds: null,
 };
 

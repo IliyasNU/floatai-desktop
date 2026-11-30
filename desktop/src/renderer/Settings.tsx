@@ -93,6 +93,7 @@ export function Settings({ state, onState, onNotice }: Props) {
           if (r.ok) {
             setKey('');
             onState(r.state);
+            if (!r.persisted) { onNotice('Ключ работает только до выхода: сохранить его на диск не удалось. Повторите сохранение позже', 'error'); return; }
           } else onNotice(r.error, 'error');
         }
         onNotice('Настройки API сохранены');
@@ -126,13 +127,16 @@ export function Settings({ state, onState, onNotice }: Props) {
   };
 
   const deleteKey = async (): Promise<void> => {
-    onState(await api.deleteApiKey());
+    const result = await api.deleteApiKey();
+    onState(result);
     setTest(null);
+    if (result.storageWarning) { onNotice(result.storageWarning, 'error'); return; }
     onNotice('Ключ удалён');
   };
 
   return (
     <div className="settings" data-testid="settings">
+      {state.storageWarning && <div role="alert">{state.storageWarning}</div>}
       <section>
         <h2>API</h2>
         <label>
@@ -249,6 +253,9 @@ export function Settings({ state, onState, onNotice }: Props) {
 
       <section>
         <h2>Поведение</h2>
+        <label className="check"><input type="checkbox" checked={s.moodleClick} onChange={(e) => void save({ moodleClick: e.target.checked })} data-testid="moodle-click-mode" />Выбирать вопрос Moodle по клику на текст условия</label>
+        <label className="check"><input type="checkbox" checked={s.moodleClickAutoApply} onChange={(e) => void save({ moodleClickAutoApply: e.target.checked })} data-testid="moodle-click-auto" />После клика отправлять вопрос в API и применять ответ автоматически</label>
+        <div className="hint">Новый клик или прокрутка отменяют ожидающий ответ. Вопросы с изображениями требуют предпросмотра в панели. Остановить режим можно из трея.</div>
         <label className="check">
           <input type="checkbox" checked={state.autostartActive} disabled={!state.autostartAvailable} onChange={(e) => void save({ autostart: e.target.checked })} data-testid="autostart" />
           Запускать вместе с Windows (только значок в трее, без снимков и запросов)

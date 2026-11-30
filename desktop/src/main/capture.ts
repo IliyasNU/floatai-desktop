@@ -174,3 +174,19 @@ export function imageFromFile(file: string): Attachment {
   const out = encode(nativeImage.createFromPath(file));
   return { kind: 'image', data: out.url, source: 'Файл', width: out.width, height: out.height };
 }
+
+/** Captures only a fully visible UIA image rectangle. Physical pixels are converted per display, including DPI. */
+export async function capturePhysicalImage(rect: Rect, source: string): Promise<Attachment> {
+  if (![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite) || rect.width < 2 || rect.height < 2) throw new Error('Недоступная область изображения');
+  const rounded = { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) };
+  const dip = screen.screenToDipRect(null, rounded);
+  const display = screen.getDisplayMatching(dip);
+  const b = display.bounds;
+  if (dip.x < b.x || dip.y < b.y || dip.x + dip.width > b.x + b.width || dip.y + dip.height > b.y + b.height) throw new Error('Изображение должно полностью помещаться на одном мониторе');
+  const shot = (await shootAll()).find((s) => s.display.id === display.id);
+  if (!shot) throw new Error('Не удалось получить изображение монитора');
+  const crop = cropShot(shot.image, shot.display, { x: dip.x - b.x, y: dip.y - b.y, width: dip.width, height: dip.height });
+  if (!crop) throw new Error('Изображение слишком маленькое');
+  const encoded = encode(crop);
+  return { kind: 'image', data: encoded.url, source, width: encoded.width, height: encoded.height };
+}

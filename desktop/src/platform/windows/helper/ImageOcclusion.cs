@@ -110,11 +110,10 @@ namespace FloatAI
             if (OcclusionApi.IsIconic(h)) return false;             // minimized top-level windows are not drawn on the desktop
             int cloaked = IsCloaked(h);
             if (cloaked > 0) return false;                          // DWM does not compose it (other virtual desktop, suspended app)
-            if (cloaked < 0) return true;                           // DWM did not answer: cannot tell
-
             OcclusionApi.RECT r;
             if (!VisibleBounds(h, out r)) return true;
             if (!Intersects(r, image)) return false;
+            if (cloaked < 0) return true;                           // Unknown cloak matters only when bounds intersect.
 
             // A region can restrict what the window draws. An empty region draws nothing; otherwise use its bounding box.
             OcclusionApi.RECT box;

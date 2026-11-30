@@ -5,7 +5,7 @@ import type { Attachment, ErrorInfo } from '../core/types';
 import type { Turn } from '../core/conversation';
 import type { MoodlePreview } from '../core/moodle';
 
-export interface MoodlePageView { id: string; questions: Array<MoodlePreview & { id: string; reason?: string }> }
+export interface MoodlePageView { id: string; questions: Array<MoodlePreview & { id: string; reason?: string }>; selected?: string }
 export interface MoodleReply { id: string; summary: string; reason: string }
 export type MoodleResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -29,6 +29,7 @@ export interface AppState {
   hotkeys: Record<HotkeyAction, HotkeyState>;
   target: TargetView | null;
   helperReady: boolean;
+  storageWarning?: string;
   /** Whether a request can be sent now, and if not, why. */
   ready: { ok: true } | { ok: false; reason: string };
 }
@@ -57,12 +58,14 @@ export type MainEvent =
   | { type: 'done'; requestId: string; result: ChatResultView }
   | { type: 'attach'; attachment: Attachment; notice?: string }
   | { type: 'notice'; message: string; tone: 'info' | 'error' }
+  | { type: 'moodle-page'; page: MoodlePageView }
+  | { type: 'moodle-status'; message: string }
   | { type: 'navigate'; view: 'chat' | 'settings' };
 
 export interface FloatApi {
   getState(): Promise<AppState>;
   saveSettings(patch: SettingsPatch): Promise<{ ok: true; state: AppState } | { ok: false; error: string }>;
-  setApiKey(key: string): Promise<{ ok: true; state: AppState } | { ok: false; error: string }>;
+  setApiKey(key: string): Promise<{ ok: true; state: AppState; persisted: boolean } | { ok: false; error: string }>;
   deleteApiKey(): Promise<AppState>;
   listModels(): Promise<{ ok: true; models: string[] } | { ok: false; error: string }>;
   testConnection(): Promise<{ ok: boolean; message: string }>;
@@ -75,6 +78,7 @@ export interface FloatApi {
   hideWindow(): Promise<void>;
   readMoodle(): Promise<MoodleResult<MoodlePageView>>;
   solveMoodle(pageId: string, questionId: string, context: string): Promise<MoodleResult<MoodleReply>>;
+  prepareMoodle(pageId: string, questionId: string): Promise<MoodleResult<MoodlePreview>>;
   applyMoodle(replyId: string): Promise<MoodleResult<{ complete: boolean; applied: number; error?: string }>>;
   cancelMoodle(): Promise<void>;
   onEvent(listener: (event: MainEvent) => void): () => void;
@@ -108,6 +112,7 @@ export const CHANNELS = {
   hideWindow: 'floatai:hide-window',
   readMoodle: 'floatai:moodle-read',
   solveMoodle: 'floatai:moodle-solve',
+  prepareMoodle: 'floatai:moodle-prepare',
   applyMoodle: 'floatai:moodle-apply',
   cancelMoodle: 'floatai:moodle-cancel',
   event: 'floatai:event',

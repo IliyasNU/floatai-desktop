@@ -15,11 +15,12 @@ import { duplicateHotkeys } from '../core/hotkeys';
 import { appName, assessTarget, insertMessage, insertMode, selectionMessage, type InsertOutcome, type SelectionStatus, type Snapshot } from '../core/target';
 import { placeNear } from '../core/geometry';
 import { HelperClient, HelperError } from '../platform/windows/helperClient';
-import { readJson, writeJson } from './jsonFile';
+import { readJsonDetailed, writeJson } from './jsonFile';
 import { SecretStore } from './secrets';
-import { captureArea } from './capture';
+import { captureArea, capturePhysicalImage } from './capture';
 import { forgetSecret, initLog, log, rememberSecret } from './log';
 import { MoodleService } from './moodle';
+import { ClickMode } from './clickMode';
 import type { WindowFacts } from '../core/target';
 
 // ---------- paths and single instance ----------
@@ -45,6 +46,8 @@ if (!app.requestSingleInstanceLock()) {
 // ---------- state ----------
 let settings: Settings = DEFAULT_SETTINGS;
 let settingsFile = '';
+let settingsWritable = true;
+const volatileKeys = new Set<string>();
 let secrets: SecretStore;
 let chatWin: BrowserWindow | null = null;
 let tray: Tray | null = null;
@@ -61,8 +64,17 @@ const requests = new Map<string, AbortController>();
 const helper = new HelperClient(helperExe, (m) => log(m));
 
 function saveSettings(next: Settings): void {
+  if (!settingsWritable) {
+    const current = readJsonDetailed(settingsFile);
+    if (current.state === 'unreadable' || current.state === 'corrupt' && !current.movedTo) throw new Error('Файл настроек недоступен. Сохранение заблокировано, чтобы не потерять прежние настройки');
+    if (current.state === 'ok') {
+      settings = parseSettings(current.value); settingsWritable = true; registerHotkeys(); pushState();
+      throw new Error('Прежние настройки восстановлены. Повторите изменение');
+    }
+    settingsWritable = true;
+  }
+  writeJson(settingsFile, next);
   settings = next;
-  writeJson(settingsFile, settings);
 }
 
 function emit(event: MainEvent): void {
@@ -92,6 +104,7 @@ const moodle = new MoodleService(helper, async (w: WindowFacts) => {
   const alive = await helper.request<{ alive: boolean }>('windowAlive', { hwnd: w.hwnd, pid: w.pid });
   if (!alive.alive) throw new Error('Окно браузера закрыто');
   chatWin?.hide();
+  await new Promise((resolve) => setTimeout(resolve, 350));
   const activated = await helper.request<{ active: boolean }>('activate', { hwnd: w.hwnd });
   if (!activated.active) throw new Error('Не удалось активировать выбранный браузер');
 }, async (messages, signal) => {
@@ -101,7 +114,13 @@ const moodle = new MoodleService(helper, async (w: WindowFacts) => {
   const result = await streamChat({ endpoint: cfg.endpoint, apiKey: cfg.key, model: cfg.model, timeoutMs: settings.timeoutSec * 1000, host: cfg.host }, messages, { signal, fetchImpl: apiFetch, stream: false });
   log(`moodle request end ok=${result.ok}`);
   return result;
-});
+}, capturePhysicalImage);
+function persistClickStop(): void {
+  const next = { ...settings, moodleClick: false };
+  try { saveSettings(next); } catch { settings = next; emit({ type: 'notice', message: 'Режим остановлен, но сохранить выключение не удалось. Проверьте настройки после перезапуска', tone: 'error' }); }
+  pushState();
+}
+const clickMode = new ClickMode(helper, moodle, emit, () => showChat('chat'), () => busy || requests.size > 0, persistClickStop);
 
 // ---------- autostart ----------
 const loginName = app.isPackaged ? 'FloatAI' : 'FloatAI (dev)';
@@ -138,12 +157,13 @@ function state(): AppState {
     version: app.getVersion(),
     settings,
     hasKey: norm.ok ? secrets.has(norm.baseUrl) : false,
-    keyStorage: secrets.persistent ? 'encrypted' : 'unavailable',
+    keyStorage: secrets.persistent && !(norm.ok && volatileKeys.has(norm.baseUrl)) ? 'encrypted' : 'unavailable',
     autostartActive: autostartActive(),
     autostartAvailable: process.platform === 'win32',
     hotkeys: hotkeyState,
     target: target ? assessTarget(target.snapshot, process.pid) : null,
     helperReady: helper.available,
+    ...(!settingsWritable ? { storageWarning: 'Файл настроек недоступен: показаны временные настройки. Прежний файл защищён от перезаписи' } : {}),
     ready: cfg.ok ? { ok: true } : { ok: false, reason: cfg.reason },
   };
 }
@@ -208,7 +228,8 @@ function createChatWindow(): BrowserWindow {
     saveTimer = setTimeout(() => {
       if (win.isDestroyed() || win.isMinimized()) return;
       const b = win.getBounds();
-      saveSettings({ ...settings, windowBounds: { x: b.x, y: b.y, width: Math.max(300, b.width), height: Math.max(300, b.height) } });
+      try { saveSettings({ ...settings, windowBounds: { x: b.x, y: b.y, width: Math.max(300, b.width), height: Math.max(300, b.height) } }); }
+      catch { log('window bounds could not be saved'); }
     }, 500);
   };
   win.on('moved', remember);
@@ -260,18 +281,24 @@ function setTarget(s: Snapshot | null): void {
 
 // ---------- hotkey actions ----------
 async function onToggle(): Promise<void> {
-  if (chatWin && chatWin.isVisible() && chatWin.isFocused()) {
-    chatWin.hide();
-    return;
-  }
   if (busy) return;
   busy = true;
   try {
+    const chat = chatWin;
+    if (chat && chat.isVisible() && chat.isFocused()) {
+      // Electron's focus event may trail a native window switch. Do not hide the chat instead of taking a target.
+      let ours = true;
+      try {
+        const fg = await helper.request<{ window: WindowFacts }>('foreground', {}, 2500);
+        ours = fg.window.hwnd === chat.getNativeWindowHandle().readBigUInt64LE().toString();
+      } catch { log('toggle foreground check unavailable'); }
+      if (ours && !chat.isDestroyed()) { chat.hide(); return; }
+    }
     setTarget(await takeSnapshot(false));
+    showChat('chat');
   } finally {
     busy = false;
   }
-  showChat('chat');
 }
 
 async function onSelection(): Promise<void> {
@@ -407,6 +434,7 @@ function createTray(): void {
       { label: 'Открыть FloatAI', click: () => showChat('chat') },
       { label: 'Снимок области', click: () => void onArea() },
       { label: 'Настройки', click: () => showChat('settings') },
+      { label: 'Остановить режим клика / применение', click: () => { clickMode.stop(); persistClickStop(); void helper.request('mouseWatch', { enabled: false }).catch(() => undefined); } },
       { type: 'separator' },
       { label: 'Выход', click: () => quit() },
     ]),
@@ -419,6 +447,7 @@ function createTray(): void {
 
 function quit(): void {
   quitting = true;
+  clickMode.stop();
   moodle.cancel();
   for (const c of requests.values()) c.abort();
   app.quit();
@@ -464,6 +493,7 @@ function registerIpc(): void {
     return moodle.read(target.snapshot.window);
   }));
   handle(CHANNELS.solveMoodle, z.tuple([z.string().uuid(), z.string().regex(/^Q\d+$/), z.string().max(10000)]), (pageId, qid, context) => moodleResult(() => moodle.solve(pageId, qid, context)));
+  handle(CHANNELS.prepareMoodle, z.tuple([z.string().uuid(), z.string().regex(/^Q\d+$/)]), (pageId, qid) => moodleResult(() => moodle.prepare(pageId, qid)));
   handle(CHANNELS.applyMoodle, z.tuple([z.string().uuid()]), (id) => moodleResult(() => moodle.apply(id)));
   handle(CHANNELS.cancelMoodle, z.tuple([]), () => moodle.cancel());
   handle(CHANNELS.getState, z.tuple([]), () => state());
@@ -484,7 +514,9 @@ function registerIpc(): void {
         return { ok: false as const, error: 'Windows не дал изменить автозапуск' };
       }
     }
-    saveSettings(next);
+    try { saveSettings(next); }
+    catch (error) { return { ok: false as const, error: error instanceof Error ? error.message : 'Не удалось сохранить настройки' }; }
+    if (patch.moodleClick !== undefined || patch.moodleClickAutoApply !== undefined) void clickMode.configure(next.moodleClick, next.moodleClickAutoApply).catch(() => { persistClickStop(); emit({ type: 'notice', message: 'Не удалось включить режим клика', tone: 'error' }); });
     if (hotkeysChanged) registerHotkeys();
     if (chatWin && patch.alwaysOnTop !== undefined) chatWin.setAlwaysOnTop(next.alwaysOnTop);
     log('settings saved');
@@ -499,16 +531,17 @@ function registerIpc(): void {
     if (/\s/.test(key)) return { ok: false as const, error: 'В ключе не должно быть пробелов и переносов строк' };
     rememberSecret(key);
     const r = secrets.set(norm.baseUrl, key);
+    if (r.persisted) volatileKeys.delete(norm.baseUrl); else volatileKeys.add(norm.baseUrl);
     log(`api key saved persisted=${r.persisted}`);
-    return { ok: true as const, state: state() };
+    return { ok: true as const, state: state(), persisted: r.persisted };
   });
 
   handle(CHANNELS.deleteApiKey, z.tuple([]), () => {
     const norm = normalizeBaseUrl(settings.baseUrl);
     if (norm.ok) {
       const old = secrets.get(norm.baseUrl);
-      secrets.delete(norm.baseUrl);
-      forgetSecret(old);
+      try { secrets.delete(norm.baseUrl); volatileKeys.delete(norm.baseUrl); forgetSecret(old); }
+      catch { emit({ type: 'notice', message: 'Ключ отключён в этой сессии, но файл недоступен: сохранённая копия могла остаться на диске. Повторите удаление', tone: 'error' }); return { ...state(), storageWarning: 'Не удалось удалить сохранённый ключ с диска' }; }
     }
     log('api key deleted');
     return state();
@@ -656,6 +689,7 @@ app.on('before-quit', () => {
   quitting = true;
 });
 app.on('will-quit', () => {
+  clickMode.stop();
   moodle.cancel();
   globalShortcut.unregisterAll();
   helper.stop();
@@ -671,9 +705,10 @@ void app.whenReady().then(() => {
   const userData = app.getPath('userData');
   initLog(join(userData, 'logs'));
   settingsFile = join(userData, 'settings.json');
-  const raw = readJson(settingsFile);
-  firstRun = raw === undefined;
-  settings = parseSettings(raw ?? DEFAULT_SETTINGS);
+  const loaded = readJsonDetailed(settingsFile);
+  settingsWritable = loaded.state !== 'unreadable' && !(loaded.state === 'corrupt' && !loaded.movedTo);
+  firstRun = loaded.state === 'missing';
+  settings = parseSettings(loaded.state === 'ok' ? loaded.value : DEFAULT_SETTINGS);
   secrets = new SecretStore(join(userData, 'secrets.json'), safeStorage);
   if (fakeLoginItems) fakeLogin = settings.autostart;
   log(`start version=${app.getVersion()} packaged=${app.isPackaged} hidden=${startHidden} preset=${presetById(settings.providerId).id}`);
@@ -685,6 +720,10 @@ void app.whenReady().then(() => {
   if (!startHidden) showChat(firstRun ? 'settings' : 'chat');
   // Start the helper early so the first hotkey is fast; failures are reported when it is used.
   if (helper.available) void helper.request('ping').catch(() => undefined);
+  if (settings.moodleClick) void clickMode.configure(true, settings.moodleClickAutoApply).catch(() => {
+    clickMode.stop(); persistClickStop(); log('click mode startup failed');
+    emit({ type: 'notice', message: 'Режим клика не запустился. Проверьте системный помощник и включите режим заново', tone: 'error' });
+  });
 });
 
 /** Hooks for the automatic tests, reachable only from the main process and only when FLOATAI_TEST=1 is set. */

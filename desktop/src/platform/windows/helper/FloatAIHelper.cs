@@ -6,6 +6,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -15,7 +16,7 @@ using System.Windows.Automation.Text;
 
 namespace FloatAI
 {
-    internal static class Native
+    internal static partial class Native
     {
         public const uint INPUT_KEYBOARD = 1;
         public const uint KEYEVENTF_KEYUP = 0x0002;
@@ -47,6 +48,10 @@ namespace FloatAI
         [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
         [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
         [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+        [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X; public int Y; }
+        [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT point);
+        [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+        [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr context);
         [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
         [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
         [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
@@ -106,7 +111,7 @@ namespace FloatAI
         public long Bytes;
     }
 
-    internal static class Program
+    internal static partial class Program
     {
         const uint CF_TEXT = 1, CF_BITMAP = 2, CF_METAFILEPICT = 3, CF_OEMTEXT = 7, CF_DIB = 8, CF_PALETTE = 9,
             CF_UNICODETEXT = 13, CF_ENHMETAFILE = 14, CF_LOCALE = 16, CF_DIBV5 = 17, CF_OWNERDISPLAY = 0x80,
@@ -120,6 +125,7 @@ namespace FloatAI
         [MTAThread]
         static int Main(string[] args)
         {
+            try { Native.SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch (EntryPointNotFoundException) { }
             var stdin = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
             var stdout = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
             stdout.AutoFlush = true;
@@ -170,6 +176,14 @@ namespace FloatAI
                 case "act": return Act(Hwnd(req), Str(req, "runtimeId"), Str(req, "action"), Str(req, "value"));
                 case "moodleRead": return MoodleRead(req);
                 case "moodleApply": return MoodleApply(req);
+                case "moodleImage": return MoodleImage(req);
+                case "mouseWatch": return MouseWatch(Bool(req, "enabled"));
+                case "mousePoll": return MousePoll();
+                case "testClick": return TestClick(req);
+                case "testEscape":
+                    if (Environment.GetEnvironmentVariable("FLOATAI_TEST") != "1") throw new HelperError("bad_command", "Test-only command");
+                    Native.SendInput(2, new [] { Key(0x1B, false), Key(0x1B, true) }, Marshal.SizeOf(typeof(Native.INPUT)));
+                    return new Dictionary<string, object> { { "sent", true } };
                 default: throw new HelperError("bad_command", "Unknown command");
             }
         }
@@ -284,7 +298,7 @@ namespace FloatAI
 
         static Dictionary<string, object> Rect(System.Windows.Rect r)
         {
-            if (r.IsEmpty) return null;
+            if (r.IsEmpty || double.IsNaN(r.X) || double.IsInfinity(r.X) || double.IsInfinity(r.Y) || double.IsInfinity(r.Width) || double.IsInfinity(r.Height)) return null;
             return new Dictionary<string, object> { { "x", r.X }, { "y", r.Y }, { "width", r.Width }, { "height", r.Height } };
         }
 
@@ -831,6 +845,7 @@ namespace FloatAI
             var n = new Dictionary<string, object> {
                 { "type", cur.ControlType.ProgrammaticName.Replace("ControlType.", "") }, { "name", Clip(cur.Name, 4000) },
                 { "aid", Clip(cur.AutomationId, 120) }, { "cls", Clip(cur.ClassName, 120) }, { "rid", RuntimeId(e) },
+                { "rect", Rect(cur.BoundingRectangle) }, { "focusable", cur.IsKeyboardFocusable },
             };
             if (cur.Name.Length > 4000) n["truncated"] = true;
             if (cur.HasKeyboardFocus) n["focused"] = true;
@@ -851,6 +866,15 @@ namespace FloatAI
                 if (fullValue.Length > 10000) n["truncated"] = true;
                 n["readOnly"] = ((ValuePattern)v).Current.IsReadOnly;
             }
+            if (IsRichEditor(e))
+            {
+                string frame = EditorFrame(e);
+                string value = EditorText(e);
+                n["rich"] = true; n["frameAid"] = frame; n["editorText"] = Clip(value, 10000);
+                n["editable"] = RichEditable(e) && frame.Length > 0;
+                n["editorHasContent"] = value.Trim().Length > 0 || e.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Image)).Count > 0;
+                if (value.Length > 10000) n["truncated"] = true;
+            }
             if (depth < maxDepth && count < maxNodes)
             {
                 var kids = new List<object>();
@@ -866,6 +890,113 @@ namespace FloatAI
             if (count >= maxNodes) n["truncated"] = true;
             if (depth >= maxDepth && TreeWalker.ControlViewWalker.GetFirstChild(e) != null) n["truncated"] = true;
             return n;
+        }
+
+        static bool IsRichEditor(AutomationElement e)
+        {
+            return e.Current.AutomationId == "tinymce" && e.Current.ClassName.Split(' ').Contains("mce-content-body");
+        }
+
+        static string EditorFrame(AutomationElement e)
+        {
+            for (int i = 0; e != null && i < 7; i++, e = TreeWalker.ControlViewWalker.GetParent(e))
+                if (System.Text.RegularExpressions.Regex.IsMatch(e.Current.AutomationId, @"^q\d+:\d+_answer_id_ifr$")) return e.Current.AutomationId;
+            return "";
+        }
+
+        static string EditorText(AutomationElement e)
+        {
+            object p;
+            if (!e.TryGetCurrentPattern(TextPattern.Pattern, out p)) throw new HelperError("unsupported", "Editor does not expose its text");
+            return NormalizeEditorText(((TextPattern)p).DocumentRange.GetText(10001));
+        }
+
+        static string NormalizeEditorText(string text) { return text.Replace("\r\n", "\n").Replace('\r', '\n').TrimEnd('\n'); }
+
+        static void PasteEditor(AutomationElement el, string text, IntPtr hwnd)
+        {
+            if (!RichEditable(el) || EditorText(el).Trim().Length > 0 || !WaitModifiersUp(1000)) throw new HelperError("changed", "Editor is no longer empty or modifiers are held");
+            el.SetFocus();
+            Thread.Sleep(100);
+            if (Focused() == null || RuntimeId(Focused()) != RuntimeId(el) || Native.GetForegroundWindow() != hwnd) throw new HelperError("changed", "Editor lost focus");
+            ClipSnapshot saved;
+            uint ours;
+            OpenClip();
+            try
+            {
+                saved = SaveOpen();
+                if (saved.Skipped.Count > 0) { Release(saved); throw new HelperError("clipboard_unrestorable", "Clipboard has unsupported formats"); }
+                try { WriteTextOpen(text); } catch { Release(saved); throw; }
+            }
+            finally { Native.CloseClipboard(); }
+            ours = Native.GetClipboardSequenceNumber();
+            try
+            {
+                if (Native.GetClipboardSequenceNumber() != ours || Native.GetForegroundWindow() != hwnd || RuntimeId(Focused()) != RuntimeId(el) || EditorText(el).Trim().Length > 0)
+                    throw new HelperError("changed", "Editor or clipboard changed before paste");
+                SendCombo(0x56);
+                Thread.Sleep(350);
+                if (NormalizeEditorText(EditorText(el)) != NormalizeEditorText(text)) throw new HelperError("unverified", "Editor did not confirm the pasted text");
+            }
+            finally
+            {
+                try { OpenClip(); try { if (Native.GetClipboardSequenceNumber() == ours) RestoreOpen(saved); } finally { Native.CloseClipboard(); } }
+                finally { Release(saved); }
+            }
+        }
+
+        static bool RichEditable(AutomationElement e)
+        {
+            object p;
+            if (!e.Current.IsEnabled || e.Current.IsPassword || !e.Current.IsKeyboardFocusable || !e.TryGetCurrentPattern(TextPattern.Pattern, out p)) return false;
+            object readOnly = ((TextPattern)p).DocumentRange.GetAttributeValue(TextPattern.IsReadOnlyAttribute);
+            return readOnly is bool && !(bool)readOnly;
+        }
+
+        static AutomationElement FindRuntime(AutomationElement root, string rid)
+        {
+            int[] id;
+            try { id = Array.ConvertAll(rid.Split('.'), int.Parse); } catch { throw new HelperError("bad_args", "Bad control identity"); }
+            var matches = root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.RuntimeIdProperty, id));
+            if (matches.Count != 1) throw new HelperError("changed", "Control was replaced");
+            return matches[0];
+        }
+
+        static AutomationElement ActionControl(AutomationElement form, Dictionary<string, object> a)
+        {
+            if (Str(a, "kind") == "drop" || Str(a, "kind") == "order" || Str(a, "kind") == "marker") return FindRuntime(form, Str(a, "rid"));
+            if (Str(a, "kind") != "rich") return FindMoodleControl(form, Str(a, "aid"));
+            var e = FindRuntime(form, Str(a, "rid"));
+            if (!IsRichEditor(e) || !RichEditable(e) || EditorFrame(e) != Str(a, "scope")) throw new HelperError("changed", "Editor identity or editability changed");
+            return e;
+        }
+
+        static Dictionary<string, object> MoodleImage(Dictionary<string, object> req)
+        {
+            var read = MoodleRead(req);
+            if (Str(read, "token") != Str(req, "token")) throw new HelperError("changed", "Question changed before image capture");
+            var form = MoodleForm(req);
+            var e = FindRuntime(form, Str(req, "rid"));
+            if (e.Current.ControlType != ControlType.Image || e.Current.IsPassword) throw new HelperError("unsupported", "Not a question image");
+            object p;
+            if (e.TryGetCurrentPattern(ScrollItemPattern.Pattern, out p)) { ((ScrollItemPattern)p).ScrollIntoView(); Thread.Sleep(150); }
+            var r = e.Current.BoundingRectangle;
+            var parent = TreeWalker.ControlViewWalker.GetParent(form);
+            while (parent != null && parent.Current.ControlType != ControlType.Document) parent = TreeWalker.ControlViewWalker.GetParent(parent);
+            if (e.Current.IsOffscreen || r.IsEmpty || r.Width < 2 || r.Height < 2 || parent == null || !parent.Current.BoundingRectangle.Contains(r))
+                throw new HelperError("image_not_visible", "The whole image must fit in the browser viewport");
+            if (Native.GetForegroundWindow() != Hwnd(req)) throw new HelperError("window_changed", "Browser lost focus");
+            AssertImageUnobscured(Hwnd(req), r);
+            // Hit testing also checks same-window page overlays, which z-order window checks cannot see.
+            for (int row = 0; row < 5; row++) for (int col = 0; col < 5; col++)
+            {
+                var hit = AutomationElement.FromPoint(new System.Windows.Point(r.Left + 2 + (r.Width - 4) * col / 4, r.Top + 2 + (r.Height - 4) * row / 4));
+                bool belongs = false;
+                for (int depth = 0; hit != null && depth < 8; depth++, hit = TreeWalker.ControlViewWalker.GetParent(hit))
+                    if (RuntimeId(hit) == RuntimeId(e) || HasClass(e.Current.ClassName, "dropbackground") && (HasClass(hit.Current.ClassName, "dropzone") || HasClass(hit.Current.ClassName, "marker"))) { belongs = true; break; }
+                if (!belongs) throw new HelperError("image_occluded", "Image is covered by page content");
+            }
+            return new Dictionary<string, object> { { "rect", Rect(r) }, { "rid", RuntimeId(e) } };
         }
 
         // Production Moodle access is restricted to the active browser responseform. Generic research act/dumpTree
@@ -956,10 +1087,27 @@ namespace FloatAI
             if (node.TryGetValue("children", out kids)) foreach (Dictionary<string, object> child in (object[])kids) AddListOptions(child, form, h);
         }
 
-        static void TokenParts(Dictionary<string, object> n, StringBuilder s, bool options = true)
+        static void TokenParts(Dictionary<string, object> n, StringBuilder s, bool options = true, bool omitDrag = false)
         {
+            if (Str(n, "aid").EndsWith("-announcement") && HasClass(Str(n, "cls"), "sr-only")) return;
+            if (HasClass(Str(n, "cls"), "sortablelist"))
+            {
+                s.Append("order:").Append(Str(n, "rid")).Append(':');
+                if (!omitDrag) foreach (var item in OrderNodes(n)) s.Append(Str(item, "rid")).Append(':').Append(Json.Serialize(Str(item, "name"))).Append('|');
+                return;
+            }
+            if (HasClass(Str(n, "cls"), "marker"))
+            {
+                if (!omitDrag) s.Append("marker:").Append(Str(n, "rid")).Append(':').Append(DragSignature(n)).Append(':').Append(Json.Serialize(n.ContainsKey("markerXY") ? n["markerXY"] : null)).Append('|');
+                return;
+            }
+            if (IsDropClass(Str(n, "cls")) || IsDragClass(Str(n, "cls")))
+            {
+                if (!omitDrag) s.Append("drag:").Append(Str(n, "rid")).Append(':').Append(DragSignature(n)).Append('|');
+                return;
+            }
             string type = Str(n, "type");
-            bool control = type == "Edit" || type == "RadioButton" || type == "CheckBox" || type == "ComboBox";
+            bool control = type == "Edit" || type == "RadioButton" || type == "CheckBox" || type == "ComboBox" || Bool(n, "rich");
             bool form = Str(n, "aid") == "responseform";
             bool text = type == "Text" || type == "Image";
             // Chrome changes generic label wrappers' IDs when a choice gets focus. Compare meaningful content
@@ -968,12 +1116,12 @@ namespace FloatAI
             {
                 s.Append(type).Append(':').Append(Json.Serialize(Str(n, "name")));
                 if (control || form)
-                    foreach (string k in new [] { "aid", "rid", "value", "selected", "toggle", "disabled", "password", "readOnly", "truncated", "options" })
+                    foreach (string k in new [] { "aid", "rid", "value", "selected", "toggle", "disabled", "password", "readOnly", "truncated", "options", "editorText", "editorHasContent", "editable", "frameAid" })
                         if ((options || k != "options") && n.ContainsKey(k)) s.Append(k).Append(':').Append(Json.Serialize(n[k]));
                 s.Append('|');
             }
             object kids;
-            if (!control && n.TryGetValue("children", out kids)) foreach (Dictionary<string, object> child in (object[])kids) TokenParts(child, s, options);
+            if (!control && n.TryGetValue("children", out kids)) foreach (Dictionary<string, object> child in (object[])kids) TokenParts(child, s, options, omitDrag);
         }
 
         static string StateToken(Dictionary<string, object> tree)
@@ -986,6 +1134,13 @@ namespace FloatAI
             object raw;
             if (!node.TryGetValue("children", out raw)) return;
             var kids = (object[])raw;
+            if (Str(node, "cls").Split(' ').Contains("tox-tinymce"))
+            {
+                var frames = new List<object>();
+                CollectEditorFrames(node, frames);
+                node["children"] = frames.ToArray();
+                return;
+            }
             var kept = new List<object>();
             for (int i = 0; i < kids.Length; i++)
             {
@@ -1005,35 +1160,60 @@ namespace FloatAI
             node["children"] = kept.ToArray();
         }
 
-        static void RecordApplied(Dictionary<string, object> node, string aid, string kind, string value)
+        static void CollectEditorFrames(Dictionary<string, object> node, List<object> frames)
         {
-            if (Str(node, "aid") == aid)
+            if (System.Text.RegularExpressions.Regex.IsMatch(Str(node, "aid"), @"^q\d+:\d+_answer_id_ifr$")) { frames.Add(node); return; }
+            object raw;
+            if (node.TryGetValue("children", out raw)) foreach (Dictionary<string, object> c in (object[])raw) CollectEditorFrames(c, frames);
+        }
+
+        static bool Incomplete(Dictionary<string, object> n)
+        {
+            if (Bool(n, "truncated")) return true;
+            object raw; if (n.TryGetValue("children", out raw)) foreach (Dictionary<string, object> c in (object[])raw) if (Incomplete(c)) return true;
+            return false;
+        }
+        static Dictionary<string, object> QuestionTree(AutomationElement form)
+        {
+            for (int retry = 0; retry < 4; retry++)
             {
-                if (kind == "text" || kind == "list") node["value"] = value;
+                int count = 0; var tree = Node(form, 0, 35, 6000, ref count); NormalizeMoodleTree(tree);
+                if (!Incomplete(tree)) { AddMarkerPositions(tree); return tree; }
+                Thread.Sleep(150);
+            }
+            throw new HelperError("incomplete", "Browser accessibility snapshot is incomplete; retry when the page settles");
+        }
+
+        static void RecordApplied(Dictionary<string, object> node, string rid, string kind, string value)
+        {
+            if (Str(node, "rid") == rid)
+            {
+                if (kind == "rich") { node["editorText"] = NormalizeEditorText(value); node["editorHasContent"] = true; }
+                else if (kind == "text" || kind == "essay" || kind == "list") node["value"] = value;
                 else if (kind == "one") node["selected"] = true;
                 else node["toggle"] = "On";
             }
             object kids;
-            if (node.TryGetValue("children", out kids)) foreach (Dictionary<string, object> child in (object[])kids) RecordApplied(child, aid, kind, value);
+            if (node.TryGetValue("children", out kids)) foreach (Dictionary<string, object> child in (object[])kids) RecordApplied(child, rid, kind, value);
         }
 
         static Dictionary<string, object> MoodleRead(Dictionary<string, object> req)
         {
             var form = MoodleForm(req);
+            GuardClick(req);
             if (form.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ComboBox)).Count > 20)
                 throw new HelperError("unsupported", "Too many lists; use fewer questions per page");
-            int count = 0;
-            var tree = Node(form, 0, 35, 6000, ref count);
-            NormalizeMoodleTree(tree);
+            var tree = QuestionTree(form);
             AddListOptions(tree, form, Hwnd(req));
             var parts = new StringBuilder(); TokenParts(tree, parts);
             string token;
             using (var sha = System.Security.Cryptography.SHA256.Create()) token = Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(parts.ToString())));
-            return new Dictionary<string, object> { { "tree", tree }, { "token", token } };
+            return new Dictionary<string, object> { { "tree", tree }, { "token", token }, { "hits", Bool(req, "identifyClick") ? ClickHits(req, form) : new string[0] } };
         }
 
         static Dictionary<string, object> MoodleApply(Dictionary<string, object> req)
         {
+            BeginOperation(req);
             var before = MoodleRead(req);
             if (Str(before, "token") != Str(req, "token")) throw new HelperError("changed", "Question or answers changed; read the page again");
             var form = MoodleForm(req);
@@ -1041,14 +1221,21 @@ namespace FloatAI
             object raw;
             if (!req.TryGetValue("actions", out raw) || !(raw is ArrayList)) throw new HelperError("bad_args", "No actions");
             var actions = (ArrayList)raw;
-            if (actions.Count == 0 || actions.Count > 150) throw new HelperError("bad_args", "Too many actions");
+            if (actions.Count > 150) throw new HelperError("bad_args", "Too many actions");
             // Validate the entire batch before its first write.
             foreach (Dictionary<string, object> a in actions)
             {
-                var el = FindMoodleControl(form, Str(a, "aid"));
+                var el = ActionControl(form, a);
                 if (RuntimeId(el) != Str(a, "rid")) throw new HelperError("changed", "Control identity changed");
                 string kind = Str(a, "kind"); object p;
-                if (kind == "text")
+                if (kind == "marker") ValidateMarker(form, a);
+                else if (kind == "order") ValidateOrder(el, a);
+                else if (kind == "drop") ValidateDrop(form, a);
+                else if (kind == "rich")
+                {
+                    if (EditorText(el).Trim().Length > 0) throw new HelperError("changed", "Editor already contains a draft");
+                }
+                else if (kind == "text" || kind == "essay")
                 {
                     if (el.Current.ControlType != ControlType.Edit || !el.TryGetCurrentPattern(ValuePattern.Pattern, out p) || ((ValuePattern)p).Current.IsReadOnly || ((ValuePattern)p).Current.Value.Length > 0)
                         throw new HelperError("changed", "Text field is not empty or editable");
@@ -1064,19 +1251,30 @@ namespace FloatAI
                 else if (kind != "list" || el.Current.ControlType != ControlType.ComboBox) throw new HelperError("bad_args", "Unsupported action");
             }
             int applied = 0;
+            string lastField = "";
             try
             {
                 foreach (Dictionary<string, object> a in actions)
                 {
+                    lastField = Str(a, "field");
+                    GuardClick(req);
                     if (Native.GetForegroundWindow() != Hwnd(req) || RuntimeId(MoodleForm(req)) != RuntimeId(form)) throw new HelperError("changed", "Page changed during apply");
-                    int stateCount = 0;
-                    var currentTree = Node(form, 0, 35, 6000, ref stateCount);
-                    NormalizeMoodleTree(currentTree);
+                    var currentTree = QuestionTree(form);
                     if (StateToken(currentTree) != StateToken(expectedTree)) throw new HelperError("changed", "Page changed during apply");
-                    var el = FindMoodleControl(form, Str(a, "aid"));
+                    var el = ActionControl(form, a);
                     if (RuntimeId(el) != Str(a, "rid")) throw new HelperError("changed", "Control replaced during apply");
                     string kind = Str(a, "kind"), value = Str(a, "value"); object p;
-                    if (kind == "text")
+                    if (kind == "marker") ApplyMarkers(form, a, req, expectedTree);
+                    else if (kind == "order") ApplyOrder(form, el, a, req, expectedTree);
+                    else if (kind == "drop")
+                    {
+                        ApplyDrop(form, a, req, expectedTree);
+                    }
+                    else if (kind == "rich")
+                    {
+                        PasteEditor(el, value, Hwnd(req));
+                    }
+                    else if (kind == "text" || kind == "essay")
                     {
                         p = el.GetCurrentPattern(ValuePattern.Pattern);
                         if (((ValuePattern)p).Current.Value.Length > 0 || ((ValuePattern)p).Current.IsReadOnly) throw new HelperError("changed", "User edited field");
@@ -1110,11 +1308,12 @@ namespace FloatAI
                         }
                         finally { CollapseList(el); }
                     }
-                    RecordApplied(expectedTree, Str(a, "aid"), kind, value);
+                    if (kind == "drop" || kind == "order" || kind == "marker") expectedTree = QuestionTree(form);
+                    else RecordApplied(expectedTree, Str(a, "rid"), kind, value);
                     applied++;
                 }
             }
-            catch (Exception e) { return new Dictionary<string, object> { { "applied", applied }, { "complete", false }, { "error", e is HelperError ? ((HelperError)e).Code : e.GetType().Name } }; }
+            catch (Exception e) { return new Dictionary<string, object> { { "applied", applied }, { "complete", false }, { "error", lastField + ": " + (e is HelperError ? ((HelperError)e).Code + ": " + e.Message : e.GetType().Name) } }; }
             return new Dictionary<string, object> { { "applied", applied }, { "complete", true } };
         }
 
