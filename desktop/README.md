@@ -10,7 +10,7 @@ The app is in Russian, like the extension.
 
 ## Install
 
-Run `FloatAI-Setup-0.1.0.exe`. It installs for the current user only (no administrator rights), into
+Run `FloatAI-Setup-0.2.0.exe`. It installs for the current user only (no administrator rights), into
 `%LOCALAPPDATA%\Programs\FloatAI`, and adds a Start menu and a desktop shortcut.
 
 The installer is not code-signed. Windows SmartScreen may show "Windows protected your PC"; choose "More info" →
@@ -84,7 +84,7 @@ detects such a window.
 
 ## Data and privacy
 
-- Requests go only to the Base URL you set, and only when you send them. FloatAI does not watch the screen and does
+- Requests go only to the Base URL you set, when you send a chat message, test the connection, or press "Получить ответ" in the Moodle panel. FloatAI does not watch the screen and does
   not run a local server.
 - The API key is stored per Base URL in `%APPDATA%\FloatAI\secrets.json`, encrypted with Windows (Electron
   safeStorage / DPAPI). It is never sent to another address and never reaches the chat window. "Удалить ключ" removes
@@ -94,6 +94,55 @@ detects such a window.
   questions, answers, selected text, window titles or keys.
 - "Запускать вместе с Windows" adds a normal Windows "Run" entry. At startup FloatAI only shows its tray icon.
 
+## Moodle questions (desktop 0.2.0)
+
+The chat has a **Moodle · ответить на вопрос** panel. It uses Windows UI Automation, without a browser extension,
+DOM access, a debugging port, or screen coordinates. To use it:
+
+1. Open an editable Moodle quiz attempt in Chrome and press Ctrl+Alt+Q (or your configured FloatAI shortcut).
+2. Open the Moodle panel and press **Прочитать Moodle**. This reads the chosen browser locally; it sends no API request.
+   Lists may open and close briefly while FloatAI reads their choices.
+3. Select one question. Check the text, field markers and choices. Optionally add course definitions or rules in the
+   context box. Only this question and that context go to the provider.
+4. Press **Получить ответ**. The model returns structured values, which FloatAI validates before showing a preview.
+   **Остановить** cancels the request; a cancelled, incomplete or invalid response cannot be applied.
+5. Press **Применить к вопросу**. FloatAI returns to the chosen browser and checks its process, question text,
+   control identities, choices and current answers against the snapshot before writing. It verifies each write.
+   It never presses Next, Check, Submit, or Finish. Read the page again before asking another question.
+
+The first adapter handles radio buttons (single choice and true/false), checkboxes, empty text/number fields,
+separate unit radios or lists, flat drop-down lists (matching and missing words), and Cloze combinations of these
+controls. Text answers must be one line. Numeric fields exposed as plain text cannot be distinguished reliably;
+the model is asked to follow the question's number format, but FloatAI does not prove that a number is correct.
+
+Existing answers, duplicate choice labels, unavailable controls and incomplete accessibility snapshots are refused.
+A change to **any question on the page** invalidates the snapshot. This conservative rule protects neighboring
+drafts too. Applying is one-shot, even after failure. If a later write fails, earlier writes may remain: the panel
+reports how many were verified and asks you to check the page. There is no automatic rollback or retry.
+
+Questions containing images use the existing screen-area/chat workflow and manual transfer for now. Ordering,
+drag-and-drop, rich essay editors, grouped lists, and plugin-specific widgets are not handled by this adapter.
+Pages with more than 20 lists are refused; use fewer questions per page. Automatic activation by clicking a question
+on the browser page is not implemented in the desktop app.
+
+Validation: 63 unit tests and the Chrome accessibility test cover the workflow, values, events, stale replies and
+navigation with a local mock provider. Four unit fixtures were captured from real Moodle 4.5 markup. The production
+desktop path was also tested on an isolated Moodle 4.5.16+ server: single/multiple choice, text, matching, gapselect,
+number fields with radio/list units, and a mixed Cloze question. The test applied answers through UIA, saved with
+Moodle's own Next button, then compared a fresh server response. The mock answers test transfer and persistence,
+not model accuracy. Edge is accepted by the helper but has not been tested separately; Firefox is not supported by
+this adapter yet. See [the research notes](docs/moodle-accessibility.md).
+
+Run the desktop browser check with `npx playwright test moodle.spec.ts` after `npm run build`. It starts a separate
+Chrome profile and a temporary FloatAI profile; it never uses your saved API key or browser profile.
+
+For the real-Moodle check, prepare a fresh isolated stand with the repository's `tests/moodle-stand` scripts, then
+set `FLOATAI_DESKTOP_MOODLE_URL=http://localhost:<port>` and run `npx playwright test moodle-stand.spec.ts`.
+Only localhost stands are allowed. This opt-in test uses the synthetic stand account and quiz (`cmid=1`), and needs
+a fresh attempt. Run the stand reset command with the matching Docker project before repeating it.
+The broader desktop regression run passed 19 selected tests; the free-hotkey registration test was excluded because
+the user's installed FloatAI held those shortcuts. No real API key was used for these new checks.
+
 ## Current limits
 
 - Windows 10 and 11, x64. The helper needs .NET Framework 4.8, which is part of Windows 10 (1903 and later) and 11.
@@ -102,7 +151,7 @@ detects such a window.
 - Some programs do not report their selection or the active field. Then use copy and paste.
 - A screen area must be on one monitor.
 - Answers are not checked for correctness. Read them before you use them.
-- The browser extension still has more Moodle features (filling choices, matching, drag and drop). See
+- The browser extension still has more Moodle features (automatic click mode, images and drag and drop). See
   [the Moodle notes](docs/moodle-accessibility.md) for what the desktop app can and cannot do in Moodle today.
 
 ## Development

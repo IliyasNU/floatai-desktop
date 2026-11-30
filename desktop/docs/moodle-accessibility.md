@@ -1,7 +1,11 @@
 # Moodle through Windows accessibility: research notes
 
-Date: 2026-11-30. Status: research only. **FloatAI for Windows 0.1.0 has no Moodle adapter yet.** It does not read
-Moodle questions as structured data and does not choose answers on Moodle pages. Today you can:
+Date: 2026-11-30. The original research below describes desktop 0.1.0. **Desktop 0.2.0 now has a first Moodle
+adapter**, with question selection, local preview, structured model responses and guarded application through UIA.
+Its supported controls and test limits are described in [the desktop README](../README.md#moodle-questions-desktop-020).
+The original stand results below belong to the research script, not an end-to-end test of the new adapter.
+
+The original 0.1.0 workflow still works:
 
 - send a question as selected text (Ctrl+Alt+S) or as a screen area (Ctrl+Alt+A);
 - copy the answer, or type it into a short-answer, number or plain essay box that you chose
@@ -62,7 +66,7 @@ Each "apply" check:
 an old screenshot. The value is set through a UI Automation pattern. It is still present after Moodle saved the page.
 It does not mean that the model's answer is correct.
 
-## What a first Moodle adapter should do (next stage)
+## Original plan for the first Moodle adapter
 
 1. When the user asks, read the active Chrome or Edge tab through UI Automation and split it into questions by the
    headings. Send the question text and the choice labels to the model, as the extension does.
@@ -73,3 +77,27 @@ It does not mean that the model's answer is correct.
 5. Start with single choice, multiple choice, short answer and number, then lists and Cloze. Ordering comes next.
    Drag and drop comes last.
 6. Test in Firefox before claiming support there.
+
+## Implementation in 0.2.0
+
+- `src/core/moodle.ts`: split Chrome UIA question segments, build field groups, validate structured responses.
+- `src/main/moodle.ts`: bind the selected question and a one-shot answer to a main-process snapshot.
+- `FloatAIHelper.cs`: `moodleRead` reads only the active browser's `responseform`; `moodleApply` checks a SHA-256
+  snapshot token, process, foreground window, control identities and answer state before applying UIA patterns.
+- `src/renderer/Moodle.tsx`: explicit read, question preview, request, cancel and apply controls.
+- No generic helper commands or model-generated control identifiers cross the renderer IPC boundary.
+- Current snapshot checks compare present state; they do not track the history of a field that was edited and
+  then restored to exactly its earlier value while the request was pending.
+- New tests use a real Chrome window and real UIA, with DOM reads only as test assertions and a mock AI provider.
+- `tests/e2e/moodle-stand.spec.ts` checks the production desktop path on a separate Moodle 4.5.16+ stand (port 8767
+  in this session). It verified persistence after Moodle saved and reloaded single/multiple choice, text, matching,
+  gapselect, number/unit radios and lists, and mixed Cloze answers. This is a mechanism test, not a model benchmark.
+- The live test found two sources of false changes: Moodle's status/marks/flag info box can change during autosave,
+  and Chrome assigns IDs to generic label wrappers when a choice gains focus. The helper excludes the info box at
+  Moodle's hidden question-text marker and compares ordered text plus real control identities/state. Generic layout
+  wrappers and transient native list-popup identities are not part of that signature. Every actual answer control
+  and the form identity remain checked before application and between writes.
+
+The implementation uses the Windows patterns described in Microsoft's
+[UI Automation control pattern overview](https://learn.microsoft.com/en-us/dotnet/framework/ui-automation/ui-automation-control-patterns-overview).
+These patterns identify available actions; they do not guarantee how every browser or Moodle plugin exposes its UI.

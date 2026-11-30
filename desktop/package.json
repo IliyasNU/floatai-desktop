@@ -1,7 +1,7 @@
 {
   "name": "floatai-desktop",
   "productName": "FloatAI",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "FloatAI for Windows: a tray chat that reads selected text and screen areas and sends them to your own AI API.",
   "author": "FloatAI",
