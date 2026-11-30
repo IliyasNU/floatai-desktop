@@ -179,11 +179,16 @@ namespace FloatAI
             mouseStarted = true;
         }
 
+        static readonly uint markerInputTag = unchecked((uint)System.Diagnostics.Process.GetCurrentProcess().Id) ^ 0x464C0000u;
+
         static IntPtr OnMouse(int code, IntPtr message, IntPtr data)
         {
             // This callback must never call UI Automation or wait for the browser.
             if (code >= 0 && mouseEnabled)
             {
+                var eventData = (Native.MSHOOK)Marshal.PtrToStructure(data, typeof(Native.MSHOOK));
+                // Our own marker drag must not cancel its initiating click; real user clicks still cancel.
+                if ((eventData.flags & 1u) != 0 && eventData.extra.ToUInt64() == markerInputTag) return Native.CallNextHookEx(mouseHook, code, message, data);
                 int m = message.ToInt32();
                 if (m == 0x201 || m == 0x204 || m == 0x207 || m == 0x20A || m == 0x20E) Interlocked.Increment(ref mouseSequence);
                 if (m == 0x202)

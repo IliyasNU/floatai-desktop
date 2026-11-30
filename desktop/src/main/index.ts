@@ -120,7 +120,7 @@ function persistClickStop(): void {
   try { saveSettings(next); } catch { settings = next; emit({ type: 'notice', message: 'Режим остановлен, но сохранить выключение не удалось. Проверьте настройки после перезапуска', tone: 'error' }); }
   pushState();
 }
-const clickMode = new ClickMode(helper, moodle, emit, () => showChat('chat'), () => busy || requests.size > 0, persistClickStop);
+const clickMode = new ClickMode(helper, moodle, emit, () => chatWin?.hide(), () => busy || requests.size > 0, persistClickStop);
 
 // ---------- autostart ----------
 const loginName = app.isPackaged ? 'FloatAI' : 'FloatAI (dev)';

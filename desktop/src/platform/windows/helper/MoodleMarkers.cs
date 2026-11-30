@@ -74,7 +74,7 @@ namespace FloatAI
         }
         static void MouseButton(bool down)
         {
-            var input = new Native.INPUT { type = 0, U = new Native.InputUnion { mi = new Native.MOUSEINPUT { dwFlags = down ? 0x0002u : 0x0004u } } };
+            var input = new Native.INPUT { type = 0, U = new Native.InputUnion { mi = new Native.MOUSEINPUT { dwFlags = down ? 0x0002u : 0x0004u, dwExtraInfo = new IntPtr((long)markerInputTag) } } };
             if (Native.SendInput(1, new [] { input }, Marshal.SizeOf(typeof(Native.INPUT))) != 1) throw new HelperError("input_blocked", "Windows blocked marker placement");
         }
         static void DragMarker(IntPtr hwnd, System.Windows.Rect source, System.Windows.Point target, Dictionary<string, object> req)

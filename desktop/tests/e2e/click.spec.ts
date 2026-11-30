@@ -27,7 +27,7 @@ test('native question clicks work across navigation, cancel stale replies and st
     const page = context.pages()[0]!; const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`; await page.goto(url);
     const { app, win } = await launch(tempDir('click'));
     await configure(win, mock.url, MOCK_KEY);
-    await win.getByTestId('moodle-click-mode').check(); await win.getByTestId('moodle-click-auto').check();
+    await win.getByTestId('moodle-click-mode').click(); await expect(win.getByTestId('moodle-click-mode')).toBeChecked(); await win.getByTestId('moodle-click-auto').click(); await expect(win.getByTestId('moodle-click-auto')).toBeChecked();
     await expect(win.getByTestId('moodle-click-auto')).toBeChecked(); await win.getByTestId('back').click();
     await captureBrowser(app, page);
     await nativeClick(app, 'Click this question.');
@@ -50,4 +50,40 @@ test('native question clicks work across navigation, cancel stale replies and st
     await page.reload(); await nativeClick(app, 'Click this question.');
     await new Promise((r) => setTimeout(r, 700)); expect(mock.requests).toHaveLength(3);
   } finally { delay = false; await closeAll(); await context.close(); await mock.close(); await new Promise<void>((r) => server.close(() => r())); }
+});
+
+
+test('image clicks prepare and apply without revealing chat, including failures and unsupported questions', async () => {
+  test.setTimeout(150000);
+  const picture = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="90" height="90"><rect width="90" height="90" fill="yellow"/><circle cx="45" cy="45" r="24" fill="black"/></svg>').toString('base64');
+  const server = createServer((req, res) => {
+    const fail = req.url === '/error', unsupported = req.url === '/unsupported';
+    res.setHeader('content-type', 'text/html');
+    res.end(`<!doctype html><title>Click image fixture</title><form id="responseform" aria-label="Quiz"><h3 class="no">Question 1</h3><p>Choose the picture.${fail ? ' [error500]' : ''}</p>${unsupported ? '<button type="button">Unsupported widget</button>' : `<input aria-label="a." id="q1:1_answer0" type="radio" name="q"><label role="group" id="q1:1_answer0_label" for="q1:1_answer0">a.<img alt="First option" src="${picture}"></label><input aria-label="b." id="q1:1_answer1" type="radio" name="q"><label role="group" id="q1:1_answer1_label" for="q1:1_answer1">b.<img alt="Second option" src="${picture}"></label>`}</form>`);
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const mock = await startMockProvider(() => JSON.stringify({ answers: [{ field: 'F1', value: '2' }], reason: 'Picture fixture' }));
+  const browser = await chromium.launchPersistentContext(chromeProfile('auto-image'), { channel: 'chrome', headless: false, viewport: null });
+  try {
+    const page = browser.pages()[0]!; const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    await page.goto(url);
+    const { app, win } = await launch(tempDir('auto-image'));
+    await configure(win, mock.url, MOCK_KEY); await win.getByTestId('moodle-click-mode').click(); await expect(win.getByTestId('moodle-click-mode')).toBeChecked(); await win.getByTestId('moodle-click-auto').click(); await expect(win.getByTestId('moodle-click-auto')).toBeChecked(); await win.getByTestId('back').click();
+    await captureBrowser(app, page);
+    await app.evaluate(({ BrowserWindow }) => { const state = globalThis as unknown as { imageReveals: number }; state.imageReveals = 0; BrowserWindow.getAllWindows()[0]!.on('show', () => state.imageReveals++); });
+    await nativeClick(app, 'Choose the picture.');
+    await expect.poll(async () => `${await page.locator('[id="q1:1_answer1"]').isChecked()}:${await win.getByTestId('moodle-status').textContent()}`, { timeout: 30000 }).toMatch(/^true:/);
+    expect(mock.requests).toHaveLength(1);
+    const content = mock.requests[0]!.body!.messages!.at(-1)!.content as Array<{type: string; text?: string}>;
+    expect(content.filter(p => p.type === 'image_url')).toHaveLength(2);
+    expect(JSON.stringify(content)).toContain('F1, option 2');
+    await page.goto(url + '/error'); await nativeClick(app, 'Choose the picture. [error500]');
+    await expect(win.getByTestId('moodle-status')).toContainText('Ответ не применён', { timeout: 30000 });
+    await expect(page.locator('input:checked')).toHaveCount(0);
+    expect(mock.requests).toHaveLength(2);
+    await page.goto(url + '/unsupported'); await nativeClick(app, 'Choose the picture.');
+    await expect(win.getByTestId('moodle-status')).toContainText('Нет поддерживаемых полей', { timeout: 15000 });
+    expect(mock.requests).toHaveLength(2);
+    expect(await app.evaluate(({ BrowserWindow }) => ({ visible: BrowserWindow.getAllWindows()[0]!.isVisible(), reveals: (globalThis as unknown as { imageReveals: number }).imageReveals }))).toEqual({ visible: false, reveals: 0 });
+  } finally { await closeAll(); await browser.close(); await mock.close(); await new Promise<void>((r) => server.close(() => r())); }
 });

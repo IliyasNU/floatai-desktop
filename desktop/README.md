@@ -10,7 +10,7 @@ The app is in Russian, like the extension.
 
 ## Install
 
-Run `FloatAI-Setup-0.3.1.exe`. It installs for the current user only (no administrator rights), into
+Run `FloatAI-Setup-0.3.2.exe`. It installs for the current user only (no administrator rights), into
 `%LOCALAPPDATA%\Programs\FloatAI`, and adds a Start menu and a desktop shortcut.
 
 The installer is not code-signed. Windows SmartScreen may show "Windows protected your PC"; choose "More info" →
@@ -86,8 +86,8 @@ detects such a window.
 
 - Requests go only to the Base URL you set, when you send a chat message, test the connection, press "Получить ответ"
   in the Moodle panel, or click a question with automatic answering enabled. Loading models also contacts that provider.
-  FloatAI does not run a local server. Click mode listens for mouse events locally; image capture requires the explicit
-  preview workflow below.
+  FloatAI does not run a local server. Click mode listens for mouse events locally; automatic click mode captures images from the clicked question when automatic answering is enabled.
+  Manual image requests use the preview workflow below.
 - The API key is stored per Base URL in `%APPDATA%\FloatAI\secrets.json`, encrypted with Windows (Electron
   safeStorage / DPAPI). It is never sent to another address and never reaches the chat window. "Удалить ключ" removes
   it from the disk.
@@ -133,17 +133,17 @@ reports how many were verified and asks you to check the page. There is no autom
 ### Click mode
 
 In settings, enable **Выбирать вопрос Moodle по клику на текст условия**. Click the question condition in Chrome:
-FloatAI identifies the question and opens its preview, without a shortcut. It keeps listening after navigation in the
+FloatAI identifies the question without a shortcut and keeps the chat hidden. Open it yourself to inspect the status. It keeps listening after navigation in the
 same window. The preference survives a restart. The optional second checkbox sends the clicked question to your
-provider and applies the answer automatically; leave it off to review each answer. Image questions always use the
-explicit image preview workflow. Browser control labels, answer options and unrelated pages do not trigger requests.
+provider and applies the answer automatically, including question and option images. Those images are prepared and
+checked locally, then sent with the clicked question. Leave automatic answering off to review each answer manually. Browser control labels, answer options and unrelated pages do not trigger requests.
 A new click or scroll cancels a pending automatic answer. A slow accessibility hit test is skipped. A failed/restarted
 helper stops the mode, and FloatAI saves that disabled state when the settings file is writable. The tray menu can
 stop click mode and an in-progress application.
 
 ### Images and essays
 
-For a question with pictures, press **Подготовить изображения**. FloatAI scrolls each picture into view and captures
+In the manual panel, for a question with pictures, press **Подготовить изображения**. FloatAI scrolls each picture into view and captures
 only its visible rectangle. Check the images and their option labels in the panel, then request the answer. Before
 application, FloatAI captures them again and compares hashes; a visual change requires a fresh answer. Images must
 fit fully within the browser viewport and one monitor. At most eight images per question are accepted.
@@ -151,7 +151,7 @@ fit fully within the browser viewport and one monitor. At most eight images per 
 Visible top-level windows above the browser (including native password/save popups) cause a refusal if they overlap
 the image. An accessibility hit-test grid also detects many page overlays. Close an obstructing popup and prepare
 again. This is conservative: transparent overlays and animated images may be refused. The grid cannot prove that
-no small same-window overlay appeared between checks; inspect the preview. This is not background screen recording.
+no small same-window overlay appeared between checks; inspect the page and use manual preview when needed. This is not background screen recording.
 
 Plain and monospaced essays, and an empty TinyMCE editor in its Moodle answer iframe, accept plain text with
 paragraphs. TinyMCE uses an explicit clipboard paste after checking the exact editor, editability and empty content.
@@ -165,7 +165,7 @@ editor are protected. A clipboard with unsupported formats is refused. FloatAI d
   within one group are refused rather than guessed.
 - Vertical and horizontal Ordering uses the widget's move buttons, re-reading and checking the item order after
   every move. The model supplies a complete permutation of the numbered items, not control IDs.
-- Free image markers (`ddmarker`) require an image preview. The model returns positions relative to the fresh
+- Free image markers (`ddmarker`) require image preparation (automatic in automatic click mode). The model returns positions relative to the fresh
   background. FloatAI checks the image, viewport, marker identity and destination, then moves the pointer and verifies
   placement. It stops if the pointer moves unexpectedly, focus changes or the operation is cancelled. Do not use
   the mouse during application. Up to five uses of a marker are supported, including reusable and finite repeated

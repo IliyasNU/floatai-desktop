@@ -13,7 +13,7 @@ export class ClickMode {
   private enabled = false;
   private auto = false;
   constructor(private helper: HelperClient, private service: MoodleService, private emit: (event: MainEvent) => void,
-    private show: () => void, private blocked: () => boolean, private disabled: () => void = () => undefined) {}
+    private hide: () => void, private blocked: () => boolean, private disabled: () => void = () => undefined) {}
 
   async configure(enabled: boolean, auto: boolean): Promise<void> {
     this.stop(); this.enabled = enabled; this.auto = auto;
@@ -59,16 +59,22 @@ export class ClickMode {
   private async process(click: { window: WindowFacts; sequence: number }, epoch: number): Promise<void> {
     let questionRead = false;
     try {
+      this.hide();
       const page = await this.service.read(click.window, click.sequence);
       if (epoch !== this.epoch) return;
       questionRead = true;
       this.emit({ type: 'moodle-page', page });
       const qid = page.selected!;
       const q = page.questions.find((q) => q.id === qid)!;
-      if (!this.auto || q.reason || q.imageCount) {
+      if (!this.auto || q.reason) {
         this.service.releaseClick();
-        this.emit({ type: 'moodle-status', message: q.reason ?? (q.imageCount ? 'Подготовьте и проверьте изображения перед отправкой' : 'Вопрос выбран по клику. Проверьте его и получите ответ') });
-        this.show(); return;
+        this.emit({ type: 'moodle-status', message: q.reason ?? 'Вопрос выбран. Откройте панель Moodle, чтобы проверить его и получить ответ' });
+        return;
+      }
+      if (q.imageCount) {
+        this.emit({ type: 'moodle-status', message: 'Подготавливаю изображения выбранного вопроса…' });
+        await this.service.prepare(page.id, qid);
+        if (epoch !== this.epoch) { this.service.cancel(); return; }
       }
       this.emit({ type: 'moodle-status', message: 'Получаю ответ на выбранный вопрос…' });
       const answer = await this.service.solve(page.id, qid, '');
