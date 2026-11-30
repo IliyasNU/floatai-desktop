@@ -1,7 +1,7 @@
 import { chromium, expect, test } from '@playwright/test';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { closeAll, configure, launch, tempDir } from './fixtures';
+import { chromeProfile, closeAll, configure, launch, tempDir } from './fixtures';
 import { MOCK_KEY, startMockProvider } from './mockProvider';
 import { captureBrowser, focusApp } from './moodleHarness';
 
@@ -34,7 +34,7 @@ test.describe('desktop Moodle through Chrome UI Automation', () => {
         return JSON.stringify({ answers: answers[q.heading]!.map((value, i) => ({ field: `F${i + 1}`, value })), reason: 'Fixture answer' });
       } catch { return undefined; }
     });
-    const context = await chromium.launchPersistentContext(tempDir('moodle-chrome'), { channel: 'chrome', headless: false, viewport: null });
+    const context = await chromium.launchPersistentContext(chromeProfile('moodle-chrome'), { channel: 'chrome', headless: false, viewport: null });
     try {
       const page = context.pages()[0]!;
       await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);

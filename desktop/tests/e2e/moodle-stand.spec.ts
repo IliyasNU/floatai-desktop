@@ -5,7 +5,7 @@
 import { chromium, expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { closeAll, configure, launch, tempDir } from './fixtures';
+import { chromeProfile, closeAll, configure, launch, tempDir } from './fixtures';
 import { captureBrowser, focusApp } from './moodleHarness';
 import { MOCK_KEY, startMockProvider } from './mockProvider';
 
@@ -25,7 +25,7 @@ test('real Moodle saves desktop choices, text, units, matching, gaps and Cloze a
       return JSON.stringify({ answers: values, reason: 'Local stand oracle (tests application, not model accuracy)' });
     } catch { return undefined; }
   });
-  const browser = await chromium.launchPersistentContext(tempDir('desktop-real-moodle'), { channel: 'chrome', headless: false, viewport: null });
+  const browser = await chromium.launchPersistentContext(chromeProfile('desktop-real-moodle'), { channel: 'chrome', headless: false, viewport: null });
   try {
     const page = browser.pages()[0]!;
     await page.goto(`${url}/login/index.php`);

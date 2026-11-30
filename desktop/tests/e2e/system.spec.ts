@@ -107,6 +107,21 @@ test.describe('Windows integration', () => {
     await closeAll();
   });
 
+  test('toggle follows the actual foreground window when Electron focus state is stale', async () => {
+    await target.cmd('focus answer');
+    await activate(app, (await target.ready()).hwnd);
+    await app.evaluate(async () => {
+      const h = (globalThis as unknown as { __floatai: { chatWindow(): Electron.BrowserWindow; onToggle(): Promise<void> } }).__floatai;
+      const chat = h.chatWindow(), original = chat.isFocused;
+      chat.isFocused = () => true;
+      try { await h.onToggle(); } finally { chat.isFocused = original; }
+    });
+    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible())).toBe(true);
+    await ask(win, '2+2', 'Ответ');
+    await win.getByTestId('insert-answer').last().click();
+    await expect(win.getByTestId('toast')).toContainText('Ответ вставлен');
+  });
+
   test('selected text is read through UI Automation without touching the clipboard', async () => {
     await setClipboard(app, 'ORIGINAL');
     const seq = (await hooks(app).helper('clipSeq')).seq;

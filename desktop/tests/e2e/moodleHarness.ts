@@ -18,6 +18,8 @@ export async function captureBrowser(app: ElectronApplication, page: Page): Prom
   expect(hwnd).toMatch(/^[1-9]\d*$/);
   await app.evaluate(async (_e, hwnd) => (globalThis as unknown as Hooks).__floatai.helper.request('activate', { hwnd }), hwnd);
   await expect.poll(async () => app.evaluate(async () => (globalThis as unknown as Hooks).__floatai.helper.request<{ window: WindowFacts }>('foreground').then((r) => r.window.title))).toContain(title);
+  // Dismiss Chrome's native save-password bubble in this throwaway profile. It legitimately covers question images.
+  await app.evaluate(async () => (globalThis as unknown as Hooks).__floatai.helper.request('testEscape'));
   await app.evaluate(async () => (globalThis as unknown as Hooks).__floatai.onToggle());
 }
 

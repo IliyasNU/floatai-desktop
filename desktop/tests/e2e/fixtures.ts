@@ -1,5 +1,5 @@
 import { _electron, type ElectronApplication, type Page } from '@playwright/test';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -7,6 +7,14 @@ export const appDir = join(__dirname, '..', '..');
 
 export function tempDir(prefix: string): string {
   return mkdtempSync(join(tmpdir(), `floatai-${prefix}-`));
+}
+
+/** Browser automation profiles do not save synthetic Moodle passwords or show native credential bubbles. */
+export function chromeProfile(prefix: string): string {
+  const dir = tempDir(prefix);
+  mkdirSync(join(dir, 'Default'));
+  writeFileSync(join(dir, 'Default', 'Preferences'), JSON.stringify({ credentials_enable_service: false, profile: { password_manager_enabled: false }, autofill: { profile_enabled: false, credit_card_enabled: false } }));
+  return dir;
 }
 
 const running = new Set<ElectronApplication>();

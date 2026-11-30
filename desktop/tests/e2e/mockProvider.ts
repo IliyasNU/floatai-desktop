@@ -14,7 +14,7 @@ export interface Recorded {
  * [slow] streams slowly, [error500] fails, [drop] breaks the connection mid-stream, [hang] never answers,
  * [multiline] answers with two lines. Anything else streams "Ответ: <info>".
  */
-export async function startMockProvider(reply?: (body: Recorded['body']) => string | undefined): Promise<{ url: string; requests: Recorded[]; close: () => Promise<void> }> {
+export async function startMockProvider(reply?: (body: Recorded['body']) => string | undefined, delayMs: () => number = () => 0): Promise<{ url: string; requests: Recorded[]; close: () => Promise<void> }> {
   const requests: Recorded[] = [];
   const sockets = new Set<import('node:net').Socket>();
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
@@ -61,8 +61,8 @@ export async function startMockProvider(reply?: (body: Recorded['body']) => stri
       if (text.includes('[short]')) answer = 'Короткий ответ 42';
       answer = reply?.(body) ?? answer;
       if (!body.stream) {
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: answer }, finish_reason: 'stop' }] }));
+        const send = () => { if (!res.destroyed) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: answer }, finish_reason: 'stop' }] })); } };
+        if (delayMs() > 0) setTimeout(send, delayMs()); else send();
         return;
       }
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
