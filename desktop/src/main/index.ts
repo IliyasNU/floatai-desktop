@@ -92,7 +92,12 @@ let fakeLogin = false;
 function autostartActive(): boolean {
   if (fakeLoginItems) return fakeLogin;
   try {
-    return app.getLoginItemSettings({ path: process.execPath, args: loginArgs() }).openAtLogin;
+    const s = app.getLoginItemSettings({ path: process.execPath, args: loginArgs() });
+    if (s.openAtLogin) return true;
+    // Electron does not read the arguments back for some paths (seen with a non-Latin user folder), so openAtLogin
+    // stays false. Our own entry, for this executable, enabled in Task Manager, is what counts.
+    const exe = process.execPath.toLowerCase();
+    return (s.launchItems ?? []).some((i) => i.name === loginName && i.path.toLowerCase() === exe && i.enabled);
   } catch {
     return false;
   }

@@ -69,7 +69,7 @@ function Write-State {
     }
     $tmp = "$stateFile.tmp"
     [IO.File]::WriteAllText($tmp, ($s | ConvertTo-Json -Compress), [Text.Encoding]::UTF8)
-    if ([IO.File]::Exists($stateFile)) { [IO.File]::Delete($stateFile) }
+    if ([IO.File]::Exists($stateFile)) { [IO.File]::Replace($tmp, $stateFile, [NullString]::Value); return }
     [IO.File]::Move($tmp, $stateFile)
 }
 

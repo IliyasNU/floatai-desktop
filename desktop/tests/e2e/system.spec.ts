@@ -187,7 +187,7 @@ test.describe('Windows integration', () => {
     const seq = (await hooks(app).helper('clipSeq')).seq;
     await win.getByTestId('insert-answer').last().click();
     await expect(win.getByTestId('toast')).toContainText('Ответ вставлен');
-    await expect.poll(() => target.state()!.answer).toBe('Короткий ответ 42');
+    await expect.poll(() => target.state()?.answer).toBe('Короткий ответ 42');
     expect(target.state()!.submitted).toBe(0);
     expect((await hooks(app).helper('clipSeq')).seq).toBe(seq);
   });
@@ -200,8 +200,8 @@ test.describe('Windows integration', () => {
     await ask(win, '[multiline]', 'Вторая строка ответа');
     await win.getByTestId('insert-answer').last().click();
     await expect(win.getByTestId('toast')).toContainText('Ответ вставлен');
-    await expect.poll(() => target.state()!.notes).toContain('Вторая строка ответа');
-    expect(target.state()!.notes).toContain('Первая строка ответа');
+    await expect.poll(() => target.state()?.notes).toContain('Вторая строка ответа');
+    expect(target.state()?.notes).toContain('Первая строка ответа');
     expect(target.state()!.submitted).toBe(0);
     expect(await hooks(app).readClipboard()).toBe('ORIGINAL');
     expect(await formats(app)).toContain('HTML Format');
@@ -215,7 +215,7 @@ test.describe('Windows integration', () => {
     await target.cmd('settext answer user typed');
     await win.getByTestId('insert-answer').last().click();
     await expect(win.getByTestId('toast')).toContainText('изменился');
-    expect(target.state()!.answer).toBe('user typed');
+    expect(target.state()?.answer).toBe('user typed');
   });
 
   test('the answer is not inserted when another field became active', async () => {
@@ -226,8 +226,8 @@ test.describe('Windows integration', () => {
     await target.cmd('focus notes');
     await win.getByTestId('insert-answer').last().click();
     await expect(win.getByTestId('toast')).toContainText('другое поле');
-    expect(target.state()!.notes).toBe('');
-    expect(target.state()!.answer).toBe('');
+    expect(target.state()?.notes).toBe('');
+    expect(target.state()?.answer).toBe('');
   });
 
   test('the answer stays in FloatAI when the target window is closed', async () => {
@@ -249,9 +249,9 @@ test.describe('Windows integration', () => {
     await ask(win, '[short]', 'Короткий ответ 42');
     await win.getByTestId('insert-answer').last().click();
     await expect(win.getByTestId('insert-confirm')).toContainText('выделен текст');
-    expect(target.state()!.answer).toBe('abc');
+    expect(target.state()?.answer).toBe('abc');
     await win.getByTestId('insert-confirm').getByText('Вставить всё равно').click();
-    await expect.poll(() => target.state()!.answer).toBe('Короткий ответ 42');
+    await expect.poll(() => target.state()?.answer).toBe('Короткий ответ 42');
   });
 
   test('switching to another window during the request: the answer goes to the chosen field only', async () => {
@@ -269,7 +269,7 @@ test.describe('Windows integration', () => {
       await expect(win.getByTestId('insert-answer').last()).toBeVisible({ timeout: 20_000 });
       await win.getByTestId('insert-answer').last().click();
       await expect(win.getByTestId('toast')).toContainText('Ответ вставлен');
-      await expect.poll(() => target.state()!.answer).toContain('часть59');
+      await expect.poll(() => target.state()?.answer).toContain('часть59');
       expect(other.state()!.answer).toBe('');
     } finally {
       other.kill();

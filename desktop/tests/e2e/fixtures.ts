@@ -28,10 +28,13 @@ export interface Launched {
 }
 
 /** Starts the built dev app with its own profile folder. Login items are simulated so tests never touch the registry. */
-export async function launch(userData: string, args: string[] = []): Promise<Launched> {
+export async function launch(userData: string, args: string[] = [], opts: { realLoginItems?: boolean } = {}): Promise<Launched> {
+  // FLOATAI_APP_EXE runs the same tests against an installed FloatAI.exe instead of the dev build.
+  const exe = process.env.FLOATAI_APP_EXE;
   const app = await _electron.launch({
-    args: [appDir, ...args],
-    env: { ...process.env, FLOATAI_USER_DATA: userData, FLOATAI_TEST: '1', FLOATAI_FAKE_LOGIN_ITEMS: '1' },
+    ...(exe ? { executablePath: exe } : {}),
+    args: exe ? args : [appDir, ...args],
+    env: { ...process.env, FLOATAI_USER_DATA: userData, FLOATAI_TEST: '1', FLOATAI_FAKE_LOGIN_ITEMS: opts.realLoginItems ? '0' : '1' },
   });
   running.add(app);
   app.process().once('exit', () => running.delete(app));
