@@ -848,6 +848,8 @@ namespace FloatAI
                 { "rect", Rect(cur.BoundingRectangle) }, { "focusable", cur.IsKeyboardFocusable },
             };
             if (cur.Name.Length > 4000) n["truncated"] = true;
+            // Chrome exposes MathML (native, or MathJax's hidden copy) as Custom with the localized type "math".
+            if (cur.ControlType == ControlType.Custom) n["lct"] = Clip(cur.LocalizedControlType, 40);
             if (cur.HasKeyboardFocus) n["focused"] = true;
             if (cur.IsPassword) n["password"] = true;
             if (!cur.IsEnabled) n["disabled"] = true;
@@ -977,26 +979,22 @@ namespace FloatAI
             if (Str(read, "token") != Str(req, "token")) throw new HelperError("changed", "Question changed before image capture");
             var form = MoodleForm(req);
             var e = FindRuntime(form, Str(req, "rid"));
-            if (e.Current.ControlType != ControlType.Image || e.Current.IsPassword) throw new HelperError("unsupported", "Not a question image");
-            object p;
-            if (e.TryGetCurrentPattern(ScrollItemPattern.Pattern, out p)) { ((ScrollItemPattern)p).ScrollIntoView(); Thread.Sleep(150); }
+            string kind = Str(req, "kind").Length == 0 ? "image" : Str(req, "kind");
+            if (e.Current.IsPassword || !VisualKindMatches(e, kind)) throw new HelperError("unsupported", "Not a question image or formula");
+            ScrollIntoViewAndSettle(e);
             var parent = TreeWalker.ControlViewWalker.GetParent(form);
             while (parent != null && parent.Current.ControlType != ControlType.Document) parent = TreeWalker.ControlViewWalker.GetParent(parent);
-            object scrollObject;
-            ScrollPattern scroll = null;
-            var scrollParent = parent;
-            for (int depth = 0; scrollParent != null && depth < 8; depth++, scrollParent = TreeWalker.ControlViewWalker.GetParent(scrollParent))
-                if (scrollParent.TryGetCurrentPattern(ScrollPattern.Pattern, out scrollObject)) { scroll = (ScrollPattern)scrollObject; break; }
-            if (req.ContainsKey("verticalPercent") && scroll != null)
-            {
-                scroll.SetScrollPercent(ScrollPattern.NoScroll, Convert.ToDouble(req["verticalPercent"]));
-                Thread.Sleep(200);
-            }
+            // Only a scroll into view, never a restored scroll position: captures are cropped in exact physical pixels,
+            // so an unchanged picture gives the same bytes at any scroll offset (checked on Moodle at 125%).
             var r = e.Current.BoundingRectangle;
-            if (e.Current.IsOffscreen || r.IsEmpty || r.Width < 2 || r.Height < 2 || parent == null || !parent.Current.BoundingRectangle.Contains(r))
+            // Limits, radicals and tall fractions can draw a few pixels above or below MathJax's box: capture a vertical
+            // margin. No side margin: the neighbouring text sits right next to an inline formula.
+            int pad = kind == "formula" ? 4 : 0;
+            var shot = r.IsEmpty ? r : new System.Windows.Rect(Math.Floor(r.Left), Math.Floor(r.Top) - pad, Math.Ceiling(r.Width), Math.Ceiling(r.Height) + 2 * pad);
+            if (e.Current.IsOffscreen || r.IsEmpty || r.Width < 2 || r.Height < 2 || parent == null || !parent.Current.BoundingRectangle.Contains(shot))
                 throw new HelperError("image_not_visible", "The whole image must fit in the browser viewport");
-            if (Native.GetForegroundWindow() != Hwnd(req)) throw new HelperError("window_changed", "Browser lost focus");
-            AssertImageUnobscured(Hwnd(req), r);
+            if (Native.GetForegroundWindow() != Hwnd(req)) throw new HelperError("window_changed", "Browser lost focus to " + ForegroundOwner());
+            AssertImageUnobscured(Hwnd(req), shot);
             // Hit testing also checks same-window page overlays, which z-order window checks cannot see.
             for (int row = 0; row < 5; row++) for (int col = 0; col < 5; col++)
             {
@@ -1006,8 +1004,39 @@ namespace FloatAI
                     if (RuntimeId(hit) == RuntimeId(e) || HasClass(e.Current.ClassName, "dropbackground") && (HasClass(hit.Current.ClassName, "dropzone") || HasClass(hit.Current.ClassName, "marker"))) { belongs = true; break; }
                 if (!belongs) throw new HelperError("image_occluded", "Image is covered by page content");
             }
-            return new Dictionary<string, object> { { "rect", Rect(r) }, { "rid", RuntimeId(e) }, { "verticalPercent", scroll == null ? (object)null : scroll.Current.VerticalScrollPercent } };
+            return new Dictionary<string, object> { { "rect", Rect(shot) }, { "rid", RuntimeId(e) } };
         }
+
+        /// The process (and window class) that holds the foreground, for a clear "lost focus" message. No window titles.
+        static string ForegroundOwner()
+        {
+            IntPtr f = Native.GetForegroundWindow(); uint pid; Native.GetWindowThreadProcessId(f, out pid);
+            return f == IntPtr.Zero ? "none" : ProcessName(pid) + " (" + WindowClass(f) + ")";
+        }
+
+        /// Scrolls an element into view and waits until it stops moving: Moodle's Bootstrap theme sets smooth scrolling,
+        /// so a fixed short pause could read a rectangle in the middle of the animation. At most about 1.5 s.
+        static void ScrollIntoViewAndSettle(AutomationElement e)
+        {
+            object p;
+            if (!e.TryGetCurrentPattern(ScrollItemPattern.Pattern, out p)) return;
+            ((ScrollItemPattern)p).ScrollIntoView();
+            var last = e.Current.BoundingRectangle; int still = 0;
+            for (int i = 0; i < 30 && still < 3; i++) { Thread.Sleep(50); var now = e.Current.BoundingRectangle; still = now == last ? still + 1 : 0; last = now; }
+        }
+
+        /// The helper checks the element itself, so a caller cannot capture arbitrary page areas through this command.
+        static bool VisualKindMatches(AutomationElement e, string kind)
+        {
+            var c = e.Current;
+            if (kind == "image") return c.ControlType == ControlType.Image;
+            if (kind == "formula")
+                return c.ControlType == ControlType.Group && (System.Text.RegularExpressions.Regex.IsMatch(c.AutomationId, @"^MathJax-Element-\d+-Frame$") || c.ClassName.Split(' ').Any(k => k == "MathJax" || k == "MathJax_CHTML" || k == "MathJax_SVG"))
+                    || c.ControlType == ControlType.Custom && IsMathType(c.LocalizedControlType);
+            if (kind == "area") return c.ControlType == ControlType.Group && System.Text.RegularExpressions.Regex.IsMatch(c.AutomationId, @"^q\d+:\d+_(?:sub\d+_)?(?:answer|choice)\d+_label$");
+            return false;
+        }
+        static bool IsMathType(string lct) { var t = (lct ?? "").Trim().ToLowerInvariant(); return t == "math" || t == "математика" || t == "формула"; }
 
         // Production Moodle access is restricted to the active browser responseform. Generic research act/dumpTree
         // are never exposed to the renderer. The snapshot token includes text, identities and every answer state.
@@ -1018,7 +1047,7 @@ namespace FloatAI
             string process = ProcessName(pid).ToLowerInvariant();
             if (!Native.IsWindow(h) || pid != (uint)Int(req, "pid", 0) || (process != "chrome" && process != "msedge"))
                 throw new HelperError("window_changed", "Browser window changed");
-            if (Native.GetForegroundWindow() != h) throw new HelperError("window_changed", "Browser is not active");
+            if (Native.GetForegroundWindow() != h) throw new HelperError("window_changed", "Browser is not active; active: " + ForegroundOwner());
             object elevated = Elevated(pid);
             if (elevated is bool && (bool)elevated) throw new HelperError("elevated", "Elevated browser");
             var root = AutomationElement.FromHandle(h);

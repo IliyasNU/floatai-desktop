@@ -57,8 +57,7 @@ namespace FloatAI
         {
             var image = FindRuntime(form, rid);
             if (image.Current.ControlType != ControlType.Image || !HasClass(image.Current.ClassName, "dropbackground")) throw new HelperError("unsupported", "No marker background");
-            object p;
-            if (image.TryGetCurrentPattern(ScrollItemPattern.Pattern, out p)) { ((ScrollItemPattern)p).ScrollIntoView(); Thread.Sleep(150); }
+            ScrollIntoViewAndSettle(image);
             var r = image.Current.BoundingRectangle;
             var document = TreeWalker.ControlViewWalker.GetParent(form);
             while (document != null && document.Current.ControlType != ControlType.Document) document = TreeWalker.ControlViewWalker.GetParent(document);

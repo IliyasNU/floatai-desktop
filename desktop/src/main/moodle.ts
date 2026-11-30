@@ -13,7 +13,7 @@ import { join } from 'node:path';
 
 export class MoodleService {
   private page: { id: string; window: WindowFacts; data: MoodleTree; questions: MoodleQuestion[]; session: number; clickSequence?: number } | null = null;
-  private prepared: { qid: string; images: Attachment[]; hashes: string[]; positions: Array<number | null> } | null = null;
+  private prepared: { qid: string; images: Attachment[]; hashes: string[] } | null = null;
   private pending: { id: string; actions: MoodleAction[]; qid: string } | null = null;
   private running = false;
   private abort: AbortController | null = null;
@@ -49,26 +49,38 @@ export class MoodleService {
     } finally { this.running = false; }
   }
 
-  private imagePositions: Array<number | null> = [];
-  private async imageAttachments(q: MoodleQuestion, positions?: Array<number | null>): Promise<Attachment[]> {
+  /**
+   * Captures every picture, formula and option area of the question. Each capture is an exact physical-pixel crop of
+   * the element's current rectangle, so the same unchanged content gives the same bytes after any scrolling.
+   */
+  private async imageAttachments(q: MoodleQuestion): Promise<Attachment[]> {
     const page = this.page;
     if (!page || page.session !== this.helper.sessionId) throw new Error('Системный помощник перезапущен. Прочитайте страницу заново');
     const images: Attachment[] = [];
-    this.imagePositions = [];
     for (const [i, im] of q.images.entries()) {
-      const args = { hwnd: page.window.hwnd, pid: page.window.pid, rid: im.rid, token: page.data.token, ...(positions?.[i] != null ? { verticalPercent: positions[i] } : {}), ...(page.clickSequence === undefined ? {} : { clickSequence: page.clickSequence }) };
-      const before = await this.imageRect(args);
-      if (!this.captureImage) throw new Error('Снимки вопроса недоступны');
-      const attachment = await this.captureImage(before.rect, q.imageLabels[i] ?? `Image I${i + 1}`);
-      const after = await this.imageRect(args);
-      this.checkSession();
-      if (JSON.stringify(before.rect) !== JSON.stringify(after.rect)) throw new Error('Изображение переместилось во время снимка');
-      images.push(attachment);
-      this.imagePositions.push(before.verticalPercent ?? null);
+      const label = q.imageLabels[i] ?? `Image I${i + 1}`;
+      const args = { hwnd: page.window.hwnd, pid: page.window.pid, rid: im.rid, token: page.data.token, kind: q.imageKinds[i] ?? 'image', ...(page.clickSequence === undefined ? {} : { clickSequence: page.clickSequence }) };
+      try {
+        if (!this.captureImage) throw new Error('Снимки вопроса недоступны');
+        // The rectangle is read before and after the picture is taken. If the page moved in between (a late layout
+        // change), take it once more; a second move is reported. Nothing taken during movement is ever sent.
+        for (let attempt = 0; ; attempt++) {
+          const before = await this.imageRect(args);
+          const attachment = await this.captureImage(before.rect, label);
+          const after = await this.imageRect(args);
+          this.checkSession();
+          if (JSON.stringify(before.rect) === JSON.stringify(after.rect)) { images.push(attachment); break; }
+          if (attempt >= 1) throw new Error(`${label.split(' · ')[1] ?? 'Изображение'}: переместилось во время снимка. Дождитесь окончания прокрутки и кликните снова`);
+        }
+      } catch (error) {
+        if (!(error instanceof HelperError)) throw error;
+        const what = label.split(' · ')[1] ?? `Image I${i + 1}`;
+        throw new Error(`${what}: ${visualError[error.code] ?? error.message} (${error.code}${error.code === 'window_changed' ? `; ${error.message}` : ''})`);
+      }
     }
     return images;
   }
-  private async imageRect(args: Record<string, unknown>): Promise<{ rect: Rect; verticalPercent?: number | null }> {
+  private async imageRect(args: Record<string, unknown>): Promise<{ rect: Rect }> {
     for (let attempt = 0; ; attempt++) {
       try { return await this.helper.request('moodleImage', args, 30000); }
       catch (error) {
@@ -88,7 +100,7 @@ export class MoodleService {
       if (page.clickSequence === undefined) await this.enterBrowser(page.window);
       const images = await this.imageAttachments(q);
       if (generation !== this.generation) throw new Error('Подготовка отменена');
-      this.prepared = { qid: q.id, images, hashes: images.map(imageHash), positions: [...this.imagePositions] };
+      this.prepared = { qid: q.id, images, hashes: images.map(imageHash) };
       return { ...previewQuestion(q), images };
     } finally { this.running = false; }
   }
@@ -108,8 +120,9 @@ export class MoodleService {
     this.abort = ctl;
     try {
       const r = await this.ask(moodleMessages(q, context, this.prepared?.qid === q.id ? this.prepared.images : []), ctl.signal);
+      if (generation !== this.generation || ctl.signal.aborted) throw new Error('Ответ отменён: новый клик, Escape или команда отмены');
       if (!r.ok) throw new Error(r.error.message);
-      if (generation !== this.generation || ctl.signal.aborted || r.refusal || r.truncated) throw new Error('Ответ отменён, отклонён или обрезан');
+      if (r.refusal || r.truncated) throw new Error('Ответ отклонён моделью или обрезан');
       this.checkSession();
       const answer = parseMoodleAnswer(r.content, q);
       const id = randomUUID();
@@ -134,7 +147,7 @@ export class MoodleService {
       const prepared = this.prepared;
       if (prepared?.qid === pending.qid) {
         const q = page.questions.find((q) => q.id === pending.qid)!;
-        const hashes = (await this.imageAttachments(q, prepared.positions)).map(imageHash);
+        const hashes = (await this.imageAttachments(q)).map(imageHash);
         if (JSON.stringify(hashes) !== JSON.stringify(prepared.hashes)) throw new Error('Изображение вопроса изменилось. Получите новый ответ');
       }
       if (generation !== this.generation) throw new Error('Применение отменено');
@@ -146,4 +159,12 @@ export class MoodleService {
   }
 }
 
+const visualError: Record<string, string> = {
+  image_not_visible: 'не помещается в окне браузера целиком. Уменьшите масштаб страницы или используйте снимок области',
+  image_occluded: 'перекрыто другим окном или элементом страницы',
+  window_changed: 'браузер перестал быть активным окном',
+  unsupported: 'элемент не является картинкой или формулой',
+  changed: 'вопрос изменился',
+  cancelled: 'действие отменено новым кликом',
+};
 function imageHash(image: Attachment): string { return createHash('sha256').update(image.data).digest('hex'); }

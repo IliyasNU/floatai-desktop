@@ -1,0 +1,6224 @@
+{
+ "source": "Moodle 4.5.16+ local stand, Chrome UIA via uia-probe, Windows 125%, 2026-11-30. Synthetic questions from tests/moodle-media.php.",
+ "pages": {
+  "cond": {
+   "type": "Group",
+   "name": "",
+   "aid": "responseform",
+   "cls": "",
+   "rid": "cond.1",
+   "rect": {
+    "x": 171,
+    "y": 548,
+    "width": 980,
+    "height": 406
+   },
+   "children": [
+    {
+     "type": "Text",
+     "name": "Question 1",
+     "aid": "",
+     "cls": "no",
+     "rid": "cond.2",
+     "rect": {
+      "x": 181,
+      "y": 559,
+      "width": 111,
+      "height": 23
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Not yet answered",
+     "aid": "",
+     "cls": "",
+     "rid": "cond.3",
+     "rect": {
+      "x": 181,
+      "y": 593,
+      "width": 64,
+      "height": 43
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Marked out of 1.00",
+     "aid": "",
+     "cls": "",
+     "rid": "cond.4",
+     "rect": {
+      "x": 181,
+      "y": 648,
+      "width": 95,
+      "height": 43
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Flagged",
+     "aid": "",
+     "cls": "aabtn",
+     "rid": "cond.5",
+     "rect": {
+      "x": 181,
+      "y": 703,
+      "width": 109,
+      "height": 22
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question text",
+     "aid": "",
+     "cls": "accesshide",
+     "rid": "cond.6",
+     "rect": {
+      "x": 345,
+      "y": 562,
+      "width": 2,
+      "height": 2
+     }
+    },
+    {
+     "type": "Text",
+     "name": "What colour is the circle in the picture?",
+     "aid": "",
+     "cls": "",
+     "rid": "cond.7",
+     "rect": {
+      "x": 346,
+      "y": 564,
+      "width": 321,
+      "height": 26
+     }
+    },
+    {
+     "type": "Image",
+     "name": "diagram",
+     "aid": "",
+     "cls": "",
+     "rid": "cond.8",
+     "rect": {
+      "x": 346,
+      "y": 601,
+      "width": 101,
+      "height": 101
+     }
+    },
+    {
+     "type": "Group",
+     "name": "Question 1 Answer",
+     "aid": "",
+     "cls": "ablock no-overflow visual-scroll-x",
+     "rid": "cond.9",
+     "rect": {
+      "x": 346,
+      "y": 729,
+      "width": 780,
+      "height": 106
+     },
+     "children": [
+      {
+       "type": "Text",
+       "name": "Question 1",
+       "aid": "",
+       "cls": "",
+       "rid": "cond.10",
+       "rect": {
+        "x": 344,
+        "y": 724,
+        "width": 90,
+        "height": 26
+       }
+      },
+      {
+       "type": "Text",
+       "name": "Answer",
+       "aid": "",
+       "cls": "",
+       "rid": "cond.11",
+       "rect": {
+        "x": 345,
+        "y": 726,
+        "width": 61,
+        "height": 26
+       }
+      },
+      {
+       "type": "RadioButton",
+       "name": "a. Red",
+       "aid": "q33:1_answer0",
+       "cls": "",
+       "rid": "cond.12",
+       "rect": {
+        "x": 356,
+        "y": 740,
+        "width": 19,
+        "height": 17
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:1_answer0_label",
+       "cls": "d-flex w-auto",
+       "rid": "cond.13",
+       "rect": {
+        "x": 384,
+        "y": 734,
+        "width": 65,
+        "height": 29
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "a.",
+         "aid": "",
+         "cls": "",
+         "rid": "cond.14",
+         "rect": {
+          "x": 384,
+          "y": 735,
+          "width": 14,
+          "height": 26
+         }
+        },
+        {
+         "type": "Text",
+         "name": "Red",
+         "aid": "",
+         "cls": "",
+         "rid": "cond.15",
+         "rect": {
+          "x": 417,
+          "y": 735,
+          "width": 32,
+          "height": 26
+         }
+        }
+       ]
+      },
+      {
+       "type": "RadioButton",
+       "name": "b. Green",
+       "aid": "q33:1_answer1",
+       "cls": "",
+       "rid": "cond.16",
+       "rect": {
+        "x": 356,
+        "y": 773,
+        "width": 19,
+        "height": 17
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:1_answer1_label",
+       "cls": "d-flex w-auto",
+       "rid": "cond.17",
+       "rect": {
+        "x": 384,
+        "y": 767,
+        "width": 83,
+        "height": 29
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "b.",
+         "aid": "",
+         "cls": "",
+         "rid": "cond.18",
+         "rect": {
+          "x": 384,
+          "y": 768,
+          "width": 16,
+          "height": 26
+         }
+        },
+        {
+         "type": "Text",
+         "name": "Green",
+         "aid": "",
+         "cls": "",
+         "rid": "cond.19",
+         "rect": {
+          "x": 417,
+          "y": 768,
+          "width": 50,
+          "height": 26
+         }
+        }
+       ]
+      },
+      {
+       "type": "RadioButton",
+       "name": "c. Blue",
+       "aid": "q33:1_answer2",
+       "cls": "",
+       "rid": "cond.20",
+       "rect": {
+        "x": 356,
+        "y": 806,
+        "width": 19,
+        "height": 18
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:1_answer2_label",
+       "cls": "d-flex w-auto",
+       "rid": "cond.21",
+       "rect": {
+        "x": 384,
+        "y": 800,
+        "width": 69,
+        "height": 29
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "c.",
+         "aid": "",
+         "cls": "",
+         "rid": "cond.22",
+         "rect": {
+          "x": 384,
+          "y": 801,
+          "width": 13,
+          "height": 26
+         }
+        },
+        {
+         "type": "Text",
+         "name": "Blue",
+         "aid": "",
+         "cls": "",
+         "rid": "cond.23",
+         "rect": {
+          "x": 417,
+          "y": 801,
+          "width": 36,
+          "height": 26
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "Button",
+     "name": "Next page",
+     "aid": "mod_quiz-next-nav",
+     "cls": "mod_quiz-next-nav btn btn-primary",
+     "rid": "cond.24",
+     "rect": {
+      "x": 1034,
+      "y": 908,
+      "width": 117,
+      "height": 46
+     }
+    }
+   ]
+  },
+  "options": {
+   "type": "Group",
+   "name": "",
+   "aid": "responseform",
+   "cls": "",
+   "rid": "options.1",
+   "rect": {
+    "x": 171,
+    "y": 548,
+    "width": 980,
+    "height": 617
+   },
+   "children": [
+    {
+     "type": "Text",
+     "name": "Question 2",
+     "aid": "",
+     "cls": "no",
+     "rid": "options.2",
+     "rect": {
+      "x": 181,
+      "y": 559,
+      "width": 111,
+      "height": 23
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Not yet answered",
+     "aid": "",
+     "cls": "",
+     "rid": "options.3",
+     "rect": {
+      "x": 181,
+      "y": 593,
+      "width": 64,
+      "height": 43
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Marked out of 1.00",
+     "aid": "",
+     "cls": "",
+     "rid": "options.4",
+     "rect": {
+      "x": 181,
+      "y": 648,
+      "width": 95,
+      "height": 43
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Flagged",
+     "aid": "",
+     "cls": "aabtn",
+     "rid": "options.5",
+     "rect": {
+      "x": 181,
+      "y": 703,
+      "width": 109,
+      "height": 22
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question text",
+     "aid": "",
+     "cls": "accesshide",
+     "rid": "options.6",
+     "rect": {
+      "x": 345,
+      "y": 562,
+      "width": 2,
+      "height": 2
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Which figure shows the green circle?",
+     "aid": "",
+     "cls": "",
+     "rid": "options.7",
+     "rect": {
+      "x": 346,
+      "y": 564,
+      "width": 302,
+      "height": 26
+     }
+    },
+    {
+     "type": "Group",
+     "name": "Question 2 Answer",
+     "aid": "",
+     "cls": "ablock no-overflow visual-scroll-x",
+     "rid": "options.8",
+     "rect": {
+      "x": 346,
+      "y": 619,
+      "width": 780,
+      "height": 426
+     },
+     "children": [
+      {
+       "type": "Text",
+       "name": "Question 2",
+       "aid": "",
+       "cls": "",
+       "rid": "options.9",
+       "rect": {
+        "x": 344,
+        "y": 615,
+        "width": 90,
+        "height": 26
+       }
+      },
+      {
+       "type": "Text",
+       "name": "Answer",
+       "aid": "",
+       "cls": "",
+       "rid": "options.10",
+       "rect": {
+        "x": 345,
+        "y": 616,
+        "width": 61,
+        "height": 26
+       }
+      },
+      {
+       "type": "RadioButton",
+       "name": "a. 2sedscee",
+       "aid": "q33:2_answer0",
+       "cls": "",
+       "rid": "options.11",
+       "rect": {
+        "x": 356,
+        "y": 630,
+        "width": 19,
+        "height": 18
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:2_answer0_label",
+       "cls": "d-flex w-auto",
+       "rid": "options.12",
+       "rect": {
+        "x": 384,
+        "y": 624,
+        "width": 134,
+        "height": 101
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "a.",
+         "aid": "",
+         "cls": "",
+         "rid": "options.13",
+         "rect": {
+          "x": 384,
+          "y": 625,
+          "width": 14,
+          "height": 26
+         }
+        },
+        {
+         "type": "Image",
+         "name": "2sedscee",
+         "aid": "",
+         "cls": "",
+         "rid": "options.14",
+         "rect": {
+          "x": 417,
+          "y": 624,
+          "width": 101,
+          "height": 101
+         }
+        }
+       ]
+      },
+      {
+       "type": "RadioButton",
+       "name": "b. 3sedscee",
+       "aid": "q33:2_answer1",
+       "cls": "",
+       "rid": "options.15",
+       "rect": {
+        "x": 356,
+        "y": 735,
+        "width": 19,
+        "height": 18
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:2_answer1_label",
+       "cls": "d-flex w-auto",
+       "rid": "options.16",
+       "rect": {
+        "x": 384,
+        "y": 729,
+        "width": 134,
+        "height": 101
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "b.",
+         "aid": "",
+         "cls": "",
+         "rid": "options.17",
+         "rect": {
+          "x": 384,
+          "y": 730,
+          "width": 16,
+          "height": 26
+         }
+        },
+        {
+         "type": "Image",
+         "name": "3sedscee",
+         "aid": "",
+         "cls": "",
+         "rid": "options.18",
+         "rect": {
+          "x": 417,
+          "y": 729,
+          "width": 101,
+          "height": 101
+         }
+        }
+       ]
+      },
+      {
+       "type": "RadioButton",
+       "name": "c. 1sedscee",
+       "aid": "q33:2_answer2",
+       "cls": "",
+       "rid": "options.19",
+       "rect": {
+        "x": 356,
+        "y": 840,
+        "width": 19,
+        "height": 18
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:2_answer2_label",
+       "cls": "d-flex w-auto",
+       "rid": "options.20",
+       "rect": {
+        "x": 384,
+        "y": 834,
+        "width": 134,
+        "height": 101
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "c.",
+         "aid": "",
+         "cls": "",
+         "rid": "options.21",
+         "rect": {
+          "x": 384,
+          "y": 835,
+          "width": 13,
+          "height": 26
+         }
+        },
+        {
+         "type": "Image",
+         "name": "1sedscee",
+         "aid": "",
+         "cls": "",
+         "rid": "options.22",
+         "rect": {
+          "x": 417,
+          "y": 834,
+          "width": 101,
+          "height": 101
+         }
+        }
+       ]
+      },
+      {
+       "type": "RadioButton",
+       "name": "d. 4sedscee",
+       "aid": "q33:2_answer3",
+       "cls": "",
+       "rid": "options.23",
+       "rect": {
+        "x": 356,
+        "y": 945,
+        "width": 19,
+        "height": 18
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:2_answer3_label",
+       "cls": "d-flex w-auto",
+       "rid": "options.24",
+       "rect": {
+        "x": 384,
+        "y": 939,
+        "width": 134,
+        "height": 101
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "d.",
+         "aid": "",
+         "cls": "",
+         "rid": "options.25",
+         "rect": {
+          "x": 384,
+          "y": 940,
+          "width": 16,
+          "height": 26
+         }
+        },
+        {
+         "type": "Image",
+         "name": "4sedscee",
+         "aid": "",
+         "cls": "",
+         "rid": "options.26",
+         "rect": {
+          "x": 417,
+          "y": 939,
+          "width": 101,
+          "height": 101
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "Button",
+     "name": "Previous page",
+     "aid": "mod_quiz-prev-nav",
+     "cls": "mod_quiz-prev-nav btn btn-secondary",
+     "rid": "options.27",
+     "rect": {
+      "x": 171,
+      "y": 1119,
+      "width": 148,
+      "height": 46
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Next page",
+     "aid": "mod_quiz-next-nav",
+     "cls": "mod_quiz-next-nav btn btn-primary",
+     "rid": "options.28",
+     "rect": {
+      "x": 1034,
+      "y": 1119,
+      "width": 117,
+      "height": 46
+     }
+    }
+   ]
+  },
+  "both": {
+   "type": "Group",
+   "name": "",
+   "aid": "responseform",
+   "cls": "",
+   "rid": "both.1",
+   "rect": {
+    "x": 171,
+    "y": 548,
+    "width": 980,
+    "height": 630
+   },
+   "children": [
+    {
+     "type": "Text",
+     "name": "Question 3",
+     "aid": "",
+     "cls": "no",
+     "rid": "both.2",
+     "rect": {
+      "x": 181,
+      "y": 559,
+      "width": 111,
+      "height": 23
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Not yet answered",
+     "aid": "",
+     "cls": "",
+     "rid": "both.3",
+     "rect": {
+      "x": 181,
+      "y": 593,
+      "width": 64,
+      "height": 43
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Marked out of 1.00",
+     "aid": "",
+     "cls": "",
+     "rid": "both.4",
+     "rect": {
+      "x": 181,
+      "y": 648,
+      "width": 95,
+      "height": 43
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Flagged",
+     "aid": "",
+     "cls": "aabtn",
+     "rid": "both.5",
+     "rect": {
+      "x": 181,
+      "y": 703,
+      "width": 109,
+      "height": 22
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question text",
+     "aid": "",
+     "cls": "accesshide",
+     "rid": "both.6",
+     "rect": {
+      "x": 345,
+      "y": 562,
+      "width": 2,
+      "height": 2
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Which option has the same colour as this square?",
+     "aid": "",
+     "cls": "",
+     "rid": "both.7",
+     "rect": {
+      "x": 346,
+      "y": 564,
+      "width": 408,
+      "height": 26
+     }
+    },
+    {
+     "type": "Image",
+     "name": "Option picture",
+     "aid": "",
+     "cls": "",
+     "rid": "both.8",
+     "rect": {
+      "x": 346,
+      "y": 601,
+      "width": 101,
+      "height": 101
+     }
+    },
+    {
+     "type": "Group",
+     "name": "Question 3 Answer",
+     "aid": "",
+     "cls": "ablock no-overflow visual-scroll-x",
+     "rid": "both.9",
+     "rect": {
+      "x": 346,
+      "y": 729,
+      "width": 780,
+      "height": 330
+     },
+     "children": [
+      {
+       "type": "Text",
+       "name": "Question 3",
+       "aid": "",
+       "cls": "",
+       "rid": "both.10",
+       "rect": {
+        "x": 344,
+        "y": 724,
+        "width": 90,
+        "height": 26
+       }
+      },
+      {
+       "type": "Text",
+       "name": "Answer",
+       "aid": "",
+       "cls": "",
+       "rid": "both.11",
+       "rect": {
+        "x": 345,
+        "y": 726,
+        "width": 61,
+        "height": 26
+       }
+      },
+      {
+       "type": "RadioButton",
+       "name": "a. Option picture",
+       "aid": "q33:3_answer0",
+       "cls": "",
+       "rid": "both.12",
+       "rect": {
+        "x": 356,
+        "y": 740,
+        "width": 19,
+        "height": 17
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:3_answer0_label",
+       "cls": "d-flex w-auto",
+       "rid": "both.13",
+       "rect": {
+        "x": 384,
+        "y": 734,
+        "width": 134,
+        "height": 101
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "a.",
+         "aid": "",
+         "cls": "",
+         "rid": "both.14",
+         "rect": {
+          "x": 384,
+          "y": 735,
+          "width": 14,
+          "height": 26
+         }
+        },
+        {
+         "type": "Image",
+         "name": "Option picture",
+         "aid": "",
+         "cls": "",
+         "rid": "both.15",
+         "rect": {
+          "x": 417,
+          "y": 734,
+          "width": 101,
+          "height": 101
+         }
+        }
+       ]
+      },
+      {
+       "type": "RadioButton",
+       "name": "b. Option picture",
+       "aid": "q33:3_answer1",
+       "cls": "",
+       "rid": "both.16",
+       "rect": {
+        "x": 356,
+        "y": 845,
+        "width": 19,
+        "height": 17
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:3_answer1_label",
+       "cls": "d-flex w-auto",
+       "rid": "both.17",
+       "rect": {
+        "x": 384,
+        "y": 839,
+        "width": 134,
+        "height": 101
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "b.",
+         "aid": "",
+         "cls": "",
+         "rid": "both.18",
+         "rect": {
+          "x": 384,
+          "y": 840,
+          "width": 16,
+          "height": 26
+         }
+        },
+        {
+         "type": "Image",
+         "name": "Option picture",
+         "aid": "",
+         "cls": "",
+         "rid": "both.19",
+         "rect": {
+          "x": 417,
+          "y": 839,
+          "width": 101,
+          "height": 101
+         }
+        }
+       ]
+      },
+      {
+       "type": "RadioButton",
+       "name": "c. Two pictures Option picture and Option picture",
+       "aid": "q33:3_answer2",
+       "cls": "",
+       "rid": "both.20",
+       "rect": {
+        "x": 356,
+        "y": 950,
+        "width": 19,
+        "height": 17
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:3_answer2_label",
+       "cls": "d-flex w-auto",
+       "rid": "both.21",
+       "rect": {
+        "x": 384,
+        "y": 944,
+        "width": 383,
+        "height": 110
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "c.",
+         "aid": "",
+         "cls": "",
+         "rid": "both.22",
+         "rect": {
+          "x": 384,
+          "y": 945,
+          "width": 13,
+          "height": 26
+         }
+        },
+        {
+         "type": "Text",
+         "name": "Two pictures ",
+         "aid": "",
+         "cls": "",
+         "rid": "both.23",
+         "rect": {
+          "x": 417,
+          "y": 978,
+          "width": 109,
+          "height": 26
+         }
+        },
+        {
+         "type": "Image",
+         "name": "Option picture",
+         "aid": "",
+         "cls": "",
+         "rid": "both.24",
+         "rect": {
+          "x": 525,
+          "y": 944,
+          "width": 101,
+          "height": 101
+         }
+        },
+        {
+         "type": "Text",
+         "name": " and ",
+         "aid": "",
+         "cls": "",
+         "rid": "both.25",
+         "rect": {
+          "x": 625,
+          "y": 978,
+          "width": 42,
+          "height": 26
+         }
+        },
+        {
+         "type": "Image",
+         "name": "Option picture",
+         "aid": "",
+         "cls": "",
+         "rid": "both.26",
+         "rect": {
+          "x": 666,
+          "y": 944,
+          "width": 101,
+          "height": 101
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "Button",
+     "name": "Previous page",
+     "aid": "mod_quiz-prev-nav",
+     "cls": "mod_quiz-prev-nav btn btn-secondary",
+     "rid": "both.27",
+     "rect": {
+      "x": 171,
+      "y": 1132,
+      "width": 148,
+      "height": 46
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Next page",
+     "aid": "mod_quiz-next-nav",
+     "cls": "mod_quiz-next-nav btn btn-primary",
+     "rid": "both.28",
+     "rect": {
+      "x": 1034,
+      "y": 1132,
+      "width": 117,
+      "height": 46
+     }
+    }
+   ]
+  },
+  "number": {
+   "type": "Group",
+   "name": "",
+   "aid": "responseform",
+   "cls": "",
+   "rid": "number.1",
+   "rect": {
+    "x": 171,
+    "y": 548,
+    "width": 980,
+    "height": 370
+   },
+   "children": [
+    {
+     "type": "Text",
+     "name": "Question 4",
+     "aid": "",
+     "cls": "no",
+     "rid": "number.2",
+     "rect": {
+      "x": 181,
+      "y": 559,
+      "width": 111,
+      "height": 23
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Not yet answered",
+     "aid": "",
+     "cls": "",
+     "rid": "number.3",
+     "rect": {
+      "x": 181,
+      "y": 593,
+      "width": 64,
+      "height": 43
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Marked out of 1.00",
+     "aid": "",
+     "cls": "",
+     "rid": "number.4",
+     "rect": {
+      "x": 181,
+      "y": 648,
+      "width": 95,
+      "height": 43
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Flagged",
+     "aid": "",
+     "cls": "aabtn",
+     "rid": "number.5",
+     "rect": {
+      "x": 181,
+      "y": 703,
+      "width": 109,
+      "height": 22
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question text",
+     "aid": "",
+     "cls": "accesshide",
+     "rid": "number.6",
+     "rect": {
+      "x": 345,
+      "y": 562,
+      "width": 2,
+      "height": 2
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Write the result shown in the picture.",
+     "aid": "",
+     "cls": "",
+     "rid": "number.7",
+     "rect": {
+      "x": 346,
+      "y": 564,
+      "width": 305,
+      "height": 26
+     }
+    },
+    {
+     "type": "Image",
+     "name": "Math picture",
+     "aid": "",
+     "cls": "",
+     "rid": "number.8",
+     "rect": {
+      "x": 346,
+      "y": 601,
+      "width": 376,
+      "height": 113
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Answer:",
+     "aid": "",
+     "cls": "",
+     "rid": "number.9",
+     "rect": {
+      "x": 346,
+      "y": 752,
+      "width": 65,
+      "height": 26
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question 4",
+     "aid": "",
+     "cls": "",
+     "rid": "number.10",
+     "rect": {
+      "x": 409,
+      "y": 750,
+      "width": 91,
+      "height": 26
+     }
+    },
+    {
+     "type": "Edit",
+     "name": "Answer: Question 4",
+     "aid": "q33:4_answer",
+     "cls": "form-control d-inline",
+     "rid": "number.11",
+     "rect": {
+      "x": 416,
+      "y": 747,
+      "width": 342,
+      "height": 46
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Previous page",
+     "aid": "mod_quiz-prev-nav",
+     "cls": "mod_quiz-prev-nav btn btn-secondary",
+     "rid": "number.12",
+     "rect": {
+      "x": 171,
+      "y": 872,
+      "width": 148,
+      "height": 46
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Next page",
+     "aid": "mod_quiz-next-nav",
+     "cls": "mod_quiz-next-nav btn btn-primary",
+     "rid": "number.13",
+     "rect": {
+      "x": 1034,
+      "y": 872,
+      "width": 117,
+      "height": 46
+     }
+    }
+   ]
+  },
+  "many": {
+   "type": "Group",
+   "name": "",
+   "aid": "responseform",
+   "cls": "",
+   "rid": "many.1",
+   "rect": {
+    "x": 171,
+    "y": 548,
+    "width": 980,
+    "height": 617
+   },
+   "children": [
+    {
+     "type": "Text",
+     "name": "Question 5",
+     "aid": "",
+     "cls": "no",
+     "rid": "many.2",
+     "rect": {
+      "x": 181,
+      "y": 559,
+      "width": 111,
+      "height": 23
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Not yet answered",
+     "aid": "",
+     "cls": "",
+     "rid": "many.3",
+     "rect": {
+      "x": 181,
+      "y": 593,
+      "width": 64,
+      "height": 43
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Marked out of 1.00",
+     "aid": "",
+     "cls": "",
+     "rid": "many.4",
+     "rect": {
+      "x": 181,
+      "y": 648,
+      "width": 95,
+      "height": 43
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Flagged",
+     "aid": "",
+     "cls": "aabtn",
+     "rid": "many.5",
+     "rect": {
+      "x": 181,
+      "y": 703,
+      "width": 109,
+      "height": 22
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question text",
+     "aid": "",
+     "cls": "accesshide",
+     "rid": "many.6",
+     "rect": {
+      "x": 345,
+      "y": 562,
+      "width": 2,
+      "height": 2
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Select every picture with a green circle.",
+     "aid": "",
+     "cls": "",
+     "rid": "many.7",
+     "rect": {
+      "x": 346,
+      "y": 564,
+      "width": 320,
+      "height": 26
+     }
+    },
+    {
+     "type": "Group",
+     "name": "Question 5 Answer",
+     "aid": "",
+     "cls": "ablock no-overflow visual-scroll-x",
+     "rid": "many.8",
+     "rect": {
+      "x": 346,
+      "y": 619,
+      "width": 780,
+      "height": 426
+     },
+     "children": [
+      {
+       "type": "Text",
+       "name": "Question 5",
+       "aid": "",
+       "cls": "",
+       "rid": "many.9",
+       "rect": {
+        "x": 344,
+        "y": 615,
+        "width": 90,
+        "height": 26
+       }
+      },
+      {
+       "type": "Text",
+       "name": "Answer",
+       "aid": "",
+       "cls": "",
+       "rid": "many.10",
+       "rect": {
+        "x": 345,
+        "y": 616,
+        "width": 61,
+        "height": 26
+       }
+      },
+      {
+       "type": "CheckBox",
+       "name": "a. image",
+       "aid": "q33:5_choice0",
+       "cls": "",
+       "rid": "many.11",
+       "rect": {
+        "x": 356,
+        "y": 630,
+        "width": 19,
+        "height": 18
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:5_choice0_label",
+       "cls": "d-flex w-auto",
+       "rid": "many.12",
+       "rect": {
+        "x": 384,
+        "y": 624,
+        "width": 134,
+        "height": 101
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "a.",
+         "aid": "",
+         "cls": "",
+         "rid": "many.13",
+         "rect": {
+          "x": 384,
+          "y": 625,
+          "width": 14,
+          "height": 26
+         }
+        },
+        {
+         "type": "Image",
+         "name": "image. Чтобы получить недостающие описания изображений, откройте контекстное меню.",
+         "aid": "",
+         "cls": "",
+         "rid": "many.14",
+         "rect": {
+          "x": 417,
+          "y": 624,
+          "width": 101,
+          "height": 101
+         }
+        }
+       ]
+      },
+      {
+       "type": "CheckBox",
+       "name": "b. image",
+       "aid": "q33:5_choice1",
+       "cls": "",
+       "rid": "many.15",
+       "rect": {
+        "x": 356,
+        "y": 735,
+        "width": 19,
+        "height": 18
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:5_choice1_label",
+       "cls": "d-flex w-auto",
+       "rid": "many.16",
+       "rect": {
+        "x": 384,
+        "y": 729,
+        "width": 134,
+        "height": 101
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "b.",
+         "aid": "",
+         "cls": "",
+         "rid": "many.17",
+         "rect": {
+          "x": 384,
+          "y": 730,
+          "width": 16,
+          "height": 26
+         }
+        },
+        {
+         "type": "Image",
+         "name": "image",
+         "aid": "",
+         "cls": "",
+         "rid": "many.18",
+         "rect": {
+          "x": 417,
+          "y": 729,
+          "width": 101,
+          "height": 101
+         }
+        }
+       ]
+      },
+      {
+       "type": "CheckBox",
+       "name": "c. image",
+       "aid": "q33:5_choice2",
+       "cls": "",
+       "rid": "many.19",
+       "rect": {
+        "x": 356,
+        "y": 840,
+        "width": 19,
+        "height": 18
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:5_choice2_label",
+       "cls": "d-flex w-auto",
+       "rid": "many.20",
+       "rect": {
+        "x": 384,
+        "y": 834,
+        "width": 134,
+        "height": 101
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "c.",
+         "aid": "",
+         "cls": "",
+         "rid": "many.21",
+         "rect": {
+          "x": 384,
+          "y": 835,
+          "width": 13,
+          "height": 26
+         }
+        },
+        {
+         "type": "Image",
+         "name": "image",
+         "aid": "",
+         "cls": "",
+         "rid": "many.22",
+         "rect": {
+          "x": 417,
+          "y": 834,
+          "width": 101,
+          "height": 101
+         }
+        }
+       ]
+      },
+      {
+       "type": "CheckBox",
+       "name": "d. image",
+       "aid": "q33:5_choice3",
+       "cls": "",
+       "rid": "many.23",
+       "rect": {
+        "x": 356,
+        "y": 945,
+        "width": 19,
+        "height": 18
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:5_choice3_label",
+       "cls": "d-flex w-auto",
+       "rid": "many.24",
+       "rect": {
+        "x": 384,
+        "y": 939,
+        "width": 134,
+        "height": 101
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "d.",
+         "aid": "",
+         "cls": "",
+         "rid": "many.25",
+         "rect": {
+          "x": 384,
+          "y": 940,
+          "width": 16,
+          "height": 26
+         }
+        },
+        {
+         "type": "Image",
+         "name": "image",
+         "aid": "",
+         "cls": "",
+         "rid": "many.26",
+         "rect": {
+          "x": 417,
+          "y": 939,
+          "width": 101,
+          "height": 101
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "Button",
+     "name": "Previous page",
+     "aid": "mod_quiz-prev-nav",
+     "cls": "mod_quiz-prev-nav btn btn-secondary",
+     "rid": "many.27",
+     "rect": {
+      "x": 171,
+      "y": 1119,
+      "width": 148,
+      "height": 46
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Next page",
+     "aid": "mod_quiz-next-nav",
+     "cls": "mod_quiz-next-nav btn btn-primary",
+     "rid": "many.28",
+     "rect": {
+      "x": 1034,
+      "y": 1119,
+      "width": 117,
+      "height": 46
+     }
+    }
+   ]
+  },
+  "long": {
+   "type": "Group",
+   "name": "",
+   "aid": "responseform",
+   "cls": "",
+   "rid": "long.1",
+   "rect": {
+    "x": 171,
+    "y": 548,
+    "width": 980,
+    "height": 2007
+   },
+   "children": [
+    {
+     "type": "Text",
+     "name": "Question 6",
+     "aid": "",
+     "cls": "no",
+     "rid": "long.2",
+     "rect": {
+      "x": 181,
+      "y": 559,
+      "width": 111,
+      "height": 23
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Not yet answered",
+     "aid": "",
+     "cls": "",
+     "rid": "long.3",
+     "rect": {
+      "x": 181,
+      "y": 593,
+      "width": 64,
+      "height": 43
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Marked out of 1.00",
+     "aid": "",
+     "cls": "",
+     "rid": "long.4",
+     "rect": {
+      "x": 181,
+      "y": 648,
+      "width": 95,
+      "height": 43
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Flagged",
+     "aid": "",
+     "cls": "aabtn",
+     "rid": "long.5",
+     "rect": {
+      "x": 181,
+      "y": 703,
+      "width": 109,
+      "height": 22
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question text",
+     "aid": "",
+     "cls": "accesshide",
+     "rid": "long.6",
+     "rect": {
+      "x": 345,
+      "y": 562,
+      "width": 2,
+      "height": 2
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Look at the first picture.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.7",
+     "rect": {
+      "x": 346,
+      "y": 564,
+      "width": 196,
+      "height": 26
+     }
+    },
+    {
+     "type": "Image",
+     "name": "start",
+     "aid": "",
+     "cls": "",
+     "rid": "long.8",
+     "rect": {
+      "x": 346,
+      "y": 601,
+      "width": 101,
+      "height": 101
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Background paragraph 1. This sentence only makes the question taller than the browser window.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.9",
+     "rect": {
+      "x": 346,
+      "y": 702,
+      "width": 722,
+      "height": 54
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Background paragraph 2. This sentence only makes the question taller than the browser window.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.10",
+     "rect": {
+      "x": 346,
+      "y": 767,
+      "width": 722,
+      "height": 54
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Background paragraph 3. This sentence only makes the question taller than the browser window.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.11",
+     "rect": {
+      "x": 346,
+      "y": 832,
+      "width": 722,
+      "height": 54
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Background paragraph 4. This sentence only makes the question taller than the browser window.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.12",
+     "rect": {
+      "x": 346,
+      "y": 898,
+      "width": 722,
+      "height": 54
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Background paragraph 5. This sentence only makes the question taller than the browser window.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.13",
+     "rect": {
+      "x": 346,
+      "y": 963,
+      "width": 722,
+      "height": 54
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Background paragraph 6. This sentence only makes the question taller than the browser window.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.14",
+     "rect": {
+      "x": 346,
+      "y": 1028,
+      "width": 722,
+      "height": 54
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Background paragraph 7. This sentence only makes the question taller than the browser window.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.15",
+     "rect": {
+      "x": 346,
+      "y": 1094,
+      "width": 722,
+      "height": 54
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Background paragraph 8. This sentence only makes the question taller than the browser window.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.16",
+     "rect": {
+      "x": 346,
+      "y": 1159,
+      "width": 722,
+      "height": 54
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Background paragraph 9. This sentence only makes the question taller than the browser window.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.17",
+     "rect": {
+      "x": 346,
+      "y": 1224,
+      "width": 722,
+      "height": 54
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Background paragraph 10. This sentence only makes the question taller than the browser window.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.18",
+     "rect": {
+      "x": 346,
+      "y": 1289,
+      "width": 732,
+      "height": 54
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Background paragraph 11. This sentence only makes the question taller than the browser window.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.19",
+     "rect": {
+      "x": 346,
+      "y": 1355,
+      "width": 732,
+      "height": 54
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Background paragraph 12. This sentence only makes the question taller than the browser window.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.20",
+     "rect": {
+      "x": 346,
+      "y": 1420,
+      "width": 732,
+      "height": 54
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Background paragraph 13. This sentence only makes the question taller than the browser window.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.21",
+     "rect": {
+      "x": 346,
+      "y": 1485,
+      "width": 732,
+      "height": 54
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Background paragraph 14. This sentence only makes the question taller than the browser window.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.22",
+     "rect": {
+      "x": 346,
+      "y": 1551,
+      "width": 732,
+      "height": 54
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Background paragraph 15. This sentence only makes the question taller than the browser window.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.23",
+     "rect": {
+      "x": 346,
+      "y": 1616,
+      "width": 732,
+      "height": 54
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Background paragraph 16. This sentence only makes the question taller than the browser window.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.24",
+     "rect": {
+      "x": 346,
+      "y": 1681,
+      "width": 732,
+      "height": 54
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Background paragraph 17. This sentence only makes the question taller than the browser window.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.25",
+     "rect": {
+      "x": 346,
+      "y": 1747,
+      "width": 732,
+      "height": 54
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Background paragraph 18. This sentence only makes the question taller than the browser window.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.26",
+     "rect": {
+      "x": 346,
+      "y": 1812,
+      "width": 732,
+      "height": 54
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Background paragraph 19. This sentence only makes the question taller than the browser window.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.27",
+     "rect": {
+      "x": 346,
+      "y": 1877,
+      "width": 732,
+      "height": 54
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Background paragraph 20. This sentence only makes the question taller than the browser window.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.28",
+     "rect": {
+      "x": 346,
+      "y": 1942,
+      "width": 732,
+      "height": 54
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Background paragraph 21. This sentence only makes the question taller than the browser window.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.29",
+     "rect": {
+      "x": 346,
+      "y": 2008,
+      "width": 732,
+      "height": 54
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Background paragraph 22. This sentence only makes the question taller than the browser window.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.30",
+     "rect": {
+      "x": 346,
+      "y": 2073,
+      "width": 732,
+      "height": 54
+     }
+    },
+    {
+     "type": "Text",
+     "name": "The second picture is at the end of the question text.",
+     "aid": "",
+     "cls": "",
+     "rid": "long.31",
+     "rect": {
+      "x": 346,
+      "y": 2138,
+      "width": 434,
+      "height": 26
+     }
+    },
+    {
+     "type": "Image",
+     "name": "end",
+     "aid": "",
+     "cls": "",
+     "rid": "long.32",
+     "rect": {
+      "x": 346,
+      "y": 2175,
+      "width": 101,
+      "height": 101
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Which colour do both pictures share?",
+     "aid": "",
+     "cls": "",
+     "rid": "long.33",
+     "rect": {
+      "x": 346,
+      "y": 2276,
+      "width": 309,
+      "height": 26
+     }
+    },
+    {
+     "type": "Group",
+     "name": "Question 6 Answer",
+     "aid": "",
+     "cls": "ablock no-overflow visual-scroll-x",
+     "rid": "long.34",
+     "rect": {
+      "x": 346,
+      "y": 2331,
+      "width": 780,
+      "height": 105
+     },
+     "children": [
+      {
+       "type": "Text",
+       "name": "Question 6",
+       "aid": "",
+       "cls": "",
+       "rid": "long.35",
+       "rect": {
+        "x": 344,
+        "y": 2326,
+        "width": 90,
+        "height": 26
+       }
+      },
+      {
+       "type": "Text",
+       "name": "Answer",
+       "aid": "",
+       "cls": "",
+       "rid": "long.36",
+       "rect": {
+        "x": 345,
+        "y": 2327,
+        "width": 61,
+        "height": 26
+       }
+      },
+      {
+       "type": "RadioButton",
+       "name": "a. Red",
+       "aid": "q33:6_answer0",
+       "cls": "",
+       "rid": "long.37",
+       "rect": {
+        "x": 356,
+        "y": 2342,
+        "width": 19,
+        "height": 17
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:6_answer0_label",
+       "cls": "d-flex w-auto",
+       "rid": "long.38",
+       "rect": {
+        "x": 384,
+        "y": 2336,
+        "width": 65,
+        "height": 29
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "a.",
+         "aid": "",
+         "cls": "",
+         "rid": "long.39",
+         "rect": {
+          "x": 384,
+          "y": 2337,
+          "width": 14,
+          "height": 26
+         }
+        },
+        {
+         "type": "Text",
+         "name": "Red",
+         "aid": "",
+         "cls": "",
+         "rid": "long.40",
+         "rect": {
+          "x": 417,
+          "y": 2337,
+          "width": 32,
+          "height": 26
+         }
+        }
+       ]
+      },
+      {
+       "type": "RadioButton",
+       "name": "b. Yellow",
+       "aid": "q33:6_answer1",
+       "cls": "",
+       "rid": "long.41",
+       "rect": {
+        "x": 356,
+        "y": 2375,
+        "width": 19,
+        "height": 17
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:6_answer1_label",
+       "cls": "d-flex w-auto",
+       "rid": "long.42",
+       "rect": {
+        "x": 384,
+        "y": 2369,
+        "width": 85,
+        "height": 29
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "b.",
+         "aid": "",
+         "cls": "",
+         "rid": "long.43",
+         "rect": {
+          "x": 384,
+          "y": 2370,
+          "width": 16,
+          "height": 26
+         }
+        },
+        {
+         "type": "Text",
+         "name": "Yellow",
+         "aid": "",
+         "cls": "",
+         "rid": "long.44",
+         "rect": {
+          "x": 417,
+          "y": 2370,
+          "width": 52,
+          "height": 26
+         }
+        }
+       ]
+      },
+      {
+       "type": "RadioButton",
+       "name": "c. Blue",
+       "aid": "q33:6_answer2",
+       "cls": "",
+       "rid": "long.45",
+       "rect": {
+        "x": 356,
+        "y": 2408,
+        "width": 19,
+        "height": 17
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:6_answer2_label",
+       "cls": "d-flex w-auto",
+       "rid": "long.46",
+       "rect": {
+        "x": 384,
+        "y": 2402,
+        "width": 69,
+        "height": 29
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "c.",
+         "aid": "",
+         "cls": "",
+         "rid": "long.47",
+         "rect": {
+          "x": 384,
+          "y": 2403,
+          "width": 13,
+          "height": 26
+         }
+        },
+        {
+         "type": "Text",
+         "name": "Blue",
+         "aid": "",
+         "cls": "",
+         "rid": "long.48",
+         "rect": {
+          "x": 417,
+          "y": 2403,
+          "width": 36,
+          "height": 26
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "Button",
+     "name": "Previous page",
+     "aid": "mod_quiz-prev-nav",
+     "cls": "mod_quiz-prev-nav btn btn-secondary",
+     "rid": "long.49",
+     "rect": {
+      "x": 171,
+      "y": 2510,
+      "width": 148,
+      "height": 45
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Next page",
+     "aid": "mod_quiz-next-nav",
+     "cls": "mod_quiz-next-nav btn btn-primary",
+     "rid": "long.50",
+     "rect": {
+      "x": 1034,
+      "y": 2510,
+      "width": 117,
+      "height": 45
+     }
+    }
+   ]
+  },
+  "noalt": {
+   "type": "Group",
+   "name": "",
+   "aid": "responseform",
+   "cls": "",
+   "rid": "noalt.1",
+   "rect": {
+    "x": 171,
+    "y": 548,
+    "width": 980,
+    "height": 407
+   },
+   "children": [
+    {
+     "type": "Text",
+     "name": "Question 7",
+     "aid": "",
+     "cls": "no",
+     "rid": "noalt.2",
+     "rect": {
+      "x": 181,
+      "y": 559,
+      "width": 111,
+      "height": 23
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Not yet answered",
+     "aid": "",
+     "cls": "",
+     "rid": "noalt.3",
+     "rect": {
+      "x": 181,
+      "y": 593,
+      "width": 64,
+      "height": 43
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Marked out of 1.00",
+     "aid": "",
+     "cls": "",
+     "rid": "noalt.4",
+     "rect": {
+      "x": 181,
+      "y": 648,
+      "width": 95,
+      "height": 43
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Flagged",
+     "aid": "",
+     "cls": "aabtn",
+     "rid": "noalt.5",
+     "rect": {
+      "x": 181,
+      "y": 703,
+      "width": 109,
+      "height": 22
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question text",
+     "aid": "",
+     "cls": "accesshide",
+     "rid": "noalt.6",
+     "rect": {
+      "x": 345,
+      "y": 562,
+      "width": 2,
+      "height": 2
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Which picture is red?",
+     "aid": "",
+     "cls": "",
+     "rid": "noalt.7",
+     "rect": {
+      "x": 346,
+      "y": 564,
+      "width": 173,
+      "height": 26
+     }
+    },
+    {
+     "type": "Group",
+     "name": "Question 7 Answer",
+     "aid": "",
+     "cls": "ablock no-overflow visual-scroll-x",
+     "rid": "noalt.8",
+     "rect": {
+      "x": 346,
+      "y": 619,
+      "width": 780,
+      "height": 216
+     },
+     "children": [
+      {
+       "type": "Text",
+       "name": "Question 7",
+       "aid": "",
+       "cls": "",
+       "rid": "noalt.9",
+       "rect": {
+        "x": 344,
+        "y": 615,
+        "width": 90,
+        "height": 26
+       }
+      },
+      {
+       "type": "Text",
+       "name": "Answer",
+       "aid": "",
+       "cls": "",
+       "rid": "noalt.10",
+       "rect": {
+        "x": 345,
+        "y": 616,
+        "width": 61,
+        "height": 26
+       }
+      },
+      {
+       "type": "RadioButton",
+       "name": "a.",
+       "aid": "q33:7_answer0",
+       "cls": "",
+       "rid": "noalt.11",
+       "rect": {
+        "x": 356,
+        "y": 630,
+        "width": 19,
+        "height": 18
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:7_answer0_label",
+       "cls": "d-flex w-auto",
+       "rid": "noalt.12",
+       "rect": {
+        "x": 384,
+        "y": 624,
+        "width": 134,
+        "height": 101
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "a.",
+         "aid": "",
+         "cls": "",
+         "rid": "noalt.13",
+         "rect": {
+          "x": 384,
+          "y": 625,
+          "width": 14,
+          "height": 26
+         }
+        }
+       ]
+      },
+      {
+       "type": "RadioButton",
+       "name": "b.",
+       "aid": "q33:7_answer1",
+       "cls": "",
+       "rid": "noalt.14",
+       "rect": {
+        "x": 356,
+        "y": 735,
+        "width": 19,
+        "height": 18
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:7_answer1_label",
+       "cls": "d-flex w-auto",
+       "rid": "noalt.15",
+       "rect": {
+        "x": 384,
+        "y": 729,
+        "width": 134,
+        "height": 101
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "b.",
+         "aid": "",
+         "cls": "",
+         "rid": "noalt.16",
+         "rect": {
+          "x": 384,
+          "y": 730,
+          "width": 16,
+          "height": 26
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "Button",
+     "name": "Previous page",
+     "aid": "mod_quiz-prev-nav",
+     "cls": "mod_quiz-prev-nav btn btn-secondary",
+     "rid": "noalt.17",
+     "rect": {
+      "x": 171,
+      "y": 909,
+      "width": 148,
+      "height": 46
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Next page",
+     "aid": "mod_quiz-next-nav",
+     "cls": "mod_quiz-next-nav btn btn-primary",
+     "rid": "noalt.18",
+     "rect": {
+      "x": 1034,
+      "y": 909,
+      "width": 117,
+      "height": 46
+     }
+    }
+   ]
+  },
+  "linear": {
+   "type": "Group",
+   "name": "",
+   "aid": "responseform",
+   "cls": "",
+   "rid": "linear.1",
+   "rect": {
+    "x": 180,
+    "y": 548,
+    "width": 981,
+    "height": 266
+   },
+   "children": [
+    {
+     "type": "Text",
+     "name": "Question 8",
+     "aid": "",
+     "cls": "no",
+     "rid": "linear.2",
+     "rect": {
+      "x": 190,
+      "y": 559,
+      "width": 111,
+      "height": 23
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Not yet answered",
+     "aid": "",
+     "cls": "",
+     "rid": "linear.3",
+     "rect": {
+      "x": 190,
+      "y": 593,
+      "width": 64,
+      "height": 43
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Marked out of 1.00",
+     "aid": "",
+     "cls": "",
+     "rid": "linear.4",
+     "rect": {
+      "x": 190,
+      "y": 648,
+      "width": 95,
+      "height": 43
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Flagged",
+     "aid": "",
+     "cls": "aabtn",
+     "rid": "linear.5",
+     "rect": {
+      "x": 190,
+      "y": 703,
+      "width": 110,
+      "height": 22
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question text",
+     "aid": "",
+     "cls": "accesshide",
+     "rid": "linear.6",
+     "rect": {
+      "x": 354,
+      "y": 562,
+      "width": 3,
+      "height": 2
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Solve 3x + 5 = 20. What is x?",
+     "aid": "",
+     "cls": "",
+     "rid": "linear.7",
+     "rect": {
+      "x": 356,
+      "y": 564,
+      "width": 237,
+      "height": 26
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Answer:",
+     "aid": "",
+     "cls": "",
+     "rid": "linear.8",
+     "rect": {
+      "x": 356,
+      "y": 630,
+      "width": 65,
+      "height": 26
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question 8",
+     "aid": "",
+     "cls": "",
+     "rid": "linear.9",
+     "rect": {
+      "x": 419,
+      "y": 629,
+      "width": 90,
+      "height": 26
+     }
+    },
+    {
+     "type": "Edit",
+     "name": "Answer: Question 8",
+     "aid": "q33:8_answer",
+     "cls": "form-control d-inline",
+     "rid": "linear.10",
+     "rect": {
+      "x": 425,
+      "y": 625,
+      "width": 342,
+      "height": 47
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Previous page",
+     "aid": "mod_quiz-prev-nav",
+     "cls": "mod_quiz-prev-nav btn btn-secondary",
+     "rid": "linear.11",
+     "rect": {
+      "x": 180,
+      "y": 768,
+      "width": 149,
+      "height": 46
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Next page",
+     "aid": "mod_quiz-next-nav",
+     "cls": "mod_quiz-next-nav btn btn-primary",
+     "rid": "linear.12",
+     "rect": {
+      "x": 1043,
+      "y": 768,
+      "width": 118,
+      "height": 46
+     }
+    }
+   ]
+  },
+  "fraction": {
+   "type": "Group",
+   "name": "",
+   "aid": "responseform",
+   "cls": "",
+   "rid": "fraction.1",
+   "rect": {
+    "x": 180,
+    "y": 548,
+    "width": 981,
+    "height": 266
+   },
+   "children": [
+    {
+     "type": "Text",
+     "name": "Question 9",
+     "aid": "",
+     "cls": "no",
+     "rid": "fraction.2",
+     "rect": {
+      "x": 190,
+      "y": 559,
+      "width": 111,
+      "height": 23
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Not yet answered",
+     "aid": "",
+     "cls": "",
+     "rid": "fraction.3",
+     "rect": {
+      "x": 190,
+      "y": 593,
+      "width": 64,
+      "height": 43
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Marked out of 1.00",
+     "aid": "",
+     "cls": "",
+     "rid": "fraction.4",
+     "rect": {
+      "x": 190,
+      "y": 648,
+      "width": 95,
+      "height": 43
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Flagged",
+     "aid": "",
+     "cls": "aabtn",
+     "rid": "fraction.5",
+     "rect": {
+      "x": 190,
+      "y": 703,
+      "width": 110,
+      "height": 22
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question text",
+     "aid": "",
+     "cls": "accesshide",
+     "rid": "fraction.6",
+     "rect": {
+      "x": 354,
+      "y": 562,
+      "width": 3,
+      "height": 2
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Evaluate ",
+     "aid": "",
+     "cls": "",
+     "rid": "fraction.7",
+     "rect": {
+      "x": 356,
+      "y": 565,
+      "width": 74,
+      "height": 26
+     }
+    },
+    {
+     "type": "Group",
+     "name": "",
+     "aid": "MathJax-Element-1-Frame",
+     "cls": "MathJax",
+     "rid": "fraction.8",
+     "rect": {
+      "x": 429,
+      "y": 563,
+      "width": 38,
+      "height": 34
+     },
+     "children": [
+      {
+       "type": "Custom",
+       "name": "",
+       "aid": "",
+       "cls": "",
+       "rid": "fraction.9",
+       "rect": {
+        "x": 429,
+        "y": 566,
+        "width": 35,
+        "height": 31
+       },
+       "lct": "math",
+       "children": [
+        {
+         "type": "Text",
+         "name": "𝑥",
+         "aid": "",
+         "cls": "",
+         "rid": "fraction.10",
+         "rect": {
+          "x": 430,
+          "y": 565,
+          "width": 8,
+          "height": 15
+         }
+        },
+        {
+         "type": "Text",
+         "name": "+",
+         "aid": "",
+         "cls": "",
+         "rid": "fraction.11",
+         "rect": {
+          "x": 441,
+          "y": 565,
+          "width": 11,
+          "height": 15
+         }
+        },
+        {
+         "type": "Text",
+         "name": "1",
+         "aid": "",
+         "cls": "",
+         "rid": "fraction.12",
+         "rect": {
+          "x": 454,
+          "y": 565,
+          "width": 9,
+          "height": 15
+         }
+        },
+        {
+         "type": "Text",
+         "name": "𝑥",
+         "aid": "",
+         "cls": "",
+         "rid": "fraction.13",
+         "rect": {
+          "x": 430,
+          "y": 585,
+          "width": 8,
+          "height": 15
+         }
+        },
+        {
+         "type": "Text",
+         "name": "−",
+         "aid": "",
+         "cls": "",
+         "rid": "fraction.14",
+         "rect": {
+          "x": 441,
+          "y": 585,
+          "width": 11,
+          "height": 15
+         }
+        },
+        {
+         "type": "Text",
+         "name": "1",
+         "aid": "",
+         "cls": "",
+         "rid": "fraction.15",
+         "rect": {
+          "x": 454,
+          "y": 585,
+          "width": 9,
+          "height": 15
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "Text",
+     "name": " at ",
+     "aid": "",
+     "cls": "",
+     "rid": "fraction.16",
+     "rect": {
+      "x": 466,
+      "y": 565,
+      "width": 27,
+      "height": 26
+     }
+    },
+    {
+     "type": "Group",
+     "name": "",
+     "aid": "MathJax-Element-2-Frame",
+     "cls": "MathJax",
+     "rid": "fraction.17",
+     "rect": {
+      "x": 492,
+      "y": 565,
+      "width": 54,
+      "height": 26
+     },
+     "children": [
+      {
+       "type": "Custom",
+       "name": "",
+       "aid": "",
+       "cls": "",
+       "rid": "fraction.18",
+       "rect": {
+        "x": 492,
+        "y": 573,
+        "width": 46,
+        "height": 14
+       },
+       "lct": "math",
+       "children": [
+        {
+         "type": "Text",
+         "name": "𝑥",
+         "aid": "",
+         "cls": "",
+         "rid": "fraction.19",
+         "rect": {
+          "x": 492,
+          "y": 571,
+          "width": 11,
+          "height": 20
+         }
+        },
+        {
+         "type": "Text",
+         "name": "=",
+         "aid": "",
+         "cls": "",
+         "rid": "fraction.20",
+         "rect": {
+          "x": 507,
+          "y": 571,
+          "width": 15,
+          "height": 20
+         }
+        },
+        {
+         "type": "Text",
+         "name": "3",
+         "aid": "",
+         "cls": "",
+         "rid": "fraction.21",
+         "rect": {
+          "x": 526,
+          "y": 571,
+          "width": 12,
+          "height": 20
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "Text",
+     "name": ".",
+     "aid": "",
+     "cls": "",
+     "rid": "fraction.22",
+     "rect": {
+      "x": 545,
+      "y": 565,
+      "width": 5,
+      "height": 26
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Answer:",
+     "aid": "",
+     "cls": "",
+     "rid": "fraction.23",
+     "rect": {
+      "x": 356,
+      "y": 634,
+      "width": 65,
+      "height": 26
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question 9",
+     "aid": "",
+     "cls": "",
+     "rid": "fraction.24",
+     "rect": {
+      "x": 419,
+      "y": 633,
+      "width": 90,
+      "height": 26
+     }
+    },
+    {
+     "type": "Edit",
+     "name": "Answer: Question 9",
+     "aid": "q33:9_answer",
+     "cls": "form-control d-inline",
+     "rid": "fraction.25",
+     "rect": {
+      "x": 425,
+      "y": 630,
+      "width": 342,
+      "height": 46
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Previous page",
+     "aid": "mod_quiz-prev-nav",
+     "cls": "mod_quiz-prev-nav btn btn-secondary",
+     "rid": "fraction.26",
+     "rect": {
+      "x": 180,
+      "y": 768,
+      "width": 149,
+      "height": 46
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Next page",
+     "aid": "mod_quiz-next-nav",
+     "cls": "mod_quiz-next-nav btn btn-primary",
+     "rid": "fraction.27",
+     "rect": {
+      "x": 1043,
+      "y": 768,
+      "width": 118,
+      "height": 46
+     }
+    }
+   ]
+  },
+  "root": {
+   "type": "Group",
+   "name": "",
+   "aid": "responseform",
+   "cls": "",
+   "rid": "root.1",
+   "rect": {
+    "x": 180,
+    "y": 548,
+    "width": 981,
+    "height": 266
+   },
+   "children": [
+    {
+     "type": "Text",
+     "name": "Question 10",
+     "aid": "",
+     "cls": "no",
+     "rid": "root.2",
+     "rect": {
+      "x": 190,
+      "y": 559,
+      "width": 111,
+      "height": 23
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Not yet answered",
+     "aid": "",
+     "cls": "",
+     "rid": "root.3",
+     "rect": {
+      "x": 190,
+      "y": 593,
+      "width": 64,
+      "height": 43
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Marked out of 1.00",
+     "aid": "",
+     "cls": "",
+     "rid": "root.4",
+     "rect": {
+      "x": 190,
+      "y": 648,
+      "width": 95,
+      "height": 43
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Flagged",
+     "aid": "",
+     "cls": "aabtn",
+     "rid": "root.5",
+     "rect": {
+      "x": 190,
+      "y": 703,
+      "width": 110,
+      "height": 22
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question text",
+     "aid": "",
+     "cls": "accesshide",
+     "rid": "root.6",
+     "rect": {
+      "x": 354,
+      "y": 562,
+      "width": 3,
+      "height": 2
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Let ",
+     "aid": "",
+     "cls": "",
+     "rid": "root.7",
+     "rect": {
+      "x": 356,
+      "y": 570,
+      "width": 31,
+      "height": 26
+     }
+    },
+    {
+     "type": "Group",
+     "name": "",
+     "aid": "MathJax-Element-1-Frame",
+     "cls": "MathJax",
+     "rid": "root.8",
+     "rect": {
+      "x": 386,
+      "y": 570,
+      "width": 62,
+      "height": 26
+     },
+     "children": [
+      {
+       "type": "Custom",
+       "name": "",
+       "aid": "",
+       "cls": "",
+       "rid": "root.9",
+       "rect": {
+        "x": 386,
+        "y": 578,
+        "width": 54,
+        "height": 18
+       },
+       "lct": "math",
+       "children": [
+        {
+         "type": "Text",
+         "name": "𝑥",
+         "aid": "",
+         "cls": "",
+         "rid": "root.10",
+         "rect": {
+          "x": 386,
+          "y": 576,
+          "width": 10,
+          "height": 20
+         }
+        },
+        {
+         "type": "Text",
+         "name": "1",
+         "aid": "",
+         "cls": "",
+         "rid": "root.11",
+         "rect": {
+          "x": 396,
+          "y": 584,
+          "width": 8,
+          "height": 15
+         }
+        },
+        {
+         "type": "Text",
+         "name": "=",
+         "aid": "",
+         "cls": "",
+         "rid": "root.12",
+         "rect": {
+          "x": 410,
+          "y": 576,
+          "width": 14,
+          "height": 20
+         }
+        },
+        {
+         "type": "Text",
+         "name": "3",
+         "aid": "",
+         "cls": "",
+         "rid": "root.13",
+         "rect": {
+          "x": 429,
+          "y": 576,
+          "width": 11,
+          "height": 20
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "Text",
+     "name": ". Compute ",
+     "aid": "",
+     "cls": "",
+     "rid": "root.14",
+     "rect": {
+      "x": 447,
+      "y": 570,
+      "width": 91,
+      "height": 26
+     }
+    },
+    {
+     "type": "Group",
+     "name": "",
+     "aid": "MathJax-Element-2-Frame",
+     "cls": "MathJax",
+     "rid": "root.15",
+     "rect": {
+      "x": 537,
+      "y": 563,
+      "width": 94,
+      "height": 43
+     },
+     "children": [
+      {
+       "type": "Custom",
+       "name": "",
+       "aid": "",
+       "cls": "",
+       "rid": "root.16",
+       "rect": {
+        "x": 537,
+        "y": 571,
+        "width": 77,
+        "height": 44
+       },
+       "lct": "math",
+       "children": [
+        {
+         "type": "Text",
+         "name": "𝑥",
+         "aid": "",
+         "cls": "",
+         "rid": "root.17",
+         "rect": {
+          "x": 551,
+          "y": 577,
+          "width": 11,
+          "height": 20
+         }
+        },
+        {
+         "type": "Text",
+         "name": "1",
+         "aid": "",
+         "cls": "",
+         "rid": "root.18",
+         "rect": {
+          "x": 561,
+          "y": 587,
+          "width": 9,
+          "height": 15
+         }
+        },
+        {
+         "type": "Text",
+         "name": "2",
+         "aid": "",
+         "cls": "",
+         "rid": "root.19",
+         "rect": {
+          "x": 561,
+          "y": 574,
+          "width": 9,
+          "height": 15
+         }
+        },
+        {
+         "type": "Text",
+         "name": "+",
+         "aid": "",
+         "cls": "",
+         "rid": "root.20",
+         "rect": {
+          "x": 574,
+          "y": 577,
+          "width": 15,
+          "height": 20
+         }
+        },
+        {
+         "type": "Text",
+         "name": "16",
+         "aid": "",
+         "cls": "",
+         "rid": "root.21",
+         "rect": {
+          "x": 592,
+          "y": 577,
+          "width": 22,
+          "height": 20
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "Text",
+     "name": ".",
+     "aid": "",
+     "cls": "",
+     "rid": "root.22",
+     "rect": {
+      "x": 630,
+      "y": 570,
+      "width": 5,
+      "height": 26
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Answer:",
+     "aid": "",
+     "cls": "",
+     "rid": "root.23",
+     "rect": {
+      "x": 356,
+      "y": 643,
+      "width": 65,
+      "height": 26
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question 10",
+     "aid": "",
+     "cls": "",
+     "rid": "root.24",
+     "rect": {
+      "x": 419,
+      "y": 642,
+      "width": 100,
+      "height": 26
+     }
+    },
+    {
+     "type": "Edit",
+     "name": "Answer: Question 10",
+     "aid": "q33:10_answer",
+     "cls": "form-control d-inline",
+     "rid": "root.25",
+     "rect": {
+      "x": 425,
+      "y": 638,
+      "width": 342,
+      "height": 47
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Previous page",
+     "aid": "mod_quiz-prev-nav",
+     "cls": "mod_quiz-prev-nav btn btn-secondary",
+     "rid": "root.26",
+     "rect": {
+      "x": 180,
+      "y": 768,
+      "width": 149,
+      "height": 46
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Next page",
+     "aid": "mod_quiz-next-nav",
+     "cls": "mod_quiz-next-nav btn btn-primary",
+     "rid": "root.27",
+     "rect": {
+      "x": 1043,
+      "y": 768,
+      "width": 118,
+      "height": 46
+     }
+    }
+   ]
+  },
+  "nested": {
+   "type": "Group",
+   "name": "",
+   "aid": "responseform",
+   "cls": "",
+   "rid": "nested.1",
+   "rect": {
+    "x": 171,
+    "y": 548,
+    "width": 980,
+    "height": 343
+   },
+   "children": [
+    {
+     "type": "Text",
+     "name": "Question 11",
+     "aid": "",
+     "cls": "no",
+     "rid": "nested.2",
+     "rect": {
+      "x": 181,
+      "y": 559,
+      "width": 111,
+      "height": 23
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Not yet answered",
+     "aid": "",
+     "cls": "",
+     "rid": "nested.3",
+     "rect": {
+      "x": 181,
+      "y": 593,
+      "width": 64,
+      "height": 43
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Marked out of 1.00",
+     "aid": "",
+     "cls": "",
+     "rid": "nested.4",
+     "rect": {
+      "x": 181,
+      "y": 648,
+      "width": 95,
+      "height": 43
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Flagged",
+     "aid": "",
+     "cls": "aabtn",
+     "rid": "nested.5",
+     "rect": {
+      "x": 181,
+      "y": 703,
+      "width": 109,
+      "height": 22
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question text",
+     "aid": "",
+     "cls": "accesshide",
+     "rid": "nested.6",
+     "rect": {
+      "x": 345,
+      "y": 562,
+      "width": 2,
+      "height": 2
+     }
+    },
+    {
+     "type": "Text",
+     "name": "What is the value of ",
+     "aid": "",
+     "cls": "",
+     "rid": "nested.7",
+     "rect": {
+      "x": 346,
+      "y": 574,
+      "width": 169,
+      "height": 26
+     }
+    },
+    {
+     "type": "Group",
+     "name": "",
+     "aid": "MathJax-Element-1-Frame",
+     "cls": "MathJax",
+     "rid": "nested.8",
+     "rect": {
+      "x": 515,
+      "y": 563,
+      "width": 64,
+      "height": 76
+     },
+     "children": [
+      {
+       "type": "Custom",
+       "name": "",
+       "aid": "",
+       "cls": "",
+       "rid": "nested.9",
+       "rect": {
+        "x": 515,
+        "y": 575,
+        "width": 49,
+        "height": 65
+       },
+       "lct": "math",
+       "children": [
+        {
+         "type": "Text",
+         "name": "1",
+         "aid": "",
+         "cls": "",
+         "rid": "nested.10",
+         "rect": {
+          "x": 533,
+          "y": 573,
+          "width": 12,
+          "height": 20
+         }
+        },
+        {
+         "type": "Text",
+         "name": "1",
+         "aid": "",
+         "cls": "",
+         "rid": "nested.11",
+         "rect": {
+          "x": 516,
+          "y": 612,
+          "width": 11,
+          "height": 20
+         }
+        },
+        {
+         "type": "Text",
+         "name": "+",
+         "aid": "",
+         "cls": "",
+         "rid": "nested.12",
+         "rect": {
+          "x": 530,
+          "y": 612,
+          "width": 15,
+          "height": 20
+         }
+        },
+        {
+         "type": "Text",
+         "name": "1",
+         "aid": "",
+         "cls": "",
+         "rid": "nested.13",
+         "rect": {
+          "x": 550,
+          "y": 598,
+          "width": 11,
+          "height": 20
+         }
+        },
+        {
+         "type": "Text",
+         "name": "2",
+         "aid": "",
+         "cls": "",
+         "rid": "nested.14",
+         "rect": {
+          "x": 550,
+          "y": 624,
+          "width": 11,
+          "height": 20
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "Text",
+     "name": "?",
+     "aid": "",
+     "cls": "",
+     "rid": "nested.15",
+     "rect": {
+      "x": 578,
+      "y": 574,
+      "width": 9,
+      "height": 26
+     }
+    },
+    {
+     "type": "Group",
+     "name": "Question 11 Answer",
+     "aid": "",
+     "cls": "ablock no-overflow visual-scroll-x",
+     "rid": "nested.16",
+     "rect": {
+      "x": 346,
+      "y": 666,
+      "width": 780,
+      "height": 106
+     },
+     "children": [
+      {
+       "type": "Text",
+       "name": "Question 11",
+       "aid": "",
+       "cls": "",
+       "rid": "nested.17",
+       "rect": {
+        "x": 344,
+        "y": 662,
+        "width": 100,
+        "height": 26
+       }
+      },
+      {
+       "type": "Text",
+       "name": "Answer",
+       "aid": "",
+       "cls": "",
+       "rid": "nested.18",
+       "rect": {
+        "x": 345,
+        "y": 663,
+        "width": 61,
+        "height": 26
+       }
+      },
+      {
+       "type": "RadioButton",
+       "name": "a. 2/3",
+       "aid": "q33:11_answer0",
+       "cls": "",
+       "rid": "nested.19",
+       "rect": {
+        "x": 356,
+        "y": 677,
+        "width": 19,
+        "height": 18
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:11_answer0_label",
+       "cls": "d-flex w-auto",
+       "rid": "nested.20",
+       "rect": {
+        "x": 384,
+        "y": 671,
+        "width": 61,
+        "height": 29
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "a.",
+         "aid": "",
+         "cls": "",
+         "rid": "nested.21",
+         "rect": {
+          "x": 384,
+          "y": 672,
+          "width": 14,
+          "height": 26
+         }
+        },
+        {
+         "type": "Text",
+         "name": "2/3",
+         "aid": "",
+         "cls": "",
+         "rid": "nested.22",
+         "rect": {
+          "x": 417,
+          "y": 672,
+          "width": 28,
+          "height": 26
+         }
+        }
+       ]
+      },
+      {
+       "type": "RadioButton",
+       "name": "b. 3/2",
+       "aid": "q33:11_answer1",
+       "cls": "",
+       "rid": "nested.23",
+       "rect": {
+        "x": 356,
+        "y": 711,
+        "width": 19,
+        "height": 17
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:11_answer1_label",
+       "cls": "d-flex w-auto",
+       "rid": "nested.24",
+       "rect": {
+        "x": 384,
+        "y": 705,
+        "width": 61,
+        "height": 29
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "b.",
+         "aid": "",
+         "cls": "",
+         "rid": "nested.25",
+         "rect": {
+          "x": 384,
+          "y": 706,
+          "width": 16,
+          "height": 26
+         }
+        },
+        {
+         "type": "Text",
+         "name": "3/2",
+         "aid": "",
+         "cls": "",
+         "rid": "nested.26",
+         "rect": {
+          "x": 417,
+          "y": 706,
+          "width": 28,
+          "height": 26
+         }
+        }
+       ]
+      },
+      {
+       "type": "RadioButton",
+       "name": "c. 1/3",
+       "aid": "q33:11_answer2",
+       "cls": "",
+       "rid": "nested.27",
+       "rect": {
+        "x": 356,
+        "y": 744,
+        "width": 19,
+        "height": 17
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:11_answer2_label",
+       "cls": "d-flex w-auto",
+       "rid": "nested.28",
+       "rect": {
+        "x": 384,
+        "y": 738,
+        "width": 61,
+        "height": 29
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "c.",
+         "aid": "",
+         "cls": "",
+         "rid": "nested.29",
+         "rect": {
+          "x": 384,
+          "y": 739,
+          "width": 13,
+          "height": 26
+         }
+        },
+        {
+         "type": "Text",
+         "name": "1/3",
+         "aid": "",
+         "cls": "",
+         "rid": "nested.30",
+         "rect": {
+          "x": 417,
+          "y": 739,
+          "width": 28,
+          "height": 26
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "Button",
+     "name": "Previous page",
+     "aid": "mod_quiz-prev-nav",
+     "cls": "mod_quiz-prev-nav btn btn-secondary",
+     "rid": "nested.31",
+     "rect": {
+      "x": 171,
+      "y": 845,
+      "width": 148,
+      "height": 46
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Next page",
+     "aid": "mod_quiz-next-nav",
+     "cls": "mod_quiz-next-nav btn btn-primary",
+     "rid": "nested.32",
+     "rect": {
+      "x": 1034,
+      "y": 845,
+      "width": 117,
+      "height": 46
+     }
+    }
+   ]
+  },
+  "matrix": {
+   "type": "Group",
+   "name": "",
+   "aid": "responseform",
+   "cls": "",
+   "rid": "matrix.1",
+   "rect": {
+    "x": 180,
+    "y": 548,
+    "width": 981,
+    "height": 266
+   },
+   "children": [
+    {
+     "type": "Text",
+     "name": "Question 12",
+     "aid": "",
+     "cls": "no",
+     "rid": "matrix.2",
+     "rect": {
+      "x": 190,
+      "y": 559,
+      "width": 111,
+      "height": 23
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Not yet answered",
+     "aid": "",
+     "cls": "",
+     "rid": "matrix.3",
+     "rect": {
+      "x": 190,
+      "y": 593,
+      "width": 64,
+      "height": 43
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Marked out of 1.00",
+     "aid": "",
+     "cls": "",
+     "rid": "matrix.4",
+     "rect": {
+      "x": 190,
+      "y": 648,
+      "width": 95,
+      "height": 43
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Flagged",
+     "aid": "",
+     "cls": "aabtn",
+     "rid": "matrix.5",
+     "rect": {
+      "x": 190,
+      "y": 703,
+      "width": 110,
+      "height": 22
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question text",
+     "aid": "",
+     "cls": "accesshide",
+     "rid": "matrix.6",
+     "rect": {
+      "x": 354,
+      "y": 562,
+      "width": 3,
+      "height": 2
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Compute the determinant of ",
+     "aid": "",
+     "cls": "",
+     "rid": "matrix.7",
+     "rect": {
+      "x": 356,
+      "y": 564,
+      "width": 241,
+      "height": 26
+     }
+    },
+    {
+     "type": "Group",
+     "name": "",
+     "aid": "MathJax-Element-1-Frame",
+     "cls": "MathJax",
+     "rid": "matrix.8",
+     "rect": {
+      "x": 596,
+      "y": 564,
+      "width": 119,
+      "height": 28
+     },
+     "children": [
+      {
+       "type": "Custom",
+       "name": "",
+       "aid": "",
+       "cls": "",
+       "rid": "matrix.9",
+       "rect": {
+        "x": 596,
+        "y": 569,
+        "width": 120,
+        "height": 24
+       },
+       "lct": "math",
+       "children": [
+        {
+         "type": "Text",
+         "name": "(",
+         "aid": "",
+         "cls": "",
+         "rid": "matrix.10",
+         "rect": {
+          "x": 596,
+          "y": 570,
+          "width": 9,
+          "height": 20
+         }
+        },
+        {
+         "type": "Text",
+         "name": ")",
+         "aid": "",
+         "cls": "",
+         "rid": "matrix.11",
+         "rect": {
+          "x": 701,
+          "y": 570,
+          "width": 8,
+          "height": 20
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "Text",
+     "name": ".",
+     "aid": "",
+     "cls": "",
+     "rid": "matrix.12",
+     "rect": {
+      "x": 714,
+      "y": 564,
+      "width": 5,
+      "height": 26
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Answer:",
+     "aid": "",
+     "cls": "",
+     "rid": "matrix.13",
+     "rect": {
+      "x": 356,
+      "y": 630,
+      "width": 65,
+      "height": 26
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question 12",
+     "aid": "",
+     "cls": "",
+     "rid": "matrix.14",
+     "rect": {
+      "x": 419,
+      "y": 629,
+      "width": 100,
+      "height": 26
+     }
+    },
+    {
+     "type": "Edit",
+     "name": "Answer: Question 12",
+     "aid": "q33:12_answer",
+     "cls": "form-control d-inline",
+     "rid": "matrix.15",
+     "rect": {
+      "x": 425,
+      "y": 625,
+      "width": 342,
+      "height": 47
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Previous page",
+     "aid": "mod_quiz-prev-nav",
+     "cls": "mod_quiz-prev-nav btn btn-secondary",
+     "rid": "matrix.16",
+     "rect": {
+      "x": 180,
+      "y": 768,
+      "width": 149,
+      "height": 46
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Next page",
+     "aid": "mod_quiz-next-nav",
+     "cls": "mod_quiz-next-nav btn btn-primary",
+     "rid": "matrix.17",
+     "rect": {
+      "x": 1043,
+      "y": 768,
+      "width": 118,
+      "height": 46
+     }
+    }
+   ]
+  },
+  "sum": {
+   "type": "Group",
+   "name": "",
+   "aid": "responseform",
+   "cls": "",
+   "rid": "sum.1",
+   "rect": {
+    "x": 180,
+    "y": 548,
+    "width": 981,
+    "height": 287
+   },
+   "children": [
+    {
+     "type": "Text",
+     "name": "Question 13",
+     "aid": "",
+     "cls": "no",
+     "rid": "sum.2",
+     "rect": {
+      "x": 190,
+      "y": 559,
+      "width": 111,
+      "height": 23
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Not yet answered",
+     "aid": "",
+     "cls": "",
+     "rid": "sum.3",
+     "rect": {
+      "x": 190,
+      "y": 593,
+      "width": 64,
+      "height": 43
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Marked out of 1.00",
+     "aid": "",
+     "cls": "",
+     "rid": "sum.4",
+     "rect": {
+      "x": 190,
+      "y": 648,
+      "width": 95,
+      "height": 43
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Flagged",
+     "aid": "",
+     "cls": "aabtn",
+     "rid": "sum.5",
+     "rect": {
+      "x": 190,
+      "y": 703,
+      "width": 110,
+      "height": 22
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question text",
+     "aid": "",
+     "cls": "accesshide",
+     "rid": "sum.6",
+     "rect": {
+      "x": 354,
+      "y": 562,
+      "width": 3,
+      "height": 2
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Compute ",
+     "aid": "",
+     "cls": "",
+     "rid": "sum.7",
+     "rect": {
+      "x": 356,
+      "y": 582,
+      "width": 82,
+      "height": 26
+     }
+    },
+    {
+     "type": "Group",
+     "name": "",
+     "aid": "MathJax-Element-1-Frame",
+     "cls": "MathJax",
+     "rid": "sum.8",
+     "rect": {
+      "x": 437,
+      "y": 563,
+      "width": 153,
+      "height": 68
+     },
+     "children": [
+      {
+       "type": "Custom",
+       "name": "",
+       "aid": "",
+       "cls": "",
+       "rid": "sum.9",
+       "rect": {
+        "x": 437,
+        "y": 584,
+        "width": 134,
+        "height": 63
+       },
+       "lct": "math",
+       "children": [
+        {
+         "type": "Text",
+         "name": "∑",
+         "aid": "",
+         "cls": "",
+         "rid": "sum.10",
+         "rect": {
+          "x": 445,
+          "y": 599,
+          "width": 14,
+          "height": 20
+         }
+        },
+        {
+         "type": "Text",
+         "name": "𝑘",
+         "aid": "",
+         "cls": "",
+         "rid": "sum.11",
+         "rect": {
+          "x": 440,
+          "y": 635,
+          "width": 9,
+          "height": 15
+         }
+        },
+        {
+         "type": "Text",
+         "name": "=",
+         "aid": "",
+         "cls": "",
+         "rid": "sum.12",
+         "rect": {
+          "x": 452,
+          "y": 635,
+          "width": 11,
+          "height": 15
+         }
+        },
+        {
+         "type": "Text",
+         "name": "1",
+         "aid": "",
+         "cls": "",
+         "rid": "sum.13",
+         "rect": {
+          "x": 466,
+          "y": 635,
+          "width": 9,
+          "height": 15
+         }
+        },
+        {
+         "type": "Text",
+         "name": "4",
+         "aid": "",
+         "cls": "",
+         "rid": "sum.14",
+         "rect": {
+          "x": 453,
+          "y": 583,
+          "width": 9,
+          "height": 15
+         }
+        },
+        {
+         "type": "Text",
+         "name": "𝑘",
+         "aid": "",
+         "cls": "",
+         "rid": "sum.15",
+         "rect": {
+          "x": 477,
+          "y": 607,
+          "width": 11,
+          "height": 20
+         }
+        },
+        {
+         "type": "Text",
+         "name": "+",
+         "aid": "",
+         "cls": "",
+         "rid": "sum.16",
+         "rect": {
+          "x": 491,
+          "y": 607,
+          "width": 15,
+          "height": 20
+         }
+        },
+        {
+         "type": "Text",
+         "name": "∫",
+         "aid": "",
+         "cls": "",
+         "rid": "sum.17",
+         "rect": {
+          "x": 513,
+          "y": 597,
+          "width": 12,
+          "height": 20
+         }
+        },
+        {
+         "type": "Text",
+         "name": "0",
+         "aid": "",
+         "cls": "",
+         "rid": "sum.18",
+         "rect": {
+          "x": 521,
+          "y": 629,
+          "width": 9,
+          "height": 15
+         }
+        },
+        {
+         "type": "Text",
+         "name": "2",
+         "aid": "",
+         "cls": "",
+         "rid": "sum.19",
+         "rect": {
+          "x": 528,
+          "y": 589,
+          "width": 9,
+          "height": 15
+         }
+        },
+        {
+         "type": "Text",
+         "name": "𝑥",
+         "aid": "",
+         "cls": "",
+         "rid": "sum.20",
+         "rect": {
+          "x": 540,
+          "y": 607,
+          "width": 11,
+          "height": 20
+         }
+        },
+        {
+         "type": "Text",
+         "name": "𝑑",
+         "aid": "",
+         "cls": "",
+         "rid": "sum.21",
+         "rect": {
+          "x": 550,
+          "y": 607,
+          "width": 11,
+          "height": 20
+         }
+        },
+        {
+         "type": "Text",
+         "name": "𝑥",
+         "aid": "",
+         "cls": "",
+         "rid": "sum.22",
+         "rect": {
+          "x": 560,
+          "y": 607,
+          "width": 11,
+          "height": 20
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "Text",
+     "name": ".",
+     "aid": "",
+     "cls": "",
+     "rid": "sum.23",
+     "rect": {
+      "x": 589,
+      "y": 582,
+      "width": 5,
+      "height": 26
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Answer:",
+     "aid": "",
+     "cls": "",
+     "rid": "sum.24",
+     "rect": {
+      "x": 356,
+      "y": 668,
+      "width": 65,
+      "height": 26
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question 13",
+     "aid": "",
+     "cls": "",
+     "rid": "sum.25",
+     "rect": {
+      "x": 419,
+      "y": 667,
+      "width": 100,
+      "height": 26
+     }
+    },
+    {
+     "type": "Edit",
+     "name": "Answer: Question 13",
+     "aid": "q33:13_answer",
+     "cls": "form-control d-inline",
+     "rid": "sum.26",
+     "rect": {
+      "x": 425,
+      "y": 663,
+      "width": 342,
+      "height": 47
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Previous page",
+     "aid": "mod_quiz-prev-nav",
+     "cls": "mod_quiz-prev-nav btn btn-secondary",
+     "rid": "sum.27",
+     "rect": {
+      "x": 180,
+      "y": 789,
+      "width": 149,
+      "height": 46
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Next page",
+     "aid": "mod_quiz-next-nav",
+     "cls": "mod_quiz-next-nav btn btn-primary",
+     "rid": "sum.28",
+     "rect": {
+      "x": 1043,
+      "y": 789,
+      "width": 118,
+      "height": 46
+     }
+    }
+   ]
+  },
+  "formulaimage": {
+   "type": "Group",
+   "name": "",
+   "aid": "responseform",
+   "cls": "",
+   "rid": "formulaimage.1",
+   "rect": {
+    "x": 180,
+    "y": 548,
+    "width": 981,
+    "height": 333
+   },
+   "children": [
+    {
+     "type": "Text",
+     "name": "Question 14",
+     "aid": "",
+     "cls": "no",
+     "rid": "formulaimage.2",
+     "rect": {
+      "x": 190,
+      "y": 559,
+      "width": 111,
+      "height": 23
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Not yet answered",
+     "aid": "",
+     "cls": "",
+     "rid": "formulaimage.3",
+     "rect": {
+      "x": 190,
+      "y": 593,
+      "width": 64,
+      "height": 43
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Marked out of 1.00",
+     "aid": "",
+     "cls": "",
+     "rid": "formulaimage.4",
+     "rect": {
+      "x": 190,
+      "y": 648,
+      "width": 95,
+      "height": 43
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Flagged",
+     "aid": "",
+     "cls": "aabtn",
+     "rid": "formulaimage.5",
+     "rect": {
+      "x": 190,
+      "y": 703,
+      "width": 110,
+      "height": 22
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question text",
+     "aid": "",
+     "cls": "accesshide",
+     "rid": "formulaimage.6",
+     "rect": {
+      "x": 354,
+      "y": 562,
+      "width": 3,
+      "height": 2
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Solve the equation in the picture.",
+     "aid": "",
+     "cls": "",
+     "rid": "formulaimage.7",
+     "rect": {
+      "x": 356,
+      "y": 564,
+      "width": 273,
+      "height": 26
+     }
+    },
+    {
+     "type": "Image",
+     "name": "equation",
+     "aid": "",
+     "cls": "",
+     "rid": "formulaimage.8",
+     "rect": {
+      "x": 356,
+      "y": 601,
+      "width": 326,
+      "height": 76
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Answer:",
+     "aid": "",
+     "cls": "",
+     "rid": "formulaimage.9",
+     "rect": {
+      "x": 356,
+      "y": 714,
+      "width": 65,
+      "height": 26
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question 14",
+     "aid": "",
+     "cls": "",
+     "rid": "formulaimage.10",
+     "rect": {
+      "x": 419,
+      "y": 713,
+      "width": 100,
+      "height": 26
+     }
+    },
+    {
+     "type": "Edit",
+     "name": "Answer: Question 14",
+     "aid": "q33:14_answer",
+     "cls": "form-control d-inline",
+     "rid": "formulaimage.11",
+     "rect": {
+      "x": 425,
+      "y": 709,
+      "width": 342,
+      "height": 47
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Previous page",
+     "aid": "mod_quiz-prev-nav",
+     "cls": "mod_quiz-prev-nav btn btn-secondary",
+     "rid": "formulaimage.12",
+     "rect": {
+      "x": 180,
+      "y": 835,
+      "width": 149,
+      "height": 46
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Next page",
+     "aid": "mod_quiz-next-nav",
+     "cls": "mod_quiz-next-nav btn btn-primary",
+     "rid": "formulaimage.13",
+     "rect": {
+      "x": 1043,
+      "y": 835,
+      "width": 118,
+      "height": 46
+     }
+    }
+   ]
+  },
+  "similar": {
+   "type": "Group",
+   "name": "",
+   "aid": "responseform",
+   "cls": "",
+   "rid": "similar.1",
+   "rect": {
+    "x": 180,
+    "y": 548,
+    "width": 981,
+    "height": 339
+   },
+   "children": [
+    {
+     "type": "Text",
+     "name": "Question 15",
+     "aid": "",
+     "cls": "no",
+     "rid": "similar.2",
+     "rect": {
+      "x": 190,
+      "y": 559,
+      "width": 111,
+      "height": 23
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Not yet answered",
+     "aid": "",
+     "cls": "",
+     "rid": "similar.3",
+     "rect": {
+      "x": 190,
+      "y": 593,
+      "width": 64,
+      "height": 43
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Marked out of 1.00",
+     "aid": "",
+     "cls": "",
+     "rid": "similar.4",
+     "rect": {
+      "x": 190,
+      "y": 648,
+      "width": 95,
+      "height": 43
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Flagged",
+     "aid": "",
+     "cls": "aabtn",
+     "rid": "similar.5",
+     "rect": {
+      "x": 190,
+      "y": 703,
+      "width": 110,
+      "height": 22
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question text",
+     "aid": "",
+     "cls": "accesshide",
+     "rid": "similar.6",
+     "rect": {
+      "x": 354,
+      "y": 562,
+      "width": 3,
+      "height": 2
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Which expression equals 2 when x = 3?",
+     "aid": "",
+     "cls": "",
+     "rid": "similar.7",
+     "rect": {
+      "x": 356,
+      "y": 564,
+      "width": 323,
+      "height": 26
+     }
+    },
+    {
+     "type": "Group",
+     "name": "Question 15 Answer",
+     "aid": "",
+     "cls": "ablock no-overflow visual-scroll-x",
+     "rid": "similar.8",
+     "rect": {
+      "x": 356,
+      "y": 619,
+      "width": 780,
+      "height": 149
+     },
+     "children": [
+      {
+       "type": "Text",
+       "name": "Question 15",
+       "aid": "",
+       "cls": "",
+       "rid": "similar.9",
+       "rect": {
+        "x": 353,
+        "y": 615,
+        "width": 101,
+        "height": 26
+       }
+      },
+      {
+       "type": "Text",
+       "name": "Answer",
+       "aid": "",
+       "cls": "",
+       "rid": "similar.10",
+       "rect": {
+        "x": 354,
+        "y": 616,
+        "width": 62,
+        "height": 26
+       }
+      },
+      {
+       "type": "RadioButton",
+       "name": "a. 𝑥 + 1 𝑥 − 1",
+       "aid": "q33:15_answer0",
+       "cls": "",
+       "rid": "similar.11",
+       "rect": {
+        "x": 366,
+        "y": 630,
+        "width": 18,
+        "height": 18
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:15_answer0_label",
+       "cls": "d-flex w-auto",
+       "rid": "similar.12",
+       "rect": {
+        "x": 393,
+        "y": 624,
+        "width": 71,
+        "height": 34
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "a.",
+         "aid": "",
+         "cls": "",
+         "rid": "similar.13",
+         "rect": {
+          "x": 393,
+          "y": 625,
+          "width": 15,
+          "height": 26
+         }
+        },
+        {
+         "type": "Group",
+         "name": "",
+         "aid": "MathJax-Element-1-Frame",
+         "cls": "MathJax",
+         "rid": "similar.14",
+         "rect": {
+          "x": 426,
+          "y": 624,
+          "width": 38,
+          "height": 34
+         },
+         "children": [
+          {
+           "type": "Custom",
+           "name": "",
+           "aid": "",
+           "cls": "",
+           "rid": "similar.15",
+           "rect": {
+            "x": 426,
+            "y": 627,
+            "width": 35,
+            "height": 31
+           },
+           "lct": "math",
+           "children": [
+            {
+             "type": "Text",
+             "name": "𝑥",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.16",
+             "rect": {
+              "x": 427,
+              "y": 626,
+              "width": 8,
+              "height": 15
+             }
+            },
+            {
+             "type": "Text",
+             "name": "+",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.17",
+             "rect": {
+              "x": 437,
+              "y": 626,
+              "width": 11,
+              "height": 15
+             }
+            },
+            {
+             "type": "Text",
+             "name": "1",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.18",
+             "rect": {
+              "x": 451,
+              "y": 626,
+              "width": 9,
+              "height": 15
+             }
+            },
+            {
+             "type": "Text",
+             "name": "𝑥",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.19",
+             "rect": {
+              "x": 427,
+              "y": 646,
+              "width": 8,
+              "height": 15
+             }
+            },
+            {
+             "type": "Text",
+             "name": "−",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.20",
+             "rect": {
+              "x": 437,
+              "y": 646,
+              "width": 11,
+              "height": 15
+             }
+            },
+            {
+             "type": "Text",
+             "name": "1",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.21",
+             "rect": {
+              "x": 451,
+              "y": 646,
+              "width": 9,
+              "height": 15
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "RadioButton",
+       "name": "b. 𝑥 + 1 𝑥 − 1",
+       "aid": "q33:15_answer1",
+       "cls": "",
+       "rid": "similar.22",
+       "rect": {
+        "x": 366,
+        "y": 668,
+        "width": 18,
+        "height": 17
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:15_answer1_label",
+       "cls": "d-flex w-auto",
+       "rid": "similar.23",
+       "rect": {
+        "x": 393,
+        "y": 662,
+        "width": 128,
+        "height": 31
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "b.",
+         "aid": "",
+         "cls": "",
+         "rid": "similar.24",
+         "rect": {
+          "x": 393,
+          "y": 663,
+          "width": 16,
+          "height": 26
+         }
+        },
+        {
+         "type": "Group",
+         "name": "",
+         "aid": "MathJax-Element-2-Frame",
+         "cls": "MathJax",
+         "rid": "similar.25",
+         "rect": {
+          "x": 426,
+          "y": 662,
+          "width": 95,
+          "height": 31
+         },
+         "children": [
+          {
+           "type": "Custom",
+           "name": "",
+           "aid": "",
+           "cls": "",
+           "rid": "similar.26",
+           "rect": {
+            "x": 426,
+            "y": 665,
+            "width": 77,
+            "height": 31
+           },
+           "lct": "math",
+           "children": [
+            {
+             "type": "Text",
+             "name": "𝑥",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.27",
+             "rect": {
+              "x": 426,
+              "y": 671,
+              "width": 11,
+              "height": 19
+             }
+            },
+            {
+             "type": "Text",
+             "name": "+",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.28",
+             "rect": {
+              "x": 440,
+              "y": 671,
+              "width": 15,
+              "height": 19
+             }
+            },
+            {
+             "type": "Text",
+             "name": "1",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.29",
+             "rect": {
+              "x": 460,
+              "y": 664,
+              "width": 9,
+              "height": 15
+             }
+            },
+            {
+             "type": "Text",
+             "name": "𝑥",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.30",
+             "rect": {
+              "x": 460,
+              "y": 684,
+              "width": 8,
+              "height": 15
+             }
+            },
+            {
+             "type": "Text",
+             "name": "−",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.31",
+             "rect": {
+              "x": 473,
+              "y": 671,
+              "width": 15,
+              "height": 19
+             }
+            },
+            {
+             "type": "Text",
+             "name": "1",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.32",
+             "rect": {
+              "x": 491,
+              "y": 671,
+              "width": 12,
+              "height": 19
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "RadioButton",
+       "name": "c. 𝑥 + 1 𝑥 − 1",
+       "aid": "q33:15_answer2",
+       "cls": "",
+       "rid": "similar.33",
+       "rect": {
+        "x": 366,
+        "y": 703,
+        "width": 18,
+        "height": 17
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:15_answer2_label",
+       "cls": "d-flex w-auto",
+       "rid": "similar.34",
+       "rect": {
+        "x": 393,
+        "y": 697,
+        "width": 108,
+        "height": 32
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "c.",
+         "aid": "",
+         "cls": "",
+         "rid": "similar.35",
+         "rect": {
+          "x": 393,
+          "y": 698,
+          "width": 14,
+          "height": 26
+         }
+        },
+        {
+         "type": "Group",
+         "name": "",
+         "aid": "MathJax-Element-3-Frame",
+         "cls": "MathJax",
+         "rid": "similar.36",
+         "rect": {
+          "x": 426,
+          "y": 697,
+          "width": 75,
+          "height": 32
+         },
+         "children": [
+          {
+           "type": "Custom",
+           "name": "",
+           "aid": "",
+           "cls": "",
+           "rid": "similar.37",
+           "rect": {
+            "x": 426,
+            "y": 701,
+            "width": 67,
+            "height": 31
+           },
+           "lct": "math",
+           "children": [
+            {
+             "type": "Text",
+             "name": "𝑥",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.38",
+             "rect": {
+              "x": 427,
+              "y": 700,
+              "width": 8,
+              "height": 15
+             }
+            },
+            {
+             "type": "Text",
+             "name": "+",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.39",
+             "rect": {
+              "x": 437,
+              "y": 700,
+              "width": 11,
+              "height": 15
+             }
+            },
+            {
+             "type": "Text",
+             "name": "1",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.40",
+             "rect": {
+              "x": 451,
+              "y": 700,
+              "width": 9,
+              "height": 15
+             }
+            },
+            {
+             "type": "Text",
+             "name": "𝑥",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.41",
+             "rect": {
+              "x": 439,
+              "y": 720,
+              "width": 8,
+              "height": 15
+             }
+            },
+            {
+             "type": "Text",
+             "name": "−",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.42",
+             "rect": {
+              "x": 464,
+              "y": 707,
+              "width": 15,
+              "height": 20
+             }
+            },
+            {
+             "type": "Text",
+             "name": "1",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.43",
+             "rect": {
+              "x": 482,
+              "y": 707,
+              "width": 11,
+              "height": 20
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "RadioButton",
+       "name": "d. ( 𝑥 + 1 ) 2",
+       "aid": "q33:15_answer3",
+       "cls": "",
+       "rid": "similar.44",
+       "rect": {
+        "x": 366,
+        "y": 739,
+        "width": 18,
+        "height": 18
+       }
+      },
+      {
+       "type": "Group",
+       "name": "",
+       "aid": "q33:15_answer3_label",
+       "cls": "d-flex w-auto",
+       "rid": "similar.45",
+       "rect": {
+        "x": 393,
+        "y": 733,
+        "width": 111,
+        "height": 29
+       },
+       "children": [
+        {
+         "type": "Text",
+         "name": "d.",
+         "aid": "",
+         "cls": "",
+         "rid": "similar.46",
+         "rect": {
+          "x": 393,
+          "y": 734,
+          "width": 16,
+          "height": 26
+         }
+        },
+        {
+         "type": "Group",
+         "name": "",
+         "aid": "MathJax-Element-4-Frame",
+         "cls": "MathJax",
+         "rid": "similar.47",
+         "rect": {
+          "x": 426,
+          "y": 734,
+          "width": 78,
+          "height": 27
+         },
+         "children": [
+          {
+           "type": "Custom",
+           "name": "",
+           "aid": "",
+           "cls": "",
+           "rid": "similar.48",
+           "rect": {
+            "x": 426,
+            "y": 737,
+            "width": 68,
+            "height": 24
+           },
+           "lct": "math",
+           "children": [
+            {
+             "type": "Text",
+             "name": "(",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.49",
+             "rect": {
+              "x": 426,
+              "y": 741,
+              "width": 9,
+              "height": 20
+             }
+            },
+            {
+             "type": "Text",
+             "name": "𝑥",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.50",
+             "rect": {
+              "x": 434,
+              "y": 741,
+              "width": 11,
+              "height": 20
+             }
+            },
+            {
+             "type": "Text",
+             "name": "+",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.51",
+             "rect": {
+              "x": 448,
+              "y": 741,
+              "width": 15,
+              "height": 20
+             }
+            },
+            {
+             "type": "Text",
+             "name": "1",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.52",
+             "rect": {
+              "x": 466,
+              "y": 741,
+              "width": 11,
+              "height": 20
+             }
+            },
+            {
+             "type": "Text",
+             "name": ")",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.53",
+             "rect": {
+              "x": 476,
+              "y": 741,
+              "width": 9,
+              "height": 20
+             }
+            },
+            {
+             "type": "Text",
+             "name": "2",
+             "aid": "",
+             "cls": "",
+             "rid": "similar.54",
+             "rect": {
+              "x": 484,
+              "y": 736,
+              "width": 9,
+              "height": 15
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "Button",
+     "name": "Previous page",
+     "aid": "mod_quiz-prev-nav",
+     "cls": "mod_quiz-prev-nav btn btn-secondary",
+     "rid": "similar.55",
+     "rect": {
+      "x": 180,
+      "y": 841,
+      "width": 149,
+      "height": 46
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Next page",
+     "aid": "mod_quiz-next-nav",
+     "cls": "mod_quiz-next-nav btn btn-primary",
+     "rid": "similar.56",
+     "rect": {
+      "x": 1043,
+      "y": 841,
+      "width": 118,
+      "height": 46
+     }
+    }
+   ]
+  },
+  "mixed": {
+   "type": "Group",
+   "name": "",
+   "aid": "responseform",
+   "cls": "",
+   "rid": "mixed.1",
+   "rect": {
+    "x": 171,
+    "y": 548,
+    "width": 980,
+    "height": 386
+   },
+   "children": [
+    {
+     "type": "Text",
+     "name": "Question 16",
+     "aid": "",
+     "cls": "no",
+     "rid": "mixed.2",
+     "rect": {
+      "x": 181,
+      "y": 559,
+      "width": 111,
+      "height": 23
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Not yet answered",
+     "aid": "",
+     "cls": "",
+     "rid": "mixed.3",
+     "rect": {
+      "x": 181,
+      "y": 593,
+      "width": 64,
+      "height": 43
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Marked out of 1.00",
+     "aid": "",
+     "cls": "",
+     "rid": "mixed.4",
+     "rect": {
+      "x": 181,
+      "y": 648,
+      "width": 95,
+      "height": 43
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Flagged",
+     "aid": "",
+     "cls": "aabtn",
+     "rid": "mixed.5",
+     "rect": {
+      "x": 181,
+      "y": 703,
+      "width": 109,
+      "height": 22
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question text",
+     "aid": "",
+     "cls": "accesshide",
+     "rid": "mixed.6",
+     "rect": {
+      "x": 345,
+      "y": 562,
+      "width": 2,
+      "height": 2
+     }
+    },
+    {
+     "type": "Text",
+     "name": "The picture shows a square with side ",
+     "aid": "",
+     "cls": "",
+     "rid": "mixed.7",
+     "rect": {
+      "x": 346,
+      "y": 564,
+      "width": 308,
+      "height": 26
+     }
+    },
+    {
+     "type": "Group",
+     "name": "",
+     "aid": "MathJax-Element-1-Frame",
+     "cls": "MathJax",
+     "rid": "mixed.8",
+     "rect": {
+      "x": 653,
+      "y": 564,
+      "width": 52,
+      "height": 26
+     },
+     "children": [
+      {
+       "type": "Custom",
+       "name": "",
+       "aid": "",
+       "cls": "",
+       "rid": "mixed.9",
+       "rect": {
+        "x": 653,
+        "y": 573,
+        "width": 46,
+        "height": 14
+       },
+       "lct": "math",
+       "children": [
+        {
+         "type": "Text",
+         "name": "𝑎",
+         "aid": "",
+         "cls": "",
+         "rid": "mixed.10",
+         "rect": {
+          "x": 653,
+          "y": 571,
+          "width": 11,
+          "height": 20
+         }
+        },
+        {
+         "type": "Text",
+         "name": "=",
+         "aid": "",
+         "cls": "",
+         "rid": "mixed.11",
+         "rect": {
+          "x": 668,
+          "y": 571,
+          "width": 15,
+          "height": 20
+         }
+        },
+        {
+         "type": "Text",
+         "name": "3",
+         "aid": "",
+         "cls": "",
+         "rid": "mixed.12",
+         "rect": {
+          "x": 688,
+          "y": 571,
+          "width": 11,
+          "height": 20
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "Text",
+     "name": " cm. Its area is ",
+     "aid": "",
+     "cls": "",
+     "rid": "mixed.13",
+     "rect": {
+      "x": 704,
+      "y": 564,
+      "width": 122,
+      "height": 26
+     }
+    },
+    {
+     "type": "Group",
+     "name": "",
+     "aid": "MathJax-Element-2-Frame",
+     "cls": "MathJax",
+     "rid": "mixed.14",
+     "rect": {
+      "x": 826,
+      "y": 564,
+      "width": 22,
+      "height": 26
+     },
+     "children": [
+      {
+       "type": "Custom",
+       "name": "",
+       "aid": "",
+       "cls": "",
+       "rid": "mixed.15",
+       "rect": {
+        "x": 826,
+        "y": 569,
+        "width": 20,
+        "height": 18
+       },
+       "lct": "math",
+       "children": [
+        {
+         "type": "Text",
+         "name": "𝑎",
+         "aid": "",
+         "cls": "",
+         "rid": "mixed.16",
+         "rect": {
+          "x": 826,
+          "y": 571,
+          "width": 11,
+          "height": 20
+         }
+        },
+        {
+         "type": "Text",
+         "name": "2",
+         "aid": "",
+         "cls": "",
+         "rid": "mixed.17",
+         "rect": {
+          "x": 836,
+          "y": 568,
+          "width": 9,
+          "height": 15
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "Text",
+     "name": ". Enter the area in square centimetres.",
+     "aid": "",
+     "cls": "",
+     "rid": "mixed.18",
+     "rect": {
+      "x": 346,
+      "y": 564,
+      "width": 706,
+      "height": 54
+     }
+    },
+    {
+     "type": "Image",
+     "name": "square",
+     "aid": "",
+     "cls": "",
+     "rid": "mixed.19",
+     "rect": {
+      "x": 346,
+      "y": 629,
+      "width": 101,
+      "height": 101
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Answer:",
+     "aid": "",
+     "cls": "",
+     "rid": "mixed.20",
+     "rect": {
+      "x": 346,
+      "y": 767,
+      "width": 65,
+      "height": 26
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question 16",
+     "aid": "",
+     "cls": "",
+     "rid": "mixed.21",
+     "rect": {
+      "x": 409,
+      "y": 766,
+      "width": 101,
+      "height": 26
+     }
+    },
+    {
+     "type": "Edit",
+     "name": "Answer: Question 16",
+     "aid": "q33:16_answer",
+     "cls": "form-control d-inline",
+     "rid": "mixed.22",
+     "rect": {
+      "x": 416,
+      "y": 762,
+      "width": 342,
+      "height": 47
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Previous page",
+     "aid": "mod_quiz-prev-nav",
+     "cls": "mod_quiz-prev-nav btn btn-secondary",
+     "rid": "mixed.23",
+     "rect": {
+      "x": 171,
+      "y": 888,
+      "width": 148,
+      "height": 46
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Next page",
+     "aid": "mod_quiz-next-nav",
+     "cls": "mod_quiz-next-nav btn btn-primary",
+     "rid": "mixed.24",
+     "rect": {
+      "x": 1034,
+      "y": 888,
+      "width": 117,
+      "height": 46
+     }
+    }
+   ]
+  },
+  "mathml": {
+   "type": "Group",
+   "name": "",
+   "aid": "responseform",
+   "cls": "",
+   "rid": "mathml.1",
+   "rect": {
+    "x": 180,
+    "y": 548,
+    "width": 981,
+    "height": 266
+   },
+   "children": [
+    {
+     "type": "Text",
+     "name": "Question 17",
+     "aid": "",
+     "cls": "no",
+     "rid": "mathml.2",
+     "rect": {
+      "x": 190,
+      "y": 559,
+      "width": 111,
+      "height": 23
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Not yet answered",
+     "aid": "",
+     "cls": "",
+     "rid": "mathml.3",
+     "rect": {
+      "x": 190,
+      "y": 593,
+      "width": 64,
+      "height": 43
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Marked out of 1.00",
+     "aid": "",
+     "cls": "",
+     "rid": "mathml.4",
+     "rect": {
+      "x": 190,
+      "y": 648,
+      "width": 95,
+      "height": 43
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Flagged",
+     "aid": "",
+     "cls": "aabtn",
+     "rid": "mathml.5",
+     "rect": {
+      "x": 190,
+      "y": 703,
+      "width": 110,
+      "height": 22
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question text",
+     "aid": "",
+     "cls": "accesshide",
+     "rid": "mathml.6",
+     "rect": {
+      "x": 354,
+      "y": 562,
+      "width": 3,
+      "height": 2
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Evaluate ",
+     "aid": "",
+     "cls": "",
+     "rid": "mathml.7",
+     "rect": {
+      "x": 356,
+      "y": 564,
+      "width": 74,
+      "height": 26
+     }
+    },
+    {
+     "type": "Custom",
+     "name": "",
+     "aid": "",
+     "cls": "",
+     "rid": "mathml.8",
+     "rect": {
+      "x": 429,
+      "y": 564,
+      "width": 36,
+      "height": 31
+     },
+     "lct": "math",
+     "children": [
+      {
+       "type": "Text",
+       "name": "6",
+       "aid": "",
+       "cls": "",
+       "rid": "mathml.9",
+       "rect": {
+        "x": 430,
+        "y": 563,
+        "width": 9,
+        "height": 15
+       }
+      },
+      {
+       "type": "Text",
+       "name": "+",
+       "aid": "",
+       "cls": "",
+       "rid": "mathml.10",
+       "rect": {
+        "x": 442,
+        "y": 563,
+        "width": 11,
+        "height": 15
+       }
+      },
+      {
+       "type": "Text",
+       "name": "2",
+       "aid": "",
+       "cls": "",
+       "rid": "mathml.11",
+       "rect": {
+        "x": 455,
+        "y": 563,
+        "width": 9,
+        "height": 15
+       }
+      },
+      {
+       "type": "Text",
+       "name": "6",
+       "aid": "",
+       "cls": "",
+       "rid": "mathml.12",
+       "rect": {
+        "x": 430,
+        "y": 583,
+        "width": 9,
+        "height": 15
+       }
+      },
+      {
+       "type": "Text",
+       "name": "−",
+       "aid": "",
+       "cls": "",
+       "rid": "mathml.13",
+       "rect": {
+        "x": 442,
+        "y": 583,
+        "width": 11,
+        "height": 15
+       }
+      },
+      {
+       "type": "Text",
+       "name": "2",
+       "aid": "",
+       "cls": "",
+       "rid": "mathml.14",
+       "rect": {
+        "x": 455,
+        "y": 583,
+        "width": 9,
+        "height": 15
+       }
+      }
+     ]
+    },
+    {
+     "type": "Text",
+     "name": ".",
+     "aid": "",
+     "cls": "",
+     "rid": "mathml.15",
+     "rect": {
+      "x": 464,
+      "y": 564,
+      "width": 5,
+      "height": 26
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Answer:",
+     "aid": "",
+     "cls": "",
+     "rid": "mathml.16",
+     "rect": {
+      "x": 356,
+      "y": 632,
+      "width": 65,
+      "height": 26
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question 17",
+     "aid": "",
+     "cls": "",
+     "rid": "mathml.17",
+     "rect": {
+      "x": 419,
+      "y": 631,
+      "width": 100,
+      "height": 26
+     }
+    },
+    {
+     "type": "Edit",
+     "name": "Answer: Question 17",
+     "aid": "q33:17_answer",
+     "cls": "form-control d-inline",
+     "rid": "mathml.18",
+     "rect": {
+      "x": 425,
+      "y": 627,
+      "width": 342,
+      "height": 47
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Previous page",
+     "aid": "mod_quiz-prev-nav",
+     "cls": "mod_quiz-prev-nav btn btn-secondary",
+     "rid": "mathml.19",
+     "rect": {
+      "x": 180,
+      "y": 768,
+      "width": 149,
+      "height": 46
+     }
+    },
+    {
+     "type": "Button",
+     "name": "Finish attempt ...",
+     "aid": "mod_quiz-next-nav",
+     "cls": "mod_quiz-next-nav btn btn-primary",
+     "rid": "mathml.20",
+     "rect": {
+      "x": 993,
+      "y": 768,
+      "width": 168,
+      "height": 46
+     }
+    }
+   ]
+  },
+  "static-flattened-options": {
+   "type": "Group",
+   "name": "Quiz",
+   "aid": "responseform",
+   "cls": "",
+   "rid": "flat.1",
+   "rect": {
+    "x": 33,
+    "y": 214,
+    "width": 1256,
+    "height": 964
+   },
+   "children": [
+    {
+     "type": "Text",
+     "name": "Question 1",
+     "aid": "",
+     "cls": "no",
+     "rid": "flat.2",
+     "rect": {
+      "x": 33,
+      "y": 214,
+      "width": 1256,
+      "height": 28
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Question text",
+     "aid": "",
+     "cls": "accesshide",
+     "rid": "flat.3",
+     "rect": {
+      "x": 33,
+      "y": 267,
+      "width": 1256,
+      "height": 24
+     }
+    },
+    {
+     "type": "Text",
+     "name": "Which figures represent radioactive source?",
+     "aid": "",
+     "cls": "",
+     "rid": "flat.4",
+     "rect": {
+      "x": 33,
+      "y": 317,
+      "width": 353,
+      "height": 23
+     }
+    },
+    {
+     "type": "Group",
+     "name": "Answer",
+     "aid": "",
+     "cls": "ablock no-overflow visual-scroll-x",
+     "rid": "flat.5",
+     "rect": {
+      "x": 35,
+      "y": 460,
+      "width": 1252,
+      "height": 718
+     },
+     "children": [
+      {
+       "type": "Text",
+       "name": "Answer",
+       "aid": "",
+       "cls": "",
+       "rid": "flat.6",
+       "rect": {
+        "x": 55,
+        "y": 460,
+        "width": 63,
+        "height": 23
+       }
+      },
+      {
+       "type": "RadioButton",
+       "name": "a. 2sedscee",
+       "aid": "q1:1_answer0",
+       "cls": "",
+       "rid": "flat.7",
+       "rect": {
+        "x": 58,
+        "y": 494,
+        "width": 17,
+        "height": 17
+       }
+      },
+      {
+       "type": "Text",
+       "name": "a.",
+       "aid": "",
+       "cls": "",
+       "rid": "flat.8",
+       "rect": {
+        "x": 52,
+        "y": 515,
+        "width": 15,
+        "height": 23
+       }
+      },
+      {
+       "type": "Image",
+       "name": "2sedscee",
+       "aid": "",
+       "cls": "",
+       "rid": "flat.9",
+       "rect": {
+        "x": 52,
+        "y": 558,
+        "width": 76,
+        "height": 76
+       }
+      },
+      {
+       "type": "RadioButton",
+       "name": "b.",
+       "aid": "q1:1_answer1",
+       "cls": "",
+       "rid": "flat.10",
+       "rect": {
+        "x": 58,
+        "y": 662,
+        "width": 17,
+        "height": 17
+       }
+      },
+      {
+       "type": "Text",
+       "name": "b.",
+       "aid": "",
+       "cls": "",
+       "rid": "flat.11",
+       "rect": {
+        "x": 52,
+        "y": 683,
+        "width": 16,
+        "height": 23
+       }
+      },
+      {
+       "type": "RadioButton",
+       "name": "c. Option picture and Option picture",
+       "aid": "q1:1_answer2",
+       "cls": "",
+       "rid": "flat.12",
+       "rect": {
+        "x": 58,
+        "y": 830,
+        "width": 17,
+        "height": 17
+       }
+      },
+      {
+       "type": "Text",
+       "name": "c.",
+       "aid": "",
+       "cls": "",
+       "rid": "flat.13",
+       "rect": {
+        "x": 52,
+        "y": 851,
+        "width": 15,
+        "height": 23
+       }
+      },
+      {
+       "type": "Image",
+       "name": "Option picture",
+       "aid": "",
+       "cls": "",
+       "rid": "flat.14",
+       "rect": {
+        "x": 52,
+        "y": 894,
+        "width": 76,
+        "height": 76
+       }
+      },
+      {
+       "type": "Text",
+       "name": " and ",
+       "aid": "",
+       "cls": "",
+       "rid": "flat.15",
+       "rect": {
+        "x": 127,
+        "y": 951,
+        "width": 40,
+        "height": 23
+       }
+      },
+      {
+       "type": "Image",
+       "name": "Option picture",
+       "aid": "",
+       "cls": "",
+       "rid": "flat.16",
+       "rect": {
+        "x": 166,
+        "y": 894,
+        "width": 76,
+        "height": 76
+       }
+      },
+      {
+       "type": "CheckBox",
+       "name": "d. Text Option picture",
+       "aid": "q1:1_choice3",
+       "cls": "",
+       "rid": "flat.17",
+       "rect": {
+        "x": 57,
+        "y": 998,
+        "width": 17,
+        "height": 17
+       }
+      },
+      {
+       "type": "Text",
+       "name": "d.",
+       "aid": "",
+       "cls": "",
+       "rid": "flat.18",
+       "rect": {
+        "x": 52,
+        "y": 1019,
+        "width": 16,
+        "height": 23
+       }
+      },
+      {
+       "type": "Text",
+       "name": "Text ",
+       "aid": "",
+       "cls": "",
+       "rid": "flat.19",
+       "rect": {
+        "x": 52,
+        "y": 1119,
+        "width": 41,
+        "height": 23
+       }
+      },
+      {
+       "type": "Image",
+       "name": "Option picture",
+       "aid": "",
+       "cls": "",
+       "rid": "flat.20",
+       "rect": {
+        "x": 92,
+        "y": 1062,
+        "width": 76,
+        "height": 76
+       }
+      }
+     ]
+    }
+   ]
+  }
+ }
+}
