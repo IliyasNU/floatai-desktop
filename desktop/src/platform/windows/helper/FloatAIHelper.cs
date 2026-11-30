@@ -73,6 +73,11 @@ namespace FloatAI
         [DllImport("gdi32.dll")] public static extern bool DeleteEnhMetaFile(IntPtr hemf);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         public static extern IntPtr CreateWindowEx(uint exStyle, string cls, string name, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr param);
+        [StructLayout(LayoutKind.Sequential)]
+        public struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam; public IntPtr lParam; public uint time; public int ptX; public int ptY; }
+        [DllImport("user32.dll")] public static extern int GetMessage(out MSG msg, IntPtr hWnd, uint min, uint max);
+        [DllImport("user32.dll")] public static extern bool TranslateMessage(ref MSG msg);
+        [DllImport("user32.dll")] public static extern IntPtr DispatchMessage(ref MSG msg);
         [DllImport("kernel32.dll")] public static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
         [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
         [DllImport("advapi32.dll")] public static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
@@ -161,6 +166,7 @@ namespace FloatAI
                 case "insert": return Insert(req);
                 case "dumpTree": return DumpTree(Hwnd(req), Int(req, "maxDepth", 40), Int(req, "maxNodes", 3000));
                 case "clipTest": return ClipTest(req);
+                case "activate": return new Dictionary<string, object> { { "active", Activate(Hwnd(req)) } };
                 default: throw new HelperError("bad_command", "Unknown command");
             }
         }
@@ -410,11 +416,32 @@ namespace FloatAI
         }
 
         // ---------- clipboard ----------
+        /// The clipboard owner window lives on its own thread with a message loop. Windows sends messages such as
+        /// WM_DESTROYCLIPBOARD to the owner when another program copies; an owner that does not answer would make that
+        /// program wait.
         static void EnsureOwner()
         {
             if (clipOwner != IntPtr.Zero) return;
-            clipOwner = Native.CreateWindowEx(0, "STATIC", "FloatAIClipboard", 0, 0, 0, 0, 0, new IntPtr(-3), IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
-            if (clipOwner == IntPtr.Zero) throw new HelperError("clipboard_busy", "Cannot create clipboard owner");
+            var ready = new ManualResetEvent(false);
+            IntPtr created = IntPtr.Zero;
+            var t = new Thread(() =>
+            {
+                created = Native.CreateWindowEx(0, "STATIC", "FloatAIClipboard", 0, 0, 0, 0, 0, new IntPtr(-3), IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+                ready.Set();
+                if (created == IntPtr.Zero) return;
+                Native.MSG msg;
+                while (Native.GetMessage(out msg, IntPtr.Zero, 0, 0) > 0)
+                {
+                    Native.TranslateMessage(ref msg);
+                    Native.DispatchMessage(ref msg);
+                }
+            });
+            t.IsBackground = true;
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
+            ready.WaitOne(5000);
+            if (created == IntPtr.Zero) throw new HelperError("clipboard_busy", "Cannot create clipboard owner");
+            clipOwner = created;
         }
 
         static void OpenClip()
@@ -750,9 +777,9 @@ namespace FloatAI
                         var r = Fail("clipboard_unrestorable"); r["skippedFormats"] = snap.Skipped.ToArray(); return r;
                     }
                     WriteTextOpen(text);
-                    ours = Native.GetClipboardSequenceNumber();
                 }
                 finally { Native.CloseClipboard(); }
+                ours = Native.GetClipboardSequenceNumber();
                 try
                 {
                     if (Native.GetForegroundWindow() != h) { result["outcome"] = "focus_failed"; }
@@ -848,6 +875,15 @@ namespace FloatAI
                     return new Dictionary<string, object> { { "formats", names.ToArray() }, { "skipped", snap.Skipped.ToArray() }, { "seq", (long)snap.Seq } };
                 }
                 if (op == "readText") return new Dictionary<string, object> { { "text", ReadUnicodeOpen() }, { "seq", (long)Native.GetClipboardSequenceNumber() } };
+                if (op == "writeHtml")
+                {
+                    // A plain-text and an HTML format, like a browser copy, to check that every format comes back.
+                    Native.EmptyClipboard();
+                    string text = Str(req, "text");
+                    SetBytes(CF_UNICODETEXT, Encoding.Unicode.GetBytes(text + "\0"));
+                    SetBytes(Native.RegisterClipboardFormat("HTML Format"), Encoding.UTF8.GetBytes("Version:0.9\r\n<b>" + text + "</b>\0"));
+                    return new Dictionary<string, object> { { "ok", true } };
+                }
                 throw new HelperError("bad_args", "Unknown op");
             }
             finally { Native.CloseClipboard(); }
