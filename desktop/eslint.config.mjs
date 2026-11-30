@@ -38,4 +38,6 @@ export default tseslint.config(
   },
   { files: ['src/main/**/*.ts', 'src/platform/**/*.ts', 'src/core/**/*.ts'], languageOptions: { globals: { ...globals.node } } },
   { files: ['tests/**/*.{ts,tsx}', 'scripts/**/*.mjs', '*.config.{ts,js}'], languageOptions: { globals: { ...globals.node } } },
+  // research scripts run in Node and pass callbacks into the browser page
+  { files: ['research/**/*.mjs'], languageOptions: { globals: { ...globals.node, ...globals.browser } } },
 );

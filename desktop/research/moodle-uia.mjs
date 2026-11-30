@@ -270,7 +270,6 @@ writeFileSync(join(outDir, 'report.json'), JSON.stringify(report, null, 1));
 // ---------- short summary ----------
 const rows = report.questions.map((q) => {
   const ex = q.experiments.map((e) => `${e.label}:${e.ok === undefined ? e.result : e.ok ? 'ok' : `no(${e.error ?? ''})`}`).join(' ');
-  const saved = applied.filter((a) => a.selector.includes(q.id.replace('question-', ''))).length;
   return `${q.page}\t${q.qtype.padEnd(16)}\tseg=${q.segmented}\tqtext=${q.questionTextCoverage}\tform=${q.formulationCoverage}\t${ex}`;
 });
 console.log(rows.join('\n'));
