@@ -37,10 +37,14 @@ const ERROR_BODY_MAX_BYTES = 64 * 1024;
 /**
  * Settles with `p`, or rejects as soon as `signal` aborts, even if whatever produced `p` ignores the signal (a fetch
  * implementation or a body stream that never ends). A promise given up this way gets a no-op catch, so a late
- * failure is not an unhandled rejection.
+ * failure is not an unhandled rejection; a late success goes to `onLate` (for example, to release a response body).
  */
-function untilAbort<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
-  const abandon = (): void => void p.catch(() => undefined);
+function untilAbort<T>(p: Promise<T>, signal: AbortSignal, onLate?: (value: T) => void): Promise<T> {
+  const abandon = (): void =>
+    void p.then(
+      (v) => onLate?.(v),
+      () => undefined,
+    );
   if (signal.aborted) {
     abandon();
     return Promise.reject(new DOMException('Aborted', 'AbortError'));
@@ -62,6 +66,15 @@ function untilAbort<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
       },
     );
   });
+}
+
+/** A response that arrived after the request was stopped: nobody will read it, so its connection is released. */
+function dropLate(res: Response): void {
+  try {
+    void res.body?.cancel().catch(() => undefined);
+  } catch {
+    // locked or already released
+  }
 }
 
 /** Releases a body without waiting: a stream whose cancel never finishes must not hold up the answer. */
@@ -141,6 +154,8 @@ interface StreamState {
   usage?: TokenUsage;
   sawDone: boolean;
   cut: boolean;
+  /** The model asked for a tool call (tool_calls or the older function_call). */
+  tool: boolean;
 }
 
 /** Finishes a whole (not streamed) Chat Completions reply. */
@@ -153,14 +168,30 @@ function finishPlain(body: string): { ok: true; content: string; truncated: bool
   }
   const choices = (j as { choices?: unknown } | null)?.choices;
   if (!Array.isArray(choices) || choices.length === 0) return { ok: false, error: badResponse('нет choices') };
-  const first = choices[0] as { message?: { content?: unknown; refusal?: unknown }; finish_reason?: unknown } | null;
+  const first = choices[0] as { message?: { content?: unknown; refusal?: unknown; tool_calls?: unknown; function_call?: unknown }; finish_reason?: unknown } | null;
   const content = partText(first?.message?.content);
   if (content === null || !first?.message) return { ok: false, error: badResponse('нет message') };
   const refusal = typeof first.message.refusal === 'string' ? first.message.refusal : '';
-  return finishText(content, refusal, first.finish_reason, readUsage((j as { usage?: unknown }).usage));
+  const tool = hasToolCall(first.message.tool_calls, first.message.function_call);
+  // the same limit as a streamed answer
+  const cut = content.length > ANSWER_MAX_CHARS;
+  return finishText(cut ? content.slice(0, ANSWER_MAX_CHARS) : content, refusal, cut ? 'length' : first.finish_reason, readUsage((j as { usage?: unknown }).usage), tool);
 }
 
-function finishText(content: string, refusal: string, finish: unknown, usage?: TokenUsage) {
+/** FloatAI sends no tools. A reply that asks for one is not a finished text answer. */
+const TOOL_FINISH = new Set(['tool_calls', 'function_call']);
+function hasToolCall(toolCalls: unknown, functionCall: unknown): boolean {
+  return (Array.isArray(toolCalls) && toolCalls.length > 0) || (!!functionCall && typeof functionCall === 'object');
+}
+
+const toolError: ErrorInfo = {
+  category: 'model',
+  message: 'Модель запросила вызов инструмента. FloatAI не выполняет инструменты, поэтому ответ не завершён. Повторите или выберите другую модель',
+  retryable: true,
+};
+
+function finishText(content: string, refusal: string, finish: unknown, usage?: TokenUsage, tool = false) {
+  if (tool || (typeof finish === 'string' && TOOL_FINISH.has(finish))) return { ok: false as const, error: toolError };
   const truncated = finish === 'length';
   const filtered = finish === 'content_filter';
   if (!content.trim() && refusal) return { ok: true as const, content: refusal, truncated, refusal: true, usage };
@@ -199,7 +230,7 @@ export async function streamChat(cfg: ChatConfig, messages: ChatMessage[], opts:
   else opts.signal.addEventListener('abort', onAbort, { once: true });
   arm();
 
-  const st: StreamState = { content: '', refusal: '', finish: null, sawDone: false, cut: false };
+  const st: StreamState = { content: '', refusal: '', finish: null, sawDone: false, cut: false, tool: false };
   const mask = (s: string): string => maskSecret(s, cfg.apiKey);
   const fail = (error: ErrorInfo): ChatResult => ({
     ok: false,
@@ -235,7 +266,8 @@ export async function streamChat(cfg: ChatConfig, messages: ChatMessage[], opts:
     if (o.error) return classifyHttpError(500, mask(JSON.stringify({ error: o.error })), null, cfg.model);
     st.usage = readUsage(o.usage) ?? st.usage;
     if (!Array.isArray(o.choices) || o.choices.length === 0) return null;
-    const c = o.choices[0] as { delta?: { content?: unknown; refusal?: unknown }; finish_reason?: unknown } | null;
+    const c = o.choices[0] as { delta?: { content?: unknown; refusal?: unknown; tool_calls?: unknown; function_call?: unknown }; finish_reason?: unknown } | null;
+    if (hasToolCall(c?.delta?.tool_calls, c?.delta?.function_call)) st.tool = true;
     const piece = partText(c?.delta?.content);
     if (piece) st.content += piece;
     if (typeof c?.delta?.refusal === 'string') st.refusal += c.delta.refusal;
@@ -252,7 +284,7 @@ export async function streamChat(cfg: ChatConfig, messages: ChatMessage[], opts:
     if (!st.sawDone && !st.finish && !st.cut) {
       return fail({ category: 'network', message: `Соединение с ${cfg.host} закрылось до конца ответа. Получена только часть текста`, retryable: true });
     }
-    const r = finishText(st.content, st.refusal, st.cut ? 'length' : st.finish, st.usage);
+    const r = finishText(st.content, st.refusal, st.cut ? 'length' : st.finish, st.usage, st.tool);
     if (!r.ok) return fail(r.error);
     return { ...r, content: mask(r.content), durationMs: Date.now() - started };
   };
@@ -272,6 +304,7 @@ export async function streamChat(cfg: ChatConfig, messages: ChatMessage[], opts:
           signal: ctl.signal,
         }),
         ctl.signal,
+        dropLate,
       );
     } catch {
       return fail(transport());
@@ -382,6 +415,7 @@ export async function listModels(baseUrl: string, apiKey: string, fetchImpl: Fet
         signal,
       }),
       signal,
+      dropLate,
     );
     if (!response.ok) {
       if (response.body) release(response.body.getReader());
