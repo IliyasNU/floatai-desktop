@@ -47,6 +47,20 @@ export function selectionToImage(sel: Rect, display: Size, image: Size): Rect {
   return { x, y, width: Math.max(0, right - x), height: Math.max(0, bottom - y) };
 }
 
+/**
+ * Maps a rectangle in physical screen pixels (UI Automation's units) to pixels of a display picture taken at that
+ * display's native size. No DIP round trip: rounding through DIP at 125% moved or grew the crop by a pixel depending
+ * on the scroll position, so an unchanged picture produced different bytes. Returns null when the picture is not at
+ * native size or the rectangle is not fully on this display.
+ */
+export function physicalCrop(rect: Rect, displayPhysical: Rect, image: Size): Rect | null {
+  const r = { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) };
+  if (Math.abs(image.width - displayPhysical.width) > 1 || Math.abs(image.height - displayPhysical.height) > 1) return null;
+  const x = r.x - Math.round(displayPhysical.x), y = r.y - Math.round(displayPhysical.y);
+  if (r.width < 2 || r.height < 2 || x < 0 || y < 0 || x + r.width > image.width || y + r.height > image.height) return null;
+  return { x, y, width: r.width, height: r.height };
+}
+
 /** The pixel size of a display: what the capture should deliver to keep full detail. */
 export function nativeSize(d: DisplayInfo): Size {
   return { width: Math.round(d.bounds.width * d.scaleFactor), height: Math.round(d.bounds.height * d.scaleFactor) };
