@@ -10,7 +10,7 @@ The app is in Russian, like the extension.
 
 ## Install
 
-Run `FloatAI-Setup-0.3.3.exe`. It installs for the current user only (no administrator rights), into
+Run `FloatAI-Setup-0.3.4.exe`. It installs for the current user only (no administrator rights), into
 `%LOCALAPPDATA%\Programs\FloatAI`, and adds a Start menu and a desktop shortcut.
 
 The installer is not code-signed. Windows SmartScreen may show "Windows protected your PC"; choose "More info" →
@@ -135,22 +135,48 @@ reports how many were verified and asks you to check the page. There is no autom
 In settings, enable **Выбирать вопрос Moodle по клику на текст условия**. Click the question condition in Chrome:
 FloatAI identifies the question without a shortcut and keeps the chat hidden. Open it yourself to inspect the status. It keeps listening after navigation in the
 same window. The preference survives a restart. The optional second checkbox sends the clicked question to your
-provider and applies the answer automatically, including question and option images. Those images are prepared and
-checked locally, then sent with the clicked question. Leave automatic answering off to review each answer manually. Browser control labels, answer options and unrelated pages do not trigger requests.
-A new click cancels a pending automatic answer. Scrolling alone does not; the question and images are still checked before writing. A slow accessibility hit test is skipped. A failed/restarted
+provider and applies the answer automatically, including pictures and formulas in the question and in the options.
+They are captured and checked locally, then sent with the clicked question in one request. Leave automatic answering
+off to review each answer manually. Browser control labels, answer options and unrelated pages do not trigger requests.
+The window never opens by itself. The result, or the reason nothing was written, is in the Moodle panel and in the
+tooltip of the tray icon. FloatAI never presses Next, Check, Submit or Finish, and it never repeats a paid request on
+its own. A new click inside the quiz attempt (another question, an answer, a field) cancels a pending automatic
+answer. Scrolling, dragging the browser's scroll bar and clicks outside the attempt form or in other programs do not;
+the question and pictures are still checked before writing, and the browser must be the active window again by then.
+If FloatAI cannot identify the clicked spot quickly, it says so in the status and you click again. A failed/restarted
 helper stops the mode, and FloatAI saves that disabled state when the settings file is writable. The tray menu can
 stop click mode and an in-progress application.
 
 ### Images and essays
 
-In the manual panel, for a question with pictures, press **Подготовить изображения**. FloatAI scrolls each picture into view and captures
-only its visible rectangle. Check the images and their option labels in the panel, then request the answer. Before
-application, FloatAI restores the recorded scroll position for each picture, captures it again and compares hashes; a visual change requires a fresh answer. Images must
-fit fully within the browser viewport and one monitor. At most eight images per question are accepted.
+In the manual panel, for a question with pictures or formulas, press **Подготовить изображения**. FloatAI scrolls each
+one into view and captures only its own rectangle, in exact screen pixels. Check the pictures and their labels in the
+panel, then request the answer. Before writing, FloatAI captures them again and compares the bytes; any visual change
+requires a fresh answer. Because the crop is pixel-exact, scrolling in between does not cause a false change.
+Pictures and formulas must fit fully within the browser viewport and one monitor. At most twelve per question.
+
+How pictures are matched to their place:
+
+- Each picture gets a placeholder such as `[Image I2]` at its place in the question text or in an answer option, and
+  the picture is sent right after a label that names the same placeholder and its owner, for example
+  `F1, option 2 (b.)`. Alt texts are sent only as a hint; repeated or meaningless alts (like file names) are fine.
+- A picture belongs to an option only if Moodle's label for that option contains it, or if the option's accessible
+  name is exactly the text and alt texts that follow it. Pictures before the first option belong to the question
+  text. A picture after the options that cannot be matched this way is refused with a status; FloatAI never guesses
+  by order or position.
+- Chrome hides pictures with an empty alt. If Moodle's option label is still visible, FloatAI captures the whole
+  option (`[Option area A1]`). If not, the question is refused, because the option has no readable content.
+
+Formulas (MathJax or MathML): Windows accessibility gives only a flat list of symbols. Fractions, roots, limits and
+matrix rows are lost, and different expressions can read the same. FloatAI never sends that list. It sends each
+rendered formula as a picture with a `[Formula M1]` placeholder and its owner, with a small margin above and below
+for limits and roots. TeX that a page shows without MathJax is exact and is sent as text. While MathJax is still
+rendering, the question is refused until you click again. Formulas inside pictures are ordinary pictures. Plain text
+such as `3x + 5 = 20` stays text.
 
 Visible top-level windows above the browser (including native password/save popups) cause a refusal if they overlap
 the image. An accessibility hit-test grid also detects many page overlays. Close an obstructing popup and prepare
-again. This is conservative: transparent overlays and animated images may be refused. The grid cannot prove that
+again. This is conservative: transparent overlays, animated images and pictures that change on hover may be refused. The grid cannot prove that
 no small same-window overlay appeared between checks; inspect the page and use manual preview when needed. This is not background screen recording.
 
 Plain and monospaced essays, and an empty TinyMCE editor in its Moodle answer iframe, accept plain text with
@@ -180,10 +206,18 @@ Next, Check, Submit or Finish.
 
 ### Validation and running the checks
 
-169 unit tests cover the adapters, stale sessions, independent cancellation, provider/stream faults, local storage,
-log masking and helper restarts. The packaged production regression run passed 26 tests (chat, clipboard, target fields,
-real Moodle, images, native clicks and cancellation). The free-hotkey registration test was excluded because the installed FloatAI
-held the default shortcuts. API tests use a mock provider and do not spend the user's key.
+202 unit tests cover the adapters, stale sessions, independent cancellation, provider/stream faults, local storage,
+log masking and helper restarts. 33 of them run on real Chrome accessibility trees of the picture and formula quiz.
+
+Release 0.3.4 was checked on an isolated Moodle 4.5.16+ stand with Windows display scaling 125%: in click mode, all 17
+picture and formula questions were answered from one click each with one request each, saved with Moodle's Next
+button and read back from the server; the window never appeared. A picture or formula changed while waiting, a
+provider error, a model refusal and a new click in the attempt were all reported without writing anything. Scrolling
+with the wheel, a click outside the attempt form and the mouse pointer over a picture did not cancel or spoil the
+answer. The manual panel was checked on pictures, formula options, empty-alt options and a changed formula.
+API tests use a mock provider. A separate run with the user's own provider (17 requests on the same synthetic
+questions) answered 16 correctly; one nested fraction was answered wrongly once and correctly when asked again.
+That shows the pictures reach the model, not that every answer is right.
 
 The production path was tested in Chrome on an isolated Moodle 4.5.16+ server: choices, text, numbers/units, matching,
 gapselect, Cloze, essays/TinyMCE, text/image drop zones, both Ordering layouts and ordinary/repeated markers. The tests
@@ -200,9 +234,14 @@ npx playwright test moodle.spec.ts click.spec.ts cancel-apply.spec.ts
 For real Moodle, prepare a fresh isolated stand with `tests/moodle-stand` in the parent repository, set
 `FLOATAI_DESKTOP_MOODLE_URL=http://localhost:<port>`, then run `moodle-stand.spec.ts`, `moodle-drag.spec.ts` and
 `moodle-media.spec.ts`. These tests use the synthetic stand account and quiz (`cmid=1`), not a real course. Reset
-attempts with the matching Docker project before repeating them. To create the image quiz, copy
-`tests/moodle-media.php` into the stand's web root and run it as www-data; pass its returned cmid as
-`FLOATAI_MEDIA_CMID`. It recreates only the synthetic FLOATAI-DESKTOP-MEDIA course. Tests create separate Chrome and
+attempts with the matching Docker project before repeating them. For the picture and formula tests, also set
+`FLOATAI_STAND_PROJECT` to that Docker project: `moodle-media.spec.ts` then runs `tests/moodle-media.php` in the stand
+before each test. It recreates only the synthetic FLOATAI-DESKTOP-MEDIA course (17 questions: pictures in the text and
+options, a number answer, checkboxes, a long question, empty alts, plain-text maths, MathJax fractions, roots, a nested
+fraction, a matrix, a sum and an integral, a formula picture, options that differ only in brackets or the fraction bar,
+mixed text with formula and picture, native MathML) and switches MathJax on in that course only. The fake provider
+checks what it receives (placeholders, labels, readable pixels, whole formulas, no flattened symbols) and computes the
+picture answers from the received pixels, so a wrong picture binding gives a wrong answer and fails the test. Tests create separate Chrome and
 FloatAI profiles, disable password saving in those test profiles, and never use the user's browser profile or API key.
 
 See [the Moodle notes](docs/moodle-accessibility.md) for the original UIA research and implementation details.
@@ -215,6 +254,10 @@ See [the Moodle notes](docs/moodle-accessibility.md) for the original UIA resear
 - Some programs do not report their selection or the active field. Then use copy and paste.
 - A screen area must be on one monitor.
 - Answers are not checked for correctness. Read them before you use them.
+- A picture with an empty alt inside the question text is invisible to Windows accessibility, so FloatAI cannot send
+  it. The model is told to refuse if the text mentions a picture it did not get, but that is not guaranteed.
+- Pictures and formulas larger than the browser window, animated pictures and content that changes on hover are
+  refused. Formula pictures show what MathJax drew; FloatAI does not turn them into text.
 - Compatibility depends on the Moodle renderer, browser accessibility support and Windows focus behavior. Unknown or
   ambiguous widgets are refused; use the chat and manual transfer for them.
 

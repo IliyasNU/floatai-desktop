@@ -127,3 +127,49 @@ The review findings in `interaction-review.md` were addressed as follows: z-orde
 out-of-queue cancellation for F2; skip slow hits for F3; persist disabled mode for F4; identify the affected field and
 explicitly report partial work for F5. F5's suggested automatic rollback was intentionally not adopted: cancellation
 and uncertain state must not trigger extra actions that could overwrite the user's work.
+
+## Desktop 0.3.4: pictures and formulas
+
+Checked on 2026-11-30 on the isolated Moodle 4.5.16+ stand (port 8767), Google Chrome, Windows display scaling 125%,
+with the synthetic quiz from `tests/moodle-media.php`. The accessibility trees are kept in
+`tests/fixtures/moodle-media-uia.json`.
+
+What Chrome exposes:
+
+- A choice is a RadioButton or CheckBox whose name comes from Moodle's `aria-labelledby` label, for example
+  `a. 2sedscee`. On the stand the label wrapper `q…_answerN_label` was exposed as a Group. In a static copy of the same
+  markup it was not; then the numbering text and the picture follow the control as siblings.
+- `<img alt="">` is not exposed at all. A picture with alt `image` gets an extra sentence from Chrome ("To get missing
+  image descriptions, open the context menu").
+- MathJax 2.7.9 (Moodle's default, with `Accessible.js`) gives a Group `MathJax-Element-N-Frame`, class `MathJax`,
+  whose rectangle is the visible formula. Inside is Chrome's MathML copy, a Custom element of type `math` with a flat
+  list of symbols. Native MathML is the same Custom element. The flat list loses structure: the matrix
+  `(2 1; 3 4)` lost all entries, `√(x₁² + 16)` lost the root and gave `x 1 2 + 16`, sum limits came out as
+  `∑ k = 1 4 k`, and the options `(x+1)/(x−1)`, `x + 1/x − 1` and `(x+1)/x − 1` all read `x + 1 x − 1`.
+- The 0.3.3 capture converted physical pixels to DIP and back. One unchanged picture gave 4 different hashes over 8
+  scroll positions. With an exact physical crop it gave one hash at every position, for pictures and formulas, at
+  125% and with Chrome's scale factor 1.1.
+
+| Formula representation | How FloatAI reads it | What was checked | Limits |
+| --- | --- | --- | --- |
+| Plain text (`3x + 5 = 20`) | Text | Real Moodle, click mode: provider got the text and no picture; 5 saved | Text that only looks like maths (`x^2`, `1/x+1`) is passed as written |
+| MathJax 2 (Moodle filter) | Picture of the MathJax frame, 4 px margin above and below; placeholder `[Formula Mn]` with owner | Real Moodle, click mode and manual panel: fraction, power/index/root, nested fraction, matrix, sum and integral, similar options, mixed text+formula+picture; whole formula on the picture; answers saved | Needs the formula fully in the viewport; animated or hover-dependent rendering is refused as a change |
+| Native MathML | Picture of the `math` element | Real Moodle: fraction, answer saved | Element type must be reported as `math` |
+| TeX not rendered by MathJax | Text, as exact TeX | Unit test with a real tree | If any formula on the page is already rendered, the question is refused until MathJax finishes |
+| Formula in a picture | Ordinary picture | Real Moodle: `x^2 = 49, x > 0` picture, answer saved | Picture readability depends on the model |
+| Formula in an answer option | Picture bound to `F1, option N` | Real Moodle: four options that differ only in brackets, power or fraction bar | Same as MathJax |
+
+The fake provider proves transfer, binding and completeness of the pictures, not that a model understands them.
+
+Other findings of this round:
+
+- Moodle's Bootstrap theme sets smooth scrolling. `ScrollIntoView` animates, so a fixed 150 ms pause sometimes read a
+  rectangle in the middle of the animation: pictures were refused as "moved during capture" and a marker destination
+  was refused as covered. The helper now waits until the element stops moving (picture capture and marker placement).
+- Until 0.3.3 any mouse button press anywhere (another program, the taskbar, the browser's scroll bar) cancelled a
+  pending automatic answer. Now only a click whose hit test lands inside the attempt form counts. The snapshot token
+  still protects answers changed by hand before anything is written.
+- A click whose hit test took longer than 2.5 s was dropped silently. It now produces a status asking to click again.
+- In one run of the packaged build (with the fake provider), Chrome's accessibility tree showed a formula's symbols without its MathJax
+  frame for a moment. Mathematical letters outside a recognized formula now refuse the question with a status, instead
+  of sending the flattened symbols.
