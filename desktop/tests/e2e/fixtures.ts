@@ -1,0 +1,60 @@
+import { _electron, type ElectronApplication, type Page } from '@playwright/test';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+export const appDir = join(__dirname, '..', '..');
+
+export function tempDir(prefix: string): string {
+  return mkdtempSync(join(tmpdir(), `floatai-${prefix}-`));
+}
+
+const running = new Set<ElectronApplication>();
+
+/** Closes apps a failed test left running, so they do not hold global shortcuts for the next test. */
+export async function closeAll(): Promise<void> {
+  for (const app of running) {
+    running.delete(app);
+    if (app.process().exitCode === null) {
+      app.process().kill();
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  }
+}
+
+export interface Launched {
+  app: ElectronApplication;
+  win: Page;
+}
+
+/** Starts the built dev app with its own profile folder. Login items are simulated so tests never touch the registry. */
+export async function launch(userData: string, args: string[] = []): Promise<Launched> {
+  const app = await _electron.launch({
+    args: [appDir, ...args],
+    env: { ...process.env, FLOATAI_USER_DATA: userData, FLOATAI_TEST: '1', FLOATAI_FAKE_LOGIN_ITEMS: '1' },
+  });
+  running.add(app);
+  app.process().once('exit', () => running.delete(app));
+  const win = await app.firstWindow();
+  await win.waitForLoadState('domcontentloaded');
+  return { app, win };
+}
+
+/** Quits through the tray's code path and waits for the process to end. */
+export async function quit(app: ElectronApplication): Promise<void> {
+  const proc = app.process();
+  if (proc.exitCode !== null) return;
+  const closed = new Promise<void>((r) => proc.once('exit', () => r()));
+  await app.evaluate(() => (globalThis as unknown as { __floatai: { quit(): void } }).__floatai.quit()).catch(() => undefined);
+  await closed;
+}
+
+export async function configure(win: Page, baseUrl: string, key: string, model = 'mock-small'): Promise<void> {
+  if (!(await win.getByTestId('settings').isVisible())) await win.getByTestId('open-settings').click();
+  await win.getByTestId('provider').selectOption('custom');
+  await win.getByTestId('base-url').fill(baseUrl);
+  await win.getByTestId('api-key').fill(key);
+  await win.getByTestId('model').fill(model);
+  await win.getByTestId('save-api').click();
+  await win.getByTestId('key-status').getByText('зашифрован').waitFor();
+}
