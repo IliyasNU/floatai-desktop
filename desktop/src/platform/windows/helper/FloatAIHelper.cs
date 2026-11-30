@@ -167,6 +167,7 @@ namespace FloatAI
                 case "dumpTree": return DumpTree(Hwnd(req), Int(req, "maxDepth", 40), Int(req, "maxNodes", 3000));
                 case "clipTest": return ClipTest(req);
                 case "activate": return new Dictionary<string, object> { { "active", Activate(Hwnd(req)) } };
+                case "act": return Act(Hwnd(req), Str(req, "runtimeId"), Str(req, "action"), Str(req, "value"));
                 default: throw new HelperError("bad_command", "Unknown command");
             }
         }
@@ -827,8 +828,9 @@ namespace FloatAI
             var cur = e.Current;
             var n = new Dictionary<string, object> {
                 { "type", cur.ControlType.ProgrammaticName.Replace("ControlType.", "") }, { "name", Clip(cur.Name, 300) },
-                { "aid", Clip(cur.AutomationId, 120) }, { "cls", Clip(cur.ClassName, 120) },
+                { "aid", Clip(cur.AutomationId, 120) }, { "cls", Clip(cur.ClassName, 120) }, { "rid", RuntimeId(e) },
             };
+            if (cur.HasKeyboardFocus) n["focused"] = true;
             if (cur.IsPassword) n["password"] = true;
             if (!cur.IsEnabled) n["disabled"] = true;
             if (cur.IsOffscreen) n["offscreen"] = true;
@@ -857,6 +859,50 @@ namespace FloatAI
                 if (kids.Count > 0) n["children"] = kids.ToArray();
             }
             return n;
+        }
+
+        /// One UI Automation action on one element of a window, found by its runtime id from dumpTree. Used to study
+        /// whether answers can be applied without the DOM (Moodle research); not reachable from the chat window.
+        static Dictionary<string, object> Act(IntPtr h, string runtimeId, string action, string value)
+        {
+            AutomationElement root;
+            try { root = AutomationElement.FromHandle(h); } catch { throw new HelperError("window_gone", "Window not found"); }
+            int[] id;
+            try { id = Array.ConvertAll(runtimeId.Split('.'), int.Parse); } catch { throw new HelperError("bad_args", "Bad runtime id"); }
+            var el = root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.RuntimeIdProperty, id));
+            if (el == null) throw new HelperError("not_found", "Element not found");
+            if (el.Current.IsPassword) throw new HelperError("password", "Password field");
+            object p;
+            switch (action)
+            {
+                case "select":
+                    if (!el.TryGetCurrentPattern(SelectionItemPattern.Pattern, out p)) throw new HelperError("no_pattern", "No SelectionItem");
+                    ((SelectionItemPattern)p).Select(); break;
+                case "addToSelection":
+                    if (!el.TryGetCurrentPattern(SelectionItemPattern.Pattern, out p)) throw new HelperError("no_pattern", "No SelectionItem");
+                    ((SelectionItemPattern)p).AddToSelection(); break;
+                case "toggle":
+                    if (!el.TryGetCurrentPattern(TogglePattern.Pattern, out p)) throw new HelperError("no_pattern", "No Toggle");
+                    ((TogglePattern)p).Toggle(); break;
+                case "setValue":
+                    if (!el.TryGetCurrentPattern(ValuePattern.Pattern, out p)) throw new HelperError("no_pattern", "No Value");
+                    ((ValuePattern)p).SetValue(value); break;
+                case "expand":
+                    if (!el.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out p)) throw new HelperError("no_pattern", "No ExpandCollapse");
+                    ((ExpandCollapsePattern)p).Expand(); break;
+                case "collapse":
+                    if (!el.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out p)) throw new HelperError("no_pattern", "No ExpandCollapse");
+                    ((ExpandCollapsePattern)p).Collapse(); break;
+                case "invoke":
+                    if (!el.TryGetCurrentPattern(InvokePattern.Pattern, out p)) throw new HelperError("no_pattern", "No Invoke");
+                    ((InvokePattern)p).Invoke(); break;
+                case "focus":
+                    el.SetFocus(); break;
+                default: throw new HelperError("bad_args", "Unknown action");
+            }
+            Thread.Sleep(80);
+            int count = 0;
+            return new Dictionary<string, object> { { "after", Node(el, 0, 2, 50, ref count) } };
         }
 
         /// Test support: write text, read text, or save and restore through the same code paths the operations use.
