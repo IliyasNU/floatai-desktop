@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
+    />
+    <title>FloatAI — снимок области</title>
+  </head>
+  <body>
+    <img id="shot" alt="" draggable="false" />
+    <div id="shade"></div>
+    <div id="box" hidden></div>
+    <div id="size" hidden></div>
+    <div id="hint">Выделите область мышью. Esc — отмена</div>
+    <script type="module" src="./capture.ts"></script>
+  </body>
+</html>

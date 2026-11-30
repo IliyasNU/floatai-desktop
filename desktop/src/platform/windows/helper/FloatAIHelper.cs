@@ -1,0 +1,856 @@
+// FloatAI Windows helper. Reads one JSON request per line on stdin and writes one JSON reply per line on stdout.
+// It is started by the FloatAI main process only and never opens a network port.
+// C# 5: built with the csc.exe that ships with .NET Framework 4.8.
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
+using System.Windows.Automation;
+using System.Windows.Automation.Text;
+
+namespace FloatAI
+{
+    internal static class Native
+    {
+        public const uint INPUT_KEYBOARD = 1;
+        public const uint KEYEVENTF_KEYUP = 0x0002;
+        public const uint KEYEVENTF_UNICODE = 0x0004;
+        public const uint KEYEVENTF_SCANCODE = 0x0008;
+        public const uint GMEM_MOVEABLE = 0x0002;
+        public const int SW_RESTORE = 9;
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct MOUSEINPUT { public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+        [StructLayout(LayoutKind.Sequential)]
+        public struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+        [StructLayout(LayoutKind.Sequential)]
+        public struct HARDWAREINPUT { public uint uMsg; public ushort wParamL; public ushort wParamH; }
+        [StructLayout(LayoutKind.Explicit)]
+        public struct InputUnion
+        {
+            [FieldOffset(0)] public MOUSEINPUT mi;
+            [FieldOffset(0)] public KEYBDINPUT ki;
+            [FieldOffset(0)] public HARDWAREINPUT hi;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        public struct INPUT { public uint type; public InputUnion U; }
+
+        [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+        [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
+        [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+        [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
+        [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+        [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+        [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+        [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int max);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr hWnd, StringBuilder text, int max);
+        [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vKey);
+        [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint n, INPUT[] inputs, int size);
+        [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint code, uint mapType);
+        [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
+        [DllImport("user32.dll", SetLastError = true)] public static extern bool OpenClipboard(IntPtr hWnd);
+        [DllImport("user32.dll")] public static extern bool CloseClipboard();
+        [DllImport("user32.dll")] public static extern bool EmptyClipboard();
+        [DllImport("user32.dll")] public static extern uint EnumClipboardFormats(uint format);
+        [DllImport("user32.dll")] public static extern IntPtr GetClipboardData(uint format);
+        [DllImport("user32.dll")] public static extern IntPtr SetClipboardData(uint format, IntPtr mem);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClipboardFormatName(uint format, StringBuilder name, int max);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern uint RegisterClipboardFormat(string name);
+        [DllImport("kernel32.dll")] public static extern IntPtr GlobalAlloc(uint flags, UIntPtr bytes);
+        [DllImport("kernel32.dll")] public static extern IntPtr GlobalLock(IntPtr mem);
+        [DllImport("kernel32.dll")] public static extern bool GlobalUnlock(IntPtr mem);
+        [DllImport("kernel32.dll")] public static extern UIntPtr GlobalSize(IntPtr mem);
+        [DllImport("kernel32.dll")] public static extern IntPtr GlobalFree(IntPtr mem);
+        [DllImport("gdi32.dll")] public static extern IntPtr CopyEnhMetaFile(IntPtr hemf, IntPtr name);
+        [DllImport("gdi32.dll")] public static extern bool DeleteEnhMetaFile(IntPtr hemf);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern IntPtr CreateWindowEx(uint exStyle, string cls, string name, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr param);
+        [DllImport("kernel32.dll")] public static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+        [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
+        [DllImport("advapi32.dll")] public static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+        [DllImport("advapi32.dll")] public static extern bool GetTokenInformation(IntPtr token, int cls, out int info, int len, out int retLen);
+    }
+
+    internal sealed class HelperError : Exception
+    {
+        public readonly string Code;
+        public HelperError(string code, string message) : base(message) { Code = code; }
+    }
+
+    internal sealed class SavedFormat
+    {
+        public uint Id;
+        public string Name;
+        public byte[] Data;      // global memory formats
+        public IntPtr Emf;       // CF_ENHMETAFILE copy
+    }
+
+    internal sealed class ClipSnapshot
+    {
+        public List<SavedFormat> Formats = new List<SavedFormat>();
+        public List<string> Skipped = new List<string>();
+        public uint Seq;
+        public long Bytes;
+    }
+
+    internal static class Program
+    {
+        const uint CF_TEXT = 1, CF_BITMAP = 2, CF_METAFILEPICT = 3, CF_OEMTEXT = 7, CF_DIB = 8, CF_PALETTE = 9,
+            CF_UNICODETEXT = 13, CF_ENHMETAFILE = 14, CF_LOCALE = 16, CF_DIBV5 = 17, CF_OWNERDISPLAY = 0x80,
+            CF_DSPTEXT = 0x81, CF_DSPBITMAP = 0x82, CF_DSPMETAFILEPICT = 0x83, CF_DSPENHMETAFILE = 0x8E;
+        const long CLIP_MAX_BYTES = 64L * 1024 * 1024;
+        const int VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_MENU = 0x12, VK_LWIN = 0x5B, VK_RWIN = 0x5C;
+
+        static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 64 };
+        static IntPtr clipOwner = IntPtr.Zero;
+
+        [MTAThread]
+        static int Main(string[] args)
+        {
+            var stdin = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
+            var stdout = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
+            stdout.AutoFlush = true;
+            stdout.WriteLine(Json.Serialize(new Dictionary<string, object> { { "ready", true }, { "version", 1 } }));
+            string line;
+            while ((line = stdin.ReadLine()) != null)
+            {
+                if (line.Trim().Length == 0) continue;
+                object id = null;
+                Dictionary<string, object> reply;
+                try
+                {
+                    var req = Json.Deserialize<Dictionary<string, object>>(line);
+                    req.TryGetValue("id", out id);
+                    reply = Handle(req);
+                    reply["ok"] = true;
+                }
+                catch (HelperError e)
+                {
+                    reply = new Dictionary<string, object> { { "ok", false }, { "error", e.Code }, { "message", e.Message } };
+                }
+                catch (Exception e)
+                {
+                    reply = new Dictionary<string, object> { { "ok", false }, { "error", "internal" }, { "message", e.GetType().Name } };
+                }
+                reply["id"] = id;
+                stdout.WriteLine(Json.Serialize(reply));
+            }
+            return 0;
+        }
+
+        static Dictionary<string, object> Handle(Dictionary<string, object> req)
+        {
+            string cmd = Str(req, "cmd");
+            switch (cmd)
+            {
+                case "ping": return new Dictionary<string, object> { { "pong", true } };
+                case "foreground": return Foreground();
+                case "snapshot": return Snapshot(Bool(req, "selection"), Int(req, "maxChars", 20000));
+                case "modifiers": return Modifiers();
+                case "windowAlive": return WindowAlive(Hwnd(req), (uint)Int(req, "pid", 0));
+                case "clipSeq": return new Dictionary<string, object> { { "seq", (long)Native.GetClipboardSequenceNumber() } };
+                case "copySelection": return CopySelection(Hwnd(req), Int(req, "timeoutMs", 800), Int(req, "maxChars", 20000), Bool(req, "allowPartialClipboard"));
+                case "insert": return Insert(req);
+                case "dumpTree": return DumpTree(Hwnd(req), Int(req, "maxDepth", 40), Int(req, "maxNodes", 3000));
+                case "clipTest": return ClipTest(req);
+                default: throw new HelperError("bad_command", "Unknown command");
+            }
+        }
+
+        // ---------- small helpers ----------
+        static string Str(Dictionary<string, object> d, string k)
+        {
+            object v; return d.TryGetValue(k, out v) && v != null ? v.ToString() : "";
+        }
+        static bool Bool(Dictionary<string, object> d, string k)
+        {
+            object v; return d.TryGetValue(k, out v) && v is bool && (bool)v;
+        }
+        static int Int(Dictionary<string, object> d, string k, int def)
+        {
+            object v; if (!d.TryGetValue(k, out v) || v == null) return def;
+            try { return Convert.ToInt32(v); } catch { return def; }
+        }
+        static IntPtr Hwnd(Dictionary<string, object> d)
+        {
+            long v; if (!long.TryParse(Str(d, "hwnd"), out v) || v == 0) throw new HelperError("bad_args", "hwnd is required");
+            return new IntPtr(v);
+        }
+        static string Clip(string s, int n)
+        {
+            if (s == null) return "";
+            return s.Length > n ? s.Substring(0, n) : s;
+        }
+        static string Fnv(string s)
+        {
+            ulong h = 14695981039346656037UL;
+            foreach (char c in s) { h ^= c; h *= 1099511628211UL; }
+            return h.ToString("x16");
+        }
+
+        static string WindowText(IntPtr h)
+        {
+            var sb = new StringBuilder(512); Native.GetWindowText(h, sb, sb.Capacity); return sb.ToString();
+        }
+        static string WindowClass(IntPtr h)
+        {
+            var sb = new StringBuilder(256); Native.GetClassName(h, sb, sb.Capacity); return sb.ToString();
+        }
+        static string ProcessName(uint pid)
+        {
+            try { return Process.GetProcessById((int)pid).ProcessName; } catch { return ""; }
+        }
+        static object Elevated(uint pid)
+        {
+            IntPtr p = Native.OpenProcess(0x1000, false, pid);
+            if (p == IntPtr.Zero) return null;
+            try
+            {
+                IntPtr tok;
+                if (!Native.OpenProcessToken(p, 0x0008, out tok)) return null;
+                try
+                {
+                    int elevated, len;
+                    if (!Native.GetTokenInformation(tok, 20, out elevated, 4, out len)) return null;
+                    return elevated != 0;
+                }
+                finally { Native.CloseHandle(tok); }
+            }
+            finally { Native.CloseHandle(p); }
+        }
+
+        static Dictionary<string, object> WindowInfo(IntPtr h)
+        {
+            uint pid; Native.GetWindowThreadProcessId(h, out pid);
+            return new Dictionary<string, object> {
+                { "hwnd", h.ToInt64().ToString() }, { "pid", (long)pid }, { "process", ProcessName(pid) },
+                { "title", Clip(WindowText(h), 300) }, { "className", WindowClass(h) }, { "elevated", Elevated(pid) },
+            };
+        }
+
+        static Dictionary<string, object> Foreground()
+        {
+            IntPtr h = Native.GetForegroundWindow();
+            if (h == IntPtr.Zero) throw new HelperError("no_foreground", "No foreground window");
+            return new Dictionary<string, object> { { "window", WindowInfo(h) } };
+        }
+
+        static Dictionary<string, object> Modifiers()
+        {
+            return new Dictionary<string, object> {
+                { "ctrl", Down(VK_CONTROL) }, { "shift", Down(VK_SHIFT) }, { "alt", Down(VK_MENU) }, { "win", Down(VK_LWIN) || Down(VK_RWIN) },
+            };
+        }
+        static bool Down(int vk) { return (Native.GetAsyncKeyState(vk) & 0x8000) != 0; }
+        static bool AnyModifierDown() { return Down(VK_CONTROL) || Down(VK_SHIFT) || Down(VK_MENU) || Down(VK_LWIN) || Down(VK_RWIN); }
+        static bool WaitModifiersUp(int ms)
+        {
+            var sw = Stopwatch.StartNew();
+            while (AnyModifierDown()) { if (sw.ElapsedMilliseconds > ms) return false; Thread.Sleep(15); }
+            return true;
+        }
+
+        static Dictionary<string, object> WindowAlive(IntPtr h, uint pid)
+        {
+            uint actual = 0;
+            bool alive = Native.IsWindow(h);
+            if (alive) Native.GetWindowThreadProcessId(h, out actual);
+            return new Dictionary<string, object> { { "alive", alive && (pid == 0 || actual == pid) }, { "visible", alive && Native.IsWindowVisible(h) } };
+        }
+
+        // ---------- UI Automation ----------
+        static string RuntimeId(AutomationElement e)
+        {
+            int[] id = e.GetRuntimeId();
+            return id == null ? "" : string.Join(".", Array.ConvertAll(id, x => x.ToString()));
+        }
+
+        static Dictionary<string, object> Rect(System.Windows.Rect r)
+        {
+            if (r.IsEmpty) return null;
+            return new Dictionary<string, object> { { "x", r.X }, { "y", r.Y }, { "width", r.Width }, { "height", r.Height } };
+        }
+
+        /// Facts about one element. The value text itself is not returned: only its length and hash.
+        static Dictionary<string, object> ElementInfo(AutomationElement e, int maxChars)
+        {
+            var cur = e.Current;
+            var info = new Dictionary<string, object> {
+                { "runtimeId", RuntimeId(e) }, { "controlType", cur.ControlType.ProgrammaticName.Replace("ControlType.", "") },
+                { "localizedControlType", Clip(cur.LocalizedControlType, 80) }, { "name", Clip(cur.Name, 200) },
+                { "automationId", Clip(cur.AutomationId, 200) }, { "className", Clip(cur.ClassName, 200) },
+                { "frameworkId", Clip(cur.FrameworkId, 60) }, { "pid", (long)cur.ProcessId }, { "isPassword", cur.IsPassword },
+                { "isEnabled", cur.IsEnabled }, { "isKeyboardFocusable", cur.IsKeyboardFocusable }, { "hasKeyboardFocus", cur.HasKeyboardFocus },
+                { "rect", Rect(cur.BoundingRectangle) },
+            };
+            object vp;
+            if (e.TryGetCurrentPattern(ValuePattern.Pattern, out vp))
+            {
+                var v = (ValuePattern)vp;
+                info["hasValue"] = true;
+                info["isReadOnly"] = v.Current.IsReadOnly;
+                if (!cur.IsPassword)
+                {
+                    string value = v.Current.Value ?? "";
+                    info["valueLength"] = (long)value.Length;
+                    info["valueHash"] = Fnv(value);
+                }
+            }
+            else info["hasValue"] = false;
+            object tp;
+            if (e.TryGetCurrentPattern(TextPattern.Pattern, out tp))
+            {
+                var t = (TextPattern)tp;
+                info["hasText"] = true;
+                if (!cur.IsPassword)
+                {
+                    try
+                    {
+                        string doc = t.DocumentRange.GetText(Math.Max(maxChars, 1) * 5);
+                        if (!info.ContainsKey("valueHash")) { info["valueHash"] = Fnv(doc); info["valueLength"] = (long)doc.Length; }
+                        info["textHash"] = Fnv(doc);
+                    }
+                    catch { }
+                    try
+                    {
+                        var sel = t.GetSelection();
+                        long len = 0;
+                        foreach (var r in sel) len += r.GetText(maxChars + 1).Length;
+                        info["selectionLength"] = len;
+                    }
+                    catch { info["selectionLength"] = null; }
+                }
+            }
+            else info["hasText"] = false;
+            return info;
+        }
+
+        static AutomationElement Focused()
+        {
+            try { return AutomationElement.FocusedElement; } catch { return null; }
+        }
+
+        /// The focused element and, on request, the selected text from it or from its closest text container.
+        static Dictionary<string, object> Snapshot(bool withSelection, int maxChars)
+        {
+            IntPtr h = Native.GetForegroundWindow();
+            if (h == IntPtr.Zero) throw new HelperError("no_foreground", "No foreground window");
+            var result = new Dictionary<string, object> { { "window", WindowInfo(h) } };
+            uint pid; Native.GetWindowThreadProcessId(h, out pid);
+            string selStatus = "unsupported";
+            string selText = null;
+            // Browsers turn on their accessibility tree after the first UI Automation request, so try again briefly.
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                if (attempt > 0) Thread.Sleep(200);
+                AutomationElement el = Focused();
+                if (el == null) { result["element"] = null; continue; }
+                Dictionary<string, object> info;
+                try { info = ElementInfo(el, maxChars); } catch { result["element"] = null; continue; }
+                bool samePid = Convert.ToInt64(info["pid"]) == pid;
+                info["inForeground"] = samePid;
+                result["element"] = info;
+                if (!withSelection || !samePid) { selStatus = samePid ? "skipped" : "unsupported"; break; }
+                if (el.Current.IsPassword) { selStatus = "password"; break; }
+                string text;
+                string st = SelectionFrom(el, maxChars, out text);
+                selStatus = st; selText = text;
+                if (st == "ok" || st == "empty") break;
+            }
+            result["selectionStatus"] = withSelection ? selStatus : "skipped";
+            if (selText != null)
+            {
+                result["selection"] = Clip(selText, maxChars);
+                result["selectionTruncated"] = selText.Length > maxChars;
+            }
+            return result;
+        }
+
+        static string SelectionFrom(AutomationElement el, int maxChars, out string text)
+        {
+            text = null;
+            var walker = TreeWalker.ControlViewWalker;
+            AutomationElement cur = el;
+            for (int depth = 0; cur != null && depth < 12; depth++)
+            {
+                object tp;
+                bool has = false;
+                try { has = cur.TryGetCurrentPattern(TextPattern.Pattern, out tp); } catch { tp = null; }
+                if (has)
+                {
+                    try
+                    {
+                        var ranges = ((TextPattern)tp).GetSelection();
+                        var sb = new StringBuilder();
+                        foreach (var r in ranges)
+                        {
+                            if (sb.Length > 0) sb.Append('\n');
+                            sb.Append(r.GetText(maxChars + 1));
+                            if (sb.Length > maxChars) break;
+                        }
+                        string s = sb.ToString();
+                        if (s.Trim().Length == 0) return "empty";
+                        text = s;
+                        return "ok";
+                    }
+                    catch { return "error"; }
+                }
+                try { cur = walker.GetParent(cur); } catch { cur = null; }
+                if (cur != null && cur == AutomationElement.RootElement) break;
+            }
+            return "unsupported";
+        }
+
+        // ---------- clipboard ----------
+        static void EnsureOwner()
+        {
+            if (clipOwner != IntPtr.Zero) return;
+            clipOwner = Native.CreateWindowEx(0, "STATIC", "FloatAIClipboard", 0, 0, 0, 0, 0, new IntPtr(-3), IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            if (clipOwner == IntPtr.Zero) throw new HelperError("clipboard_busy", "Cannot create clipboard owner");
+        }
+
+        static void OpenClip()
+        {
+            EnsureOwner();
+            for (int i = 0; i < 25; i++)
+            {
+                if (Native.OpenClipboard(clipOwner)) return;
+                Thread.Sleep(20);
+            }
+            throw new HelperError("clipboard_busy", "Another program holds the clipboard");
+        }
+
+        static string FormatName(uint f)
+        {
+            switch (f)
+            {
+                case CF_TEXT: return "CF_TEXT";
+                case CF_BITMAP: return "CF_BITMAP";
+                case CF_METAFILEPICT: return "CF_METAFILEPICT";
+                case CF_OEMTEXT: return "CF_OEMTEXT";
+                case CF_DIB: return "CF_DIB";
+                case CF_PALETTE: return "CF_PALETTE";
+                case CF_UNICODETEXT: return "CF_UNICODETEXT";
+                case CF_ENHMETAFILE: return "CF_ENHMETAFILE";
+                case CF_LOCALE: return "CF_LOCALE";
+                case CF_DIBV5: return "CF_DIBV5";
+                case 15: return "CF_HDROP";
+            }
+            var sb = new StringBuilder(256);
+            return Native.GetClipboardFormatName(f, sb, sb.Capacity) > 0 ? sb.ToString() : ("#" + f);
+        }
+
+        static bool IsGdiOrPrivate(uint f)
+        {
+            return f == CF_BITMAP || f == CF_METAFILEPICT || f == CF_PALETTE || f == CF_OWNERDISPLAY || f == CF_DSPBITMAP ||
+                f == CF_DSPMETAFILEPICT || f == CF_DSPENHMETAFILE || (f >= 0x200 && f <= 0x3FF);
+        }
+
+        /// Saves every clipboard format that can be copied as memory. Must be called with the clipboard open.
+        static ClipSnapshot SaveOpen()
+        {
+            var snap = new ClipSnapshot { Seq = Native.GetClipboardSequenceNumber() };
+            var ids = new List<uint>();
+            uint f = 0;
+            while ((f = Native.EnumClipboardFormats(f)) != 0) ids.Add(f);
+            bool hasDib = ids.Contains(CF_DIB) || ids.Contains(CF_DIBV5);
+            bool hasEmf = ids.Contains(CF_ENHMETAFILE);
+            foreach (uint id in ids)
+            {
+                string name = FormatName(id);
+                if (id == CF_ENHMETAFILE)
+                {
+                    IntPtr src = Native.GetClipboardData(id);
+                    IntPtr copy = src == IntPtr.Zero ? IntPtr.Zero : Native.CopyEnhMetaFile(src, IntPtr.Zero);
+                    if (copy == IntPtr.Zero) snap.Skipped.Add(name); else snap.Formats.Add(new SavedFormat { Id = id, Name = name, Emf = copy });
+                    continue;
+                }
+                if (IsGdiOrPrivate(id))
+                {
+                    // Windows makes CF_BITMAP from a DIB and CF_METAFILEPICT from an enhanced metafile again on request.
+                    bool synthesized = (id == CF_BITMAP && hasDib) || (id == CF_METAFILEPICT && hasEmf) || id == CF_PALETTE && hasDib;
+                    if (!synthesized) snap.Skipped.Add(name);
+                    continue;
+                }
+                IntPtr h = Native.GetClipboardData(id);
+                if (h == IntPtr.Zero) continue;
+                long size = (long)Native.GlobalSize(h).ToUInt64();
+                if (size <= 0) continue;
+                snap.Bytes += size;
+                if (snap.Bytes > CLIP_MAX_BYTES) throw new HelperError("clipboard_too_large", "Clipboard content is too large to keep safely");
+                IntPtr p = Native.GlobalLock(h);
+                if (p == IntPtr.Zero) { snap.Skipped.Add(name); continue; }
+                try
+                {
+                    var data = new byte[size];
+                    Marshal.Copy(p, data, 0, (int)size);
+                    snap.Formats.Add(new SavedFormat { Id = id, Name = name, Data = data });
+                }
+                finally { Native.GlobalUnlock(h); }
+            }
+            return snap;
+        }
+
+        static void SetBytes(uint id, byte[] data)
+        {
+            IntPtr h = Native.GlobalAlloc(Native.GMEM_MOVEABLE, new UIntPtr((ulong)Math.Max(data.Length, 1)));
+            if (h == IntPtr.Zero) throw new HelperError("clipboard_failed", "Out of memory");
+            IntPtr p = Native.GlobalLock(h);
+            Marshal.Copy(data, 0, p, data.Length);
+            Native.GlobalUnlock(h);
+            if (Native.SetClipboardData(id, h) == IntPtr.Zero) Native.GlobalFree(h);
+        }
+
+        static void SetPrivacyFlags()
+        {
+            // Keep FloatAI's own writes out of Windows clipboard history, cloud clipboard and clipboard monitors.
+            SetBytes(Native.RegisterClipboardFormat("CanIncludeInClipboardHistory"), BitConverter.GetBytes(0));
+            SetBytes(Native.RegisterClipboardFormat("CanUploadToCloudClipboard"), BitConverter.GetBytes(0));
+        }
+
+        /// Puts a snapshot back, with the clipboard open.
+        static void RestoreOpen(ClipSnapshot snap)
+        {
+            Native.EmptyClipboard();
+            foreach (var f in snap.Formats)
+            {
+                if (f.Emf != IntPtr.Zero)
+                {
+                    IntPtr copy = Native.CopyEnhMetaFile(f.Emf, IntPtr.Zero);
+                    if (copy != IntPtr.Zero && Native.SetClipboardData(f.Id, copy) == IntPtr.Zero) Native.DeleteEnhMetaFile(copy);
+                }
+                else if (f.Data != null && f.Name != "CanIncludeInClipboardHistory" && f.Name != "CanUploadToCloudClipboard") SetBytes(f.Id, f.Data);
+            }
+            if (snap.Formats.Count > 0) SetPrivacyFlags();
+        }
+
+        static void Release(ClipSnapshot snap)
+        {
+            foreach (var f in snap.Formats) if (f.Emf != IntPtr.Zero) { Native.DeleteEnhMetaFile(f.Emf); f.Emf = IntPtr.Zero; }
+        }
+
+        static string ReadUnicodeOpen()
+        {
+            IntPtr h = Native.GetClipboardData(CF_UNICODETEXT);
+            if (h == IntPtr.Zero) return null;
+            IntPtr p = Native.GlobalLock(h);
+            if (p == IntPtr.Zero) return null;
+            try { return Marshal.PtrToStringUni(p); } finally { Native.GlobalUnlock(h); }
+        }
+
+        static void WriteTextOpen(string text)
+        {
+            Native.EmptyClipboard();
+            SetBytes(CF_UNICODETEXT, Encoding.Unicode.GetBytes(text + "\0"));
+            SetPrivacyFlags();
+            SetBytes(Native.RegisterClipboardFormat("ExcludeClipboardContentFromMonitorProcessing"), new byte[] { 0 });
+        }
+
+        /// Waits until the clipboard changes from `from` and then stays the same for a short time.
+        static uint WaitChange(uint from, int timeoutMs)
+        {
+            var sw = Stopwatch.StartNew();
+            uint seq = Native.GetClipboardSequenceNumber();
+            while (seq == from)
+            {
+                if (sw.ElapsedMilliseconds > timeoutMs) return from;
+                Thread.Sleep(10);
+                seq = Native.GetClipboardSequenceNumber();
+            }
+            var stable = Stopwatch.StartNew();
+            while (stable.ElapsedMilliseconds < 120 && sw.ElapsedMilliseconds < timeoutMs + 1000)
+            {
+                Thread.Sleep(10);
+                uint now = Native.GetClipboardSequenceNumber();
+                if (now != seq) { seq = now; stable.Restart(); }
+            }
+            return seq;
+        }
+
+        // ---------- keyboard ----------
+        static Native.INPUT Key(ushort vk, bool up)
+        {
+            var i = new Native.INPUT { type = Native.INPUT_KEYBOARD };
+            i.U.ki = new Native.KEYBDINPUT { wVk = vk, wScan = (ushort)Native.MapVirtualKey(vk, 0), dwFlags = up ? Native.KEYEVENTF_KEYUP : 0 };
+            return i;
+        }
+
+        static void SendCombo(ushort vk)
+        {
+            var inputs = new[] { Key(VK_CONTROL, false), Key(vk, false), Key(vk, true), Key(VK_CONTROL, true) };
+            uint sent = Native.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(Native.INPUT)));
+            if (sent != inputs.Length) throw new HelperError("input_blocked", "Windows blocked the key press (the window may run as administrator)");
+        }
+
+        static void TypeUnicode(string text)
+        {
+            foreach (char c in text) if (c == '\r' || c == '\n') throw new HelperError("bad_args", "Typing never sends Enter");
+            const int chunk = 64;
+            for (int start = 0; start < text.Length; start += chunk)
+            {
+                int n = Math.Min(chunk, text.Length - start);
+                var inputs = new Native.INPUT[n * 2];
+                for (int i = 0; i < n; i++)
+                {
+                    char c = text[start + i];
+                    inputs[i * 2] = new Native.INPUT { type = Native.INPUT_KEYBOARD };
+                    inputs[i * 2].U.ki = new Native.KEYBDINPUT { wVk = 0, wScan = c, dwFlags = Native.KEYEVENTF_UNICODE };
+                    inputs[i * 2 + 1] = new Native.INPUT { type = Native.INPUT_KEYBOARD };
+                    inputs[i * 2 + 1].U.ki = new Native.KEYBDINPUT { wVk = 0, wScan = c, dwFlags = Native.KEYEVENTF_UNICODE | Native.KEYEVENTF_KEYUP };
+                }
+                uint sent = Native.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(Native.INPUT)));
+                if (sent != inputs.Length) throw new HelperError("input_blocked", "Windows blocked typing (the window may run as administrator)");
+                Thread.Sleep(5);
+            }
+        }
+
+        static bool Activate(IntPtr h)
+        {
+            if (Native.GetForegroundWindow() == h) return true;
+            if (Native.IsIconic(h)) Native.ShowWindow(h, Native.SW_RESTORE);
+            uint dummy;
+            uint fgThread = Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out dummy);
+            uint me = Native.GetCurrentThreadId();
+            bool attached = fgThread != 0 && fgThread != me && Native.AttachThreadInput(me, fgThread, true);
+            try
+            {
+                Native.BringWindowToTop(h);
+                Native.SetForegroundWindow(h);
+            }
+            finally { if (attached) Native.AttachThreadInput(me, fgThread, false); }
+            var sw = Stopwatch.StartNew();
+            while (sw.ElapsedMilliseconds < 1000)
+            {
+                if (Native.GetForegroundWindow() == h) return true;
+                Thread.Sleep(20);
+            }
+            return false;
+        }
+
+        // ---------- operations ----------
+        /// Copy fallback: Ctrl+C in the window the user is in, read the new text, then put the earlier clipboard back.
+        /// It never reads the clipboard when the copy did not change it, and never overwrites a later change.
+        static Dictionary<string, object> CopySelection(IntPtr h, int timeoutMs, int maxChars, bool allowPartial)
+        {
+            if (Native.GetForegroundWindow() != h) throw new HelperError("window_changed", "The active window changed");
+            if (!WaitModifiersUp(2500)) throw new HelperError("modifiers_held", "Release Ctrl, Alt, Shift and Win first");
+            if (Native.GetForegroundWindow() != h) throw new HelperError("window_changed", "The active window changed");
+
+            ClipSnapshot snap;
+            OpenClip();
+            try { snap = SaveOpen(); } finally { Native.CloseClipboard(); }
+            if (snap.Skipped.Count > 0 && !allowPartial)
+            {
+                Release(snap);
+                return new Dictionary<string, object> { { "status", "clipboard_unrestorable" }, { "restored", "untouched" }, { "skippedFormats", snap.Skipped.ToArray() } };
+            }
+            try
+            {
+                uint before = Native.GetClipboardSequenceNumber();
+                SendCombo(0x43);
+                uint after = WaitChange(before, timeoutMs);
+                var result = new Dictionary<string, object> { { "skippedFormats", snap.Skipped.ToArray() } };
+                if (after == before)
+                {
+                    result["status"] = "copy_failed";
+                    result["restored"] = "untouched";
+                    return result;
+                }
+                string text;
+                OpenClip();
+                try
+                {
+                    if (Native.GetClipboardSequenceNumber() != after) { result["status"] = "clipboard_changed"; result["restored"] = "not_ours"; return result; }
+                    text = ReadUnicodeOpen();
+                    if (snap.Skipped.Count == 0 || snap.Formats.Count > 0) { RestoreOpen(snap); result["restored"] = snap.Skipped.Count == 0 ? "full" : "partial"; }
+                    else result["restored"] = "kept_copy";
+                }
+                finally { Native.CloseClipboard(); }
+                if (text == null || text.Trim().Length == 0) { result["status"] = "no_text"; return result; }
+                result["status"] = "ok";
+                result["text"] = Clip(text, maxChars);
+                result["truncated"] = text.Length > maxChars;
+                return result;
+            }
+            finally { Release(snap); }
+        }
+
+        static Dictionary<string, object> Fail(string outcome)
+        {
+            return new Dictionary<string, object> { { "outcome", outcome } };
+        }
+
+        /// Puts text into the field the user chose earlier. Checks window, field, content and selection again first.
+        static Dictionary<string, object> Insert(Dictionary<string, object> req)
+        {
+            IntPtr h = Hwnd(req);
+            uint pid = (uint)Int(req, "pid", 0);
+            string runtimeId = Str(req, "runtimeId");
+            string valueHash = Str(req, "valueHash");
+            string text = Str(req, "text");
+            string mode = Str(req, "mode");
+            bool allowSelection = Bool(req, "allowReplaceSelection");
+            bool allowUnknown = Bool(req, "allowUnknownSelection");
+            int settleMs = Int(req, "pasteSettleMs", 600);
+            if (text.Length == 0) throw new HelperError("bad_args", "Nothing to insert");
+            if (mode != "type" && mode != "paste") throw new HelperError("bad_args", "Unknown mode");
+
+            uint actual = 0;
+            if (!Native.IsWindow(h)) return Fail("window_gone");
+            Native.GetWindowThreadProcessId(h, out actual);
+            if (actual != pid) return Fail("window_gone");
+            if (!WaitModifiersUp(1500)) return Fail("modifiers_held");
+            if (!Activate(h)) return Fail("focus_failed");
+            Thread.Sleep(120);
+            AutomationElement el = Focused();
+            if (el == null) return Fail("field_unknown");
+            Dictionary<string, object> info;
+            try { info = ElementInfo(el, 20000); } catch { return Fail("field_unknown"); }
+            if (Convert.ToInt64(info["pid"]) != pid || (string)info["runtimeId"] != runtimeId)
+            {
+                var r = Fail("field_changed"); r["element"] = info; return r;
+            }
+            if ((bool)info["isPassword"]) return Fail("password");
+            if (info.ContainsKey("isReadOnly") && (bool)info["isReadOnly"]) return Fail("read_only");
+            if (valueHash.Length > 0 && info.ContainsKey("valueHash") && (string)info["valueHash"] != valueHash)
+            {
+                var r = Fail("content_changed"); r["element"] = info; return r;
+            }
+            object selLen;
+            bool selKnown = info.TryGetValue("selectionLength", out selLen) && selLen != null;
+            if (selKnown && Convert.ToInt64(selLen) > 0 && !allowSelection) return Fail("has_selection");
+            if (!selKnown && !allowUnknown) return Fail("selection_unknown");
+            if (Native.GetForegroundWindow() != h) return Fail("focus_failed");
+
+            var result = new Dictionary<string, object>();
+            if (mode == "type")
+            {
+                TypeUnicode(text);
+                result["clipboard"] = "unused";
+            }
+            else
+            {
+                ClipSnapshot snap;
+                uint ours;
+                OpenClip();
+                try
+                {
+                    snap = SaveOpen();
+                    if (snap.Skipped.Count > 0 && !Bool(req, "allowPartialClipboard"))
+                    {
+                        Release(snap);
+                        var r = Fail("clipboard_unrestorable"); r["skippedFormats"] = snap.Skipped.ToArray(); return r;
+                    }
+                    WriteTextOpen(text);
+                    ours = Native.GetClipboardSequenceNumber();
+                }
+                finally { Native.CloseClipboard(); }
+                try
+                {
+                    if (Native.GetForegroundWindow() != h) { result["outcome"] = "focus_failed"; }
+                    else
+                    {
+                        SendCombo(0x56);
+                        Thread.Sleep(settleMs);
+                    }
+                    OpenClip();
+                    try
+                    {
+                        if (Native.GetClipboardSequenceNumber() == ours) { RestoreOpen(snap); result["clipboard"] = snap.Skipped.Count == 0 ? "restored" : "partial"; }
+                        else result["clipboard"] = "changed_by_other";
+                    }
+                    finally { Native.CloseClipboard(); }
+                    if (result.ContainsKey("outcome")) return result;
+                }
+                finally { Release(snap); }
+            }
+            Thread.Sleep(80);
+            result["outcome"] = "inserted";
+            try
+            {
+                var after = ElementInfo(el, 20000);
+                result["verified"] = after.ContainsKey("valueHash") && info.ContainsKey("valueHash") && (string)after["valueHash"] != (string)info["valueHash"];
+                result["element"] = after;
+            }
+            catch { result["verified"] = false; }
+            return result;
+        }
+
+        /// Accessibility tree of a window for research: control types, names, states and patterns. No values of password boxes.
+        static Dictionary<string, object> DumpTree(IntPtr h, int maxDepth, int maxNodes)
+        {
+            AutomationElement root;
+            try { root = AutomationElement.FromHandle(h); } catch { throw new HelperError("window_gone", "Window not found"); }
+            int count = 0;
+            var tree = Node(root, 0, maxDepth, maxNodes, ref count);
+            return new Dictionary<string, object> { { "tree", tree }, { "nodes", (long)count } };
+        }
+
+        static Dictionary<string, object> Node(AutomationElement e, int depth, int maxDepth, int maxNodes, ref int count)
+        {
+            count++;
+            var cur = e.Current;
+            var n = new Dictionary<string, object> {
+                { "type", cur.ControlType.ProgrammaticName.Replace("ControlType.", "") }, { "name", Clip(cur.Name, 300) },
+                { "aid", Clip(cur.AutomationId, 120) }, { "cls", Clip(cur.ClassName, 120) },
+            };
+            if (cur.IsPassword) n["password"] = true;
+            if (!cur.IsEnabled) n["disabled"] = true;
+            if (cur.IsOffscreen) n["offscreen"] = true;
+            var patterns = new List<string>();
+            foreach (var p in e.GetSupportedPatterns()) patterns.Add(p.ProgrammaticName.Replace("PatternIdentifiers.Pattern", "").Replace("Identifiers.Pattern", ""));
+            n["patterns"] = patterns.ToArray();
+            object v;
+            if (e.TryGetCurrentPattern(TogglePattern.Pattern, out v)) n["toggle"] = ((TogglePattern)v).Current.ToggleState.ToString();
+            if (e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out v)) n["selected"] = ((SelectionItemPattern)v).Current.IsSelected;
+            if (e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out v)) n["expand"] = ((ExpandCollapsePattern)v).Current.ExpandCollapseState.ToString();
+            if (!cur.IsPassword && e.TryGetCurrentPattern(ValuePattern.Pattern, out v))
+            {
+                n["value"] = Clip(((ValuePattern)v).Current.Value, 200);
+                n["readOnly"] = ((ValuePattern)v).Current.IsReadOnly;
+            }
+            if (depth < maxDepth && count < maxNodes)
+            {
+                var kids = new List<object>();
+                AutomationElement c = null;
+                try { c = TreeWalker.ControlViewWalker.GetFirstChild(e); } catch { }
+                while (c != null && count < maxNodes)
+                {
+                    try { kids.Add(Node(c, depth + 1, maxDepth, maxNodes, ref count)); } catch { }
+                    try { c = TreeWalker.ControlViewWalker.GetNextSibling(c); } catch { c = null; }
+                }
+                if (kids.Count > 0) n["children"] = kids.ToArray();
+            }
+            return n;
+        }
+
+        /// Test support: write text, read text, or save and restore through the same code paths the operations use.
+        static Dictionary<string, object> ClipTest(Dictionary<string, object> req)
+        {
+            string op = Str(req, "op");
+            OpenClip();
+            try
+            {
+                if (op == "formats")
+                {
+                    var snap = SaveOpen();
+                    var names = new List<string>();
+                    foreach (var f in snap.Formats) names.Add(f.Name);
+                    Release(snap);
+                    return new Dictionary<string, object> { { "formats", names.ToArray() }, { "skipped", snap.Skipped.ToArray() }, { "seq", (long)snap.Seq } };
+                }
+                if (op == "readText") return new Dictionary<string, object> { { "text", ReadUnicodeOpen() }, { "seq", (long)Native.GetClipboardSequenceNumber() } };
+                throw new HelperError("bad_args", "Unknown op");
+            }
+            finally { Native.CloseClipboard(); }
+        }
+    }
+}
