@@ -1,4 +1,5 @@
 import { _electron, type ElectronApplication, type Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,12 +20,24 @@ export function chromeProfile(prefix: string): string {
 
 const running = new Set<ElectronApplication>();
 
-/** Closes apps a failed test left running, so they do not hold global shortcuts for the next test. */
+/**
+ * Closes apps a test left running, so they do not hold global shortcuts or click mode's mouse hook during the next
+ * test. On Windows Playwright starts Electron through `cmd.exe /c`, so `app.process()` is only that shell: killing it
+ * alone left Electron and its helper running until the Playwright worker ended. A helper still in click mode then
+ * hit-tested the next spec's own marker drops and changed what Chrome reported under the next marker.
+ */
 export async function closeAll(): Promise<void> {
   for (const app of running) {
     running.delete(app);
-    if (app.process().exitCode === null) {
-      app.process().kill();
+    const proc = app.process();
+    if (proc.exitCode === null) {
+      if (process.platform === 'win32' && proc.pid) {
+        try {
+          execFileSync('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+        } catch {
+          // Already gone.
+        }
+      } else proc.kill();
       await new Promise((r) => setTimeout(r, 300));
     }
   }

@@ -10,7 +10,7 @@ The app is in Russian, like the extension.
 
 ## Install
 
-Run `FloatAI-Setup-0.3.4.exe`. It installs for the current user only (no administrator rights), into
+Run `FloatAI-Setup-0.3.5.exe`. It installs for the current user only (no administrator rights), into
 `%LOCALAPPDATA%\Programs\FloatAI`, and adds a Start menu and a desktop shortcut.
 
 The installer is not code-signed. Windows SmartScreen may show "Windows protected your PC"; choose "More info" →

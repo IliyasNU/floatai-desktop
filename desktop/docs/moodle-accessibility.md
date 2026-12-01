@@ -173,3 +173,31 @@ Other findings of this round:
 - In one run of the packaged build (with the fake provider), Chrome's accessibility tree showed a formula's symbols without its MathJax
   frame for a moment. Mathematical letters outside a recognized formula now refuse the question with a status, instead
   of sending the flattened symbols.
+
+## Hit tests that read Chrome's cache (fixed after 0.3.4)
+
+`moodle-drag.spec.ts` refused the second free marker on page 13 with `image_occluded` when it ran after
+`cancel-apply.spec.ts` and `click.spec.ts`. Alone, it passed. The same happened on 0.3.3.
+
+- Chrome answers UIA `FromPoint` at once from a cache. If the point lies inside the bounds of the element its previous
+  hit test found, it returns that element, and only then asks the page what is really under the point. At the second
+  destination it returned the question's empty container twice in a row. The page's own `elementsFromPoint` had the
+  background picture on top, and every `FromPoint` call from 50 ms later returned the picture too.
+- The stale entry came from an earlier spec's helper. On Windows Playwright starts Electron through `cmd.exe /c`, and
+  the fixture's `closeAll()` killed only that shell. So every earlier app and its helper kept running until the
+  Playwright worker ended. The helper `click.spec.ts` left in click mode treated our marker drag's mouse-up as a user
+  click (each helper skips only its own synthetic input) and hit-tested the drop point. The spec alone plus one extra
+  click-mode helper failed the same way.
+- Any other UI Automation client, such as a screen reader, can leave such an entry. So the helper now starts a fresh
+  hit test at the destination, waits 300 ms and decides on three equal answers in a row. Real page content over the
+  point is what the page's own hit test returns, so it is still refused. `closeAll()` now ends the whole process tree.
+
+The picture check had the same weakness. On the stand (idle page, 125%), Chrome's own answer came back 17-19 ms after
+each request, while the 5 x 5 grid asked a new point about every 7 ms. So most of its 25 answers were Chrome's cache,
+or its bounding-box search when the cache did not cover the point. That search prefers the later of two overlapping
+siblings: an inline formula whose first grid point fell inside the bounds of a two-line text run beside it was refused
+(twice in one manual-panel run, hidden by the app's 250 ms retry). And a 14 x 14 px page element over a picture's
+corner was not noticed. Now the four corners (2 px inside) and the centre each get a settled hit test (30 ms wait,
+then two equal answers 10 ms apart), and `moodle-media.spec.ts` covers the page element. A first version with 3 x 3
+points was too slow: every picture is checked twice, and click mode sent its request after `click.spec.ts`'s 5 s limit.
+One check of the stand's drop background now takes 0.57-0.65 s instead of 0.33-0.40 s, so about 0.5 s more per picture.

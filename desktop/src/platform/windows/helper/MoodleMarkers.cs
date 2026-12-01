@@ -119,7 +119,9 @@ namespace FloatAI
                 marker = FindRuntime(form, Str(available[0], "rid"));
                 var source = marker.Current.BoundingRectangle;
                 double left = reference.Left + Convert.ToDouble(point["x"]) * reference.Width, top = reference.Top + Convert.ToDouble(point["y"]) * reference.Height;
-                var targetHit = AutomationElement.FromPoint(new System.Windows.Point(left + 4, top + 4));
+                // The page has just redrawn the previous marker, so Chrome's hit test answer comes back later than on an
+                // idle page (see SettledHitTest): a longer wait and three equal answers.
+                var targetHit = SettledHitTest(new System.Windows.Point(left + 4, top + 4), 300, 50, 3);
                 bool onImage = false;
                 for (int depth = 0; targetHit != null && depth < 8; depth++, targetHit = TreeWalker.ControlViewWalker.GetParent(targetHit))
                     if (RuntimeId(targetHit) == Str(a, "scope")) { onImage = true; break; }

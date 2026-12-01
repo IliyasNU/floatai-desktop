@@ -995,10 +995,16 @@ namespace FloatAI
                 throw new HelperError("image_not_visible", "The whole image must fit in the browser viewport");
             if (Native.GetForegroundWindow() != Hwnd(req)) throw new HelperError("window_changed", "Browser lost focus to " + ForegroundOwner());
             AssertImageUnobscured(Hwnd(req), shot);
-            // Hit testing also checks same-window page overlays, which z-order window checks cannot see.
-            for (int row = 0; row < 5; row++) for (int col = 0; col < 5; col++)
+            // Hit testing also checks same-window page overlays, which z-order window checks cannot see. Each point waits
+            // for Chrome's own hit test (see SettledHitTest): the earlier 5 x 5 grid of single calls mostly read Chrome's
+            // cache, which refused inline formulas next to multi-line text and missed a small page element over a corner.
+            // The corners (2 px inside) and the centre: fixed bars, drawers and dialogs cover one of them. Each point takes
+            // about 80 ms, so more points would delay click mode noticeably (every picture is checked twice).
+            var points = new [] { new System.Windows.Point(r.Left + 2, r.Top + 2), new System.Windows.Point(r.Right - 2, r.Top + 2),
+                new System.Windows.Point(r.Left + r.Width / 2, r.Top + r.Height / 2), new System.Windows.Point(r.Left + 2, r.Bottom - 2), new System.Windows.Point(r.Right - 2, r.Bottom - 2) };
+            foreach (var point in points)
             {
-                var hit = AutomationElement.FromPoint(new System.Windows.Point(r.Left + 2 + (r.Width - 4) * col / 4, r.Top + 2 + (r.Height - 4) * row / 4));
+                var hit = SettledHitTest(point, 30, 10, 2);
                 bool belongs = false;
                 for (int depth = 0; hit != null && depth < 8; depth++, hit = TreeWalker.ControlViewWalker.GetParent(hit))
                     if (RuntimeId(hit) == RuntimeId(e) || HasClass(e.Current.ClassName, "dropbackground") && (HasClass(hit.Current.ClassName, "dropzone") || HasClass(hit.Current.ClassName, "marker"))) { belongs = true; break; }
@@ -1023,6 +1029,29 @@ namespace FloatAI
             ((ScrollItemPattern)p).ScrollIntoView();
             var last = e.Current.BoundingRectangle; int still = 0;
             for (int i = 0; i < 30 && still < 3; i++) { Thread.Sleep(50); var now = e.Current.BoundingRectangle; still = now == last ? still + 1 : 0; last = now; }
+        }
+
+        /// Chrome answers UIA FromPoint at once, from a cache: the element its previous hit test found, if the point lies
+        /// inside that element's bounds as they were then, otherwise a bounding-box search of its own tree, which prefers
+        /// the later of two overlapping siblings (so a two-line text run "covers" an inline formula beside it). Only after
+        /// answering does it ask the page what is really under the point. On the Moodle stand that answer came back about
+        /// 18 ms (one frame) later on an idle page, and later right after a marker drop. So the first call here only starts
+        /// a fresh hit test at the point; the decision waits waitMs and then for `agree` equal answers in a row. Real page
+        /// content over the point is what the page's own hit test returns, so it is still found.
+        static AutomationElement SettledHitTest(System.Windows.Point point, int waitMs, int intervalMs, int agree)
+        {
+            AutomationElement.FromPoint(point);
+            Thread.Sleep(waitMs);
+            string last = null; int same = 0;
+            for (int i = 0; i < 24; i++)
+            {
+                var hit = AutomationElement.FromPoint(point);
+                string id = hit == null ? "" : RuntimeId(hit);
+                same = id == last ? same + 1 : 1; last = id;
+                if (same == agree) return hit;
+                Thread.Sleep(intervalMs);
+            }
+            throw new HelperError("changed", "Page content under the point kept changing");
         }
 
         /// The helper checks the element itself, so a caller cannot capture arbitrary page areas through this command.

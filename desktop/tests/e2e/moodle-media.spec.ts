@@ -167,6 +167,18 @@ test('the manual panel prepares, previews and applies pictures, formulas and opt
           await focusApp(app); await win.getByTestId('moodle-prepare').click(); await expect(win.getByTestId('moodle-prepare')).toBeEnabled({ timeout: 60000 });
           await expect(win.getByTestId('moodle-status')).toContainText('image_occluded'); expect(mock.requests.filter((r) => r.path.includes('completions'))).toHaveLength(0);
         } finally { await app.evaluate(() => (globalThis as unknown as { testCover: Electron.BrowserWindow }).testCover.destroy()); }
+        // An element of the page itself over the same corner is refused too. Z-order cannot see it; the hit-test grid
+        // does, because each of its points waits for Chrome's own hit test instead of reading Chrome's cache.
+        await page.evaluate(() => {
+          const r = [...document.querySelectorAll('img')].find((im) => im.alt === 'Option picture')!.getBoundingClientRect();
+          const cover = document.createElement('div'); cover.id = 'floatai-test-cover';
+          cover.style.cssText = `position:fixed;left:${r.right - 14}px;top:${r.top}px;width:14px;height:14px;background:#f00;z-index:10000`;
+          document.body.append(cover);
+        });
+        try {
+          await focusApp(app); await win.getByTestId('moodle-prepare').click(); await expect(win.getByTestId('moodle-prepare')).toBeEnabled({ timeout: 60000 });
+          await expect(win.getByTestId('moodle-status')).toContainText('image_occluded'); expect(mock.requests.filter((r) => r.path.includes('completions'))).toHaveLength(0);
+        } finally { await page.evaluate(() => document.getElementById('floatai-test-cover')?.remove()); }
       }
       await focusApp(app); await win.getByTestId('moodle-prepare').click(); await expect(win.getByTestId('moodle-prepare')).toBeEnabled({ timeout: 60000 });
       await expect(win.getByTestId('moodle-image'), (await win.getByTestId('moodle-status').textContent()) ?? '').toHaveCount(count);
